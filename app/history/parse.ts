@@ -5,7 +5,10 @@
  *   skips/shuffle/platform/country.
  * - Account data (StreamingHistory_music_*.json / StreamingHistory*.json): last ~year,
  *   minute precision, no URIs.
- * Podcast/audiobook entries are counted separately and not mixed into music stats.
+ * - Video history (Streaming_History_Video_*.json): video podcasts.
+ * Podcast and audiobook plays are logged per show, apart from music, so they never skew
+ * music stats. Everything else in an export (library, playlists, searches...) is read live
+ * from Spotify instead.
  */
 import { unzipSync } from "fflate";
 import { FLAG, type DatasetBuilder, type RawPlay, type SourceKind } from "./dataset";
@@ -74,7 +77,7 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 	const kind = detectKind(records);
 	const result: FileResult = { name, kind, added: 0, duplicates: 0, podcasts: 0, ignored: 0 };
 	if (kind === "unknown" || !Array.isArray(records)) return result;
-	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced };
+	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced, podDup: builder.podcastDuplicates };
 
 	for (const r of records as Raw[]) {
 		if (builder.added >= LIMITS.records) {
@@ -89,9 +92,10 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 			const ms = typeof r.ms_played === "number" ? r.ms_played : 0;
 			const track = str(r.master_metadata_track_name);
 			if (!track) {
-				if (str(r.episode_name) || str(r.audiobook_title) || str(r.spotify_episode_uri)) {
-					builder.addPodcast(ms);
-					result.podcasts++;
+				const audiobook = str(r.audiobook_title) ?? (str(r.audiobook_uri) || str(r.audiobook_chapter_uri) ? "Unknown audiobook" : null);
+				const show = audiobook ?? str(r.episode_show_name);
+				if (show || str(r.episode_name) || str(r.spotify_episode_uri)) {
+					if (builder.addPodcast(ms, Date.parse(str(r.ts) ?? ""), show, audiobook ? "audiobook" : "podcast")) result.podcasts++;
 				} else result.ignored++;
 				continue;
 			}
@@ -118,8 +122,8 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 		} else {
 			const ms = typeof r.msPlayed === "number" ? r.msPlayed : 0;
 			if (str(r.podcastName) || str(r.episodeName)) {
-				builder.addPodcast(ms);
-				result.podcasts++;
+				const end = str(r.endTime);
+				if (builder.addPodcast(ms, end ? parseAccountTime(end) : undefined, str(r.podcastName))) result.podcasts++;
 				continue;
 			}
 			const track = str(r.trackName);
@@ -142,7 +146,7 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 		}
 	}
 	result.added = builder.added - before.added - (builder.replaced - before.replaced);
-	result.duplicates = builder.duplicates - before.dup + (builder.replaced - before.replaced);
+	result.duplicates = builder.duplicates - before.dup + (builder.replaced - before.replaced) + (builder.podcastDuplicates - before.podDup);
 	return result;
 }
 
@@ -150,7 +154,7 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 export function isHistoryFile(name: string): boolean {
 	const base = name.split("/").pop() ?? name;
 	if (!base.toLowerCase().endsWith(".json")) return false;
-	return /^(Streaming_History_Audio|StreamingHistory|endsong)/i.test(base) && !/video/i.test(base);
+	return /^(Streaming_History_(Audio|Video)|StreamingHistory|endsong)/i.test(base);
 }
 
 export interface ZipEntry {

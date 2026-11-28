@@ -1,5 +1,6 @@
 import {
 	Award,
+	BookOpen,
 	CalendarDays,
 	Clock3,
 	Compass,
@@ -8,6 +9,7 @@ import {
 	Headphones,
 	Mic2,
 	Music2,
+	Podcast,
 	Repeat,
 	SkipForward,
 	Sparkles,
@@ -165,6 +167,7 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 			years: H.years(ds),
 			habits: { completed, skipped, shuffle, detailed, offline },
 			weekdays: H.weekdays(ds, range),
+			podcasts: H.podcastSummary(ds, range),
 		};
 	}, [ds, range, deferredRankBy, now]);
 
@@ -593,6 +596,42 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 						</p>
 					) : null}
 				</Section>
+
+				{data.podcasts ? (
+					<Section id="podcasts" title="Podcasts & audiobooks" description={`${preset.label}. Kept apart from your music stats.`}>
+						<div className="grid grid-cols-1 gap-4 xs:grid-cols-3">
+							<StatTile label="Time listened" icon={<Podcast />} value={formatListening(data.podcasts.ms)} sub={`${formatNumber(Math.round(data.podcasts.ms / 60_000))} minutes`} />
+							<StatTile label="Episodes and chapters" icon={<Headphones />} value={formatCompact(data.podcasts.plays)} />
+							<StatTile
+								label="Shows and books"
+								icon={<BookOpen />}
+								value={formatNumber(data.podcasts.shows.length)}
+								sub={data.podcasts.audiobookMs ? `${formatListening(data.podcasts.audiobookMs)} of audiobooks` : undefined}
+							/>
+						</div>
+						<ChartFrame
+							title="Top shows"
+							className="mt-6"
+							table={{ columns: ["Show", "Type", "Minutes", "Plays", "Last played"], rows: data.podcasts.shows.map((sh) => [sh.name, sh.kind === "audiobook" ? "Audiobook" : "Podcast", Math.round(sh.ms / 60000), sh.plays, formatDate(sh.lastTs)]) }}
+						>
+							<BarList
+								label="Top shows"
+								items={data.podcasts.shows.slice(0, 10).map((sh) => ({
+									key: `${sh.kind}${sh.name}`,
+									label: sh.name,
+									sublabel: `${sh.kind === "audiobook" ? "Audiobook" : "Podcast"} · ${pluralize(sh.plays, sh.kind === "audiobook" ? "chapter" : "episode")} · last ${formatDate(sh.lastTs)}`,
+									value: sh.ms,
+									display: formatListening(sh.ms),
+									leading: (
+										<span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-3 text-accent-text">
+											{sh.kind === "audiobook" ? <BookOpen className="size-4" /> : <Podcast className="size-4" />}
+										</span>
+									),
+								}))}
+							/>
+						</ChartFrame>
+					</Section>
+				) : null}
 			</div>
 		</>
 	);

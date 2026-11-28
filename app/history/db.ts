@@ -8,7 +8,7 @@
  */
 import { openDB, type IDBPDatabase } from "idb";
 import { IS_DESKTOP } from "../lib/env";
-import { isValidDataset, type Dataset } from "./dataset";
+import { isValidDataset, sanitizePodcasts, type Dataset } from "./dataset";
 import { sqliteDelete, sqliteInfo, sqliteLoad, sqliteSave, type StorageInfo } from "./sqlite";
 
 const DB_NAME = "spotify-stats";
@@ -30,7 +30,13 @@ function db(): Promise<IDBPDatabase> {
 
 async function idbLoad(owner: string): Promise<Dataset | null> {
 	try {
-		return ((await (await db()).get(STORE, owner)) as Dataset | undefined) ?? null;
+		const ds = ((await (await db()).get(STORE, owner)) as Dataset | undefined) ?? null;
+		if (ds && "podcasts" in ds) {
+			const podcasts = sanitizePodcasts(ds.podcasts);
+			if (podcasts) ds.podcasts = podcasts;
+			else delete ds.podcasts;
+		}
+		return ds;
 	} catch {
 		return null;
 	}

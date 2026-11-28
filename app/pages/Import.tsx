@@ -1,5 +1,5 @@
-import { CircleCheck, Download, ExternalLink, FileArchive, LoaderCircle, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { useRef, useState, type DragEvent } from "react";
+import { CircleCheck, CircleMinus, Download, ExternalLink, FileArchive, LoaderCircle, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
 import { SaveStatus } from "../components/history/SaveStatus";
 import { Button } from "../components/ui/Button";
@@ -8,6 +8,7 @@ import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { downloadText, toCsv } from "../history/csv";
+import { FLAG, UNKNOWN, type Dataset } from "../history/dataset";
 import { datasetBytes } from "../history/db";
 import type { FileResult } from "../history/parse";
 import { kindLabel } from "../history/parse";
@@ -68,6 +69,7 @@ export default function ImportPage() {
 	const first = dataset?.ts.length ? dataset.ts[0] : null;
 	const last = dataset?.ts.length ? dataset.ts[dataset.ts.length - 1] : null;
 	const total = dataset ? dataset.ms.reduce((n, v) => n + v, 0) : 0;
+	const contents = useMemo(() => (dataset ? historyContents(dataset) : { songs: 0, artists: 0, albums: 0, checks: [] }), [dataset]);
 
 	return (
 		<Page title="Import history">
@@ -154,7 +156,9 @@ export default function ImportPage() {
 											<th scope="col" className="py-2 pr-4 font-semibold">File</th>
 											<th scope="col" className="py-2 pr-4 font-semibold">Type</th>
 											<th scope="col" className="py-2 pr-4 text-right font-semibold">New plays</th>
-											<th scope="col" className="py-2 text-right font-semibold">Already had</th>
+											<th scope="col" className="py-2 pr-4 text-right font-semibold">Podcasts</th>
+											<th scope="col" className="py-2 pr-4 text-right font-semibold">Already had</th>
+											<th scope="col" className="py-2 text-right font-semibold" data-tip="Entries with no song or episode (e.g. ads or unknown items)">Skipped</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -163,7 +167,9 @@ export default function ImportPage() {
 												<td className="max-w-48 truncate py-2 pr-4 font-medium">{r.name}</td>
 												<td className="py-2 pr-4 text-muted">{r.error ?? kindLabel(r.kind)}</td>
 												<td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.added)}</td>
-												<td className="py-2 text-right text-muted tabular-nums">{formatNumber(r.duplicates)}</td>
+												<td className="py-2 pr-4 text-right text-muted tabular-nums">{formatNumber(r.podcasts)}</td>
+												<td className="py-2 pr-4 text-right text-muted tabular-nums">{formatNumber(r.duplicates)}</td>
+												<td className="py-2 text-right text-muted tabular-nums">{formatNumber(r.ignored)}</td>
 											</tr>
 										))}
 									</tbody>
@@ -186,6 +192,10 @@ export default function ImportPage() {
 									["Listening", formatListening(total)],
 									["From", first ? formatDate(first) : "–"],
 									["To", last ? formatDate(last) : "–"],
+									["Songs", formatNumber(contents.songs)],
+									["Artists", formatNumber(contents.artists)],
+									["Albums", formatNumber(contents.albums)],
+									["Podcasts & audiobooks", dataset.podcastMs ? formatListening(dataset.podcastMs) : "–"],
 								].map(([k, v]) => (
 									<div key={k}>
 										<dt className="text-xs text-muted">{k}</dt>
@@ -199,6 +209,19 @@ export default function ImportPage() {
 										<Badge tone={s.kind === "extended" ? "accent" : "default"}>
 											{s.label} · {formatNumber(s.plays)} · {formatRelative(s.importedAt)}
 										</Badge>
+									</li>
+								))}
+							</ul>
+							<h3 className="mt-6 text-sm font-bold">What your history includes</h3>
+							<ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">
+								{contents.checks.map((c) => (
+									<li key={c.label} className="flex items-start gap-2">
+										{c.ok ? <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" /> : <CircleMinus aria-hidden className="mt-0.5 size-4 shrink-0 text-subtle" />}
+										<span className={c.ok ? "text-fg" : "text-muted"}>
+											<span className="sr-only">{c.ok ? "Included: " : "Not included: "}</span>
+											{c.label}
+											{c.note ? <span className="block text-xs text-subtle">{c.note}</span> : null}
+										</span>
 									</li>
 								))}
 							</ul>
@@ -261,4 +284,45 @@ export default function ImportPage() {
 			</Dialog>
 		</Page>
 	);
+}
+
+/** What a history holds, so it's clear which insights it can power. */
+function historyContents(ds: Dataset): { songs: number; artists: number; albums: number; checks: { label: string; ok: boolean; note?: string }[] } {
+	const n = ds.ts.length;
+	let detailed = 0;
+	let withCountry = 0;
+	let estimated = 0;
+	const usedTracks = new Uint8Array(ds.tracks.length);
+	for (let i = 0; i < n; i++) {
+		if (ds.platform[i] !== UNKNOWN) detailed++;
+		if (ds.country[i] !== UNKNOWN) withCountry++;
+		if (ds.flags[i] & FLAG.estimated) estimated++;
+		usedTracks[ds.track[i]] = 1;
+	}
+	const artists = new Set<number>();
+	const albums = new Set<number>();
+	let songs = 0;
+	let withLinks = 0;
+	ds.tracks.forEach((t, i) => {
+		if (!usedTracks[i]) return;
+		songs++;
+		artists.add(t.a);
+		if (ds.albums[t.al] !== "Unknown album") albums.add(t.al);
+		if (t.u) withLinks++;
+	});
+	const kinds = new Set(ds.sources.map((s) => s.kind));
+	const pct = (k: number, of: number) => (of ? `${Math.round((k / of) * 100)}%` : "0%");
+	return {
+		songs,
+		artists: artists.size,
+		albums: albums.size,
+		checks: [
+			{ label: "Every play, with the time it ended", ok: n > 0, note: kinds.has("account") && !kinds.has("extended") ? "Account data is to the minute and covers about a year." : undefined },
+			{ label: "Albums and song links", ok: albums.size > 0, note: albums.size ? `${pct(withLinks, songs)} of songs have a Spotify link (for pictures and playing).` : "Comes with the extended streaming history." },
+			{ label: "Skips, shuffle and offline plays", ok: detailed > 0, note: detailed ? `${pct(detailed, n)} of plays.` : "Comes with the extended streaming history." },
+			{ label: "Devices and countries", ok: withCountry > 0 || detailed > 0, note: detailed || withCountry ? undefined : "Comes with the extended streaming history." },
+			{ label: "Podcasts and audiobooks, per show", ok: Boolean(ds.podcasts?.plays.length), note: ds.podcasts?.plays.length ? `${formatNumber(ds.podcasts.shows.length)} shows and books.` : ds.podcastMs ? "Re-import your export to see them per show." : undefined },
+			{ label: "New plays saved by this app", ok: kinds.has("api"), note: estimated ? `${formatNumber(estimated)} plays; their length is the song's length.` : "Saved while the app runs." },
+		],
+	};
 }

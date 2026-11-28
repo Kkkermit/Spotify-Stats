@@ -3,7 +3,7 @@
  * passes over typed arrays, so full-lifetime stats on 200k+ plays take milliseconds.
  * Times are bucketed in the user's local time zone.
  */
-import { FLAG, rangeIndices, UNKNOWN, type Dataset } from "../history/dataset";
+import { FLAG, rangeIndices, UNKNOWN, type Dataset, type ShowKind } from "../history/dataset";
 
 export interface Range {
 	from?: number;
@@ -664,4 +664,54 @@ export function rangePresets(ds: Dataset, now = Date.now()): RangePreset[] {
 		presets.push({ id: `y${y}`, label: String(y), range: { from: new Date(y, 0, 1).getTime(), to: new Date(y + 1, 0, 1).getTime() } });
 	}
 	return presets;
+}
+
+export interface ShowRow {
+	name: string;
+	kind: ShowKind;
+	ms: number;
+	plays: number;
+	firstTs: number;
+	lastTs: number;
+}
+
+export interface PodcastSummary {
+	ms: number;
+	plays: number;
+	shows: ShowRow[];
+	podcastMs: number;
+	audiobookMs: number;
+}
+
+/** Podcast and audiobook listening in the range, per show (from the per-show log). */
+export function podcastSummary(ds: Dataset, range: Range = {}): PodcastSummary | null {
+	const log = ds.podcasts;
+	if (!log?.plays.length) return null;
+	const from = range.from ?? Number.NEGATIVE_INFINITY;
+	const to = range.to ?? Number.POSITIVE_INFINITY;
+	const rows = new Map<number, ShowRow>();
+	let ms = 0;
+	let plays = 0;
+	let podcastMs = 0;
+	let audiobookMs = 0;
+	for (const [minute, played, show] of log.plays) {
+		const t = minute * 60_000;
+		if (t < from || t >= to) continue;
+		const meta = log.shows[show];
+		if (!meta) continue;
+		let r = rows.get(show);
+		if (!r) {
+			r = { name: meta.n, kind: meta.k, ms: 0, plays: 0, firstTs: t, lastTs: t };
+			rows.set(show, r);
+		}
+		r.ms += played;
+		r.plays++;
+		r.lastTs = t;
+		ms += played;
+		plays++;
+		if (meta.k === "audiobook") audiobookMs += played;
+		else podcastMs += played;
+	}
+	if (!plays) return null;
+	return { ms, plays, shows: [...rows.values()].sort((a, b) => b.ms - a.ms), podcastMs, audiobookMs };
 }

@@ -3,7 +3,7 @@
  * (`src-tauri/src/history.rs`, schema in docs/DATABASE.md).
  */
 import { invokeDesktop } from "../lib/platform";
-import { isValidDataset, type Dataset, type SourceInfo, type TrackMeta } from "./dataset";
+import { isValidDataset, sanitizePodcasts, type Dataset, type PodcastLog, type SourceInfo, type TrackMeta } from "./dataset";
 import { allRows, diffDatasets, type PlayRow } from "./diff";
 
 /** Rows per IPC call when writing a whole history (a first import can be 300k+ plays). */
@@ -13,7 +13,8 @@ interface Change {
 	replace: boolean;
 	insert: PlayRow[];
 	delete: PlayRow[];
-	meta: { sources: SourceInfo[]; podcastMs: number; podcastPlays: number; updatedAt: number };
+	/** `extras` left out keeps what the database holds. */
+	meta: { sources: SourceInfo[]; podcastMs: number; podcastPlays: number; updatedAt: number; extras?: { podcasts?: PodcastLog } };
 }
 
 /** Owners whose last save didn't complete: their next save rewrites everything. */
@@ -44,6 +45,7 @@ export function decodeHistory(raw: unknown, owner: string): Dataset | null {
 		podcastMs: number;
 		podcastPlays: number;
 		updatedAt: number;
+		extras?: { podcasts?: unknown };
 	};
 	const n = header.n;
 	let off = 8 + headerLength;
@@ -72,6 +74,8 @@ export function decodeHistory(raw: unknown, owner: string): Dataset | null {
 		podcastPlays: Number(header.podcastPlays) || 0,
 		updatedAt: Number(header.updatedAt) || Date.now(),
 	};
+	const podcasts = sanitizePodcasts(header.extras?.podcasts);
+	if (podcasts) ds.podcasts = podcasts;
 	if (!isValidDataset(ds)) throw new Error("The history database returned an inconsistent history.");
 	return ds;
 }
@@ -80,21 +84,37 @@ export async function sqliteLoad(owner: string): Promise<Dataset | null> {
 	return decodeHistory(await invokeDesktop<unknown>("history_load", { owner }), owner);
 }
 
-const metaOf = (ds: Dataset): Change["meta"] => ({ sources: ds.sources, podcastMs: ds.podcastMs, podcastPlays: ds.podcastPlays, updatedAt: ds.updatedAt });
+/** The podcast log only grows (plays are de-duplicated), so a size change means it changed. */
+function podcastsChanged(prev: Dataset | null, next: Dataset): boolean {
+	const a = prev?.podcasts;
+	const b = next.podcasts;
+	if (!a || !b) return a !== b;
+	return a.plays.length !== b.plays.length || a.shows.length !== b.shows.length;
+}
+
+/** Meta for a save; the podcast log is sent only when it changed (it can be large). */
+const metaOf = (ds: Dataset, prev: Dataset | null): Change["meta"] => ({
+	sources: ds.sources,
+	podcastMs: ds.podcastMs,
+	podcastPlays: ds.podcastPlays,
+	updatedAt: ds.updatedAt,
+	...(podcastsChanged(prev, ds) ? { extras: ds.podcasts ? { podcasts: ds.podcasts } : {} } : {}),
+});
 
 /** Save `next`. With `prev` (what the database holds), only the difference is written. */
 export async function sqliteSave(next: Dataset, prev: Dataset | null): Promise<void> {
 	const owner = next.owner;
 	if (prev && !needsRewrite.has(owner)) {
 		const diff = diffDatasets(prev, next);
-		await invokeDesktop("history_apply", { owner, change: { replace: false, ...diff, meta: metaOf(next) } satisfies Change });
+		await invokeDesktop("history_apply", { owner, change: { replace: false, ...diff, meta: metaOf(next, prev) } satisfies Change });
 		return;
 	}
 	// Whole history, in chunks. If a chunk fails, the next save starts over.
 	needsRewrite.add(owner);
 	const total = next.ts.length;
 	for (let start = 0; start === 0 || start < total; start += CHUNK) {
-		const change: Change = { replace: start === 0, insert: allRows(next, start, Math.min(total, start + CHUNK)), delete: [], meta: metaOf(next) };
+		// A full rewrite always sends the log (on the first chunk), in case the database lost it.
+		const change: Change = { replace: start === 0, insert: allRows(next, start, Math.min(total, start + CHUNK)), delete: [], meta: metaOf(next, start === 0 ? null : next) };
 		await invokeDesktop("history_apply", { owner, change });
 	}
 	needsRewrite.delete(owner);

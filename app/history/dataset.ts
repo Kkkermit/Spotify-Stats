@@ -44,6 +44,17 @@ export interface SourceInfo {
 	importedAt: number;
 }
 
+export type ShowKind = "podcast" | "audiobook";
+
+/**
+ * Podcast and audiobook listening, kept apart from music so it never skews music stats.
+ * Each play is [ended at (epoch minute), ms played, show index], sorted by time.
+ */
+export interface PodcastLog {
+	shows: { n: string; k: ShowKind }[];
+	plays: [number, number, number][];
+}
+
 export interface Dataset {
 	version: 1;
 	owner: string;
@@ -62,6 +73,8 @@ export interface Dataset {
 	sources: SourceInfo[];
 	podcastMs: number;
 	podcastPlays: number;
+	/** Per-show podcast and audiobook plays (imports from this version on). */
+	podcasts?: PodcastLog;
 	updatedAt: number;
 }
 
@@ -158,6 +171,10 @@ export class DatasetBuilder {
 	duplicates = 0;
 	replaced = 0;
 	rejected = 0;
+	podcastDuplicates = 0;
+	private showIndex = new Map<string, number>();
+	private podcastSeen = new Set<string>();
+	private podcastsChanged = false;
 
 	/**
 	 * @param dedupeFrom only plays at or after this time are indexed for duplicate checks.
@@ -173,7 +190,10 @@ export class DatasetBuilder {
 			platforms: [...base.platforms],
 			countries: [...base.countries],
 			sources: base.sources.map((x) => ({ ...x })),
+			podcasts: { shows: [...(base.podcasts?.shows ?? [])], plays: [...(base.podcasts?.plays ?? [])] },
 		};
+		this.ds.podcasts!.shows.forEach((s, i) => this.showIndex.set(`${s.k}\u0001${norm(s.n)}`, i));
+		for (const [minute, , show] of this.ds.podcasts!.plays) this.podcastSeen.add(`${minute}|${show}`);
 		this.ds.artists.forEach((a, i) => this.artistIndex.set(norm(a), i));
 		this.ds.albums.forEach((a, i) => this.albumIndex.set(norm(a), i));
 		this.ds.platforms.forEach((p, i) => this.platformIndex.set(p, i));
@@ -292,9 +312,35 @@ export class DatasetBuilder {
 		return true;
 	}
 
-	addPodcast(ms: number): void {
-		if (Number.isFinite(ms) && ms > 0) this.ds.podcastMs += Math.min(ms, 86_400_000);
+	/**
+	 * A podcast episode or audiobook chapter. With a time and show it is logged per show and
+	 * de-duplicated (importing the same export twice changes nothing); without, only totals.
+	 */
+	addPodcast(ms: number, ts?: number, show?: string | null, kind: ShowKind = "podcast"): boolean {
+		const played = Number.isFinite(ms) && ms > 0 ? Math.min(Math.round(ms), 86_400_000) : 0;
+		if (ts !== undefined && Number.isFinite(ts) && ts >= MIN_TS && ts <= maxTs()) {
+			const name = clip(String(show ?? "").trim()) || (kind === "audiobook" ? "Unknown audiobook" : "Unknown podcast");
+			const k = `${kind}\u0001${norm(name)}`;
+			let idx = this.showIndex.get(k);
+			if (idx === undefined) {
+				idx = this.ds.podcasts!.shows.length;
+				this.ds.podcasts!.shows.push({ n: name, k: kind });
+				this.showIndex.set(k, idx);
+			}
+			const minute = Math.floor(ts / 60_000);
+			const seen = `${minute}|${idx}`;
+			if (this.podcastSeen.has(seen)) {
+				this.podcastDuplicates++;
+				return false;
+			}
+			this.podcastSeen.add(seen);
+			this.ds.podcasts!.plays.push([minute, played, idx]);
+			this.podcastsChanged = true;
+			return true;
+		}
+		this.ds.podcastMs += played;
 		this.ds.podcastPlays += 1;
+		return true;
 	}
 
 	addSource(source: SourceInfo): void {
@@ -308,6 +354,14 @@ export class DatasetBuilder {
 
 	finish(): Dataset {
 		const base = this.base;
+		// Logged podcast plays are the whole story once there are any (older versions only kept totals).
+		const log = this.ds.podcasts!;
+		if (this.podcastsChanged) log.plays.sort((a, b) => a[0] - b[0]);
+		if (log.plays.length) {
+			this.ds.podcastMs = log.plays.reduce((n, p) => n + p[1], 0);
+			this.ds.podcastPlays = log.plays.length;
+		}
+		if (!log.plays.length && !log.shows.length) delete this.ds.podcasts;
 		const order: number[] = [];
 		for (let j = 0; j < this.ts.length; j++) if (!this.droppedAdded.has(j)) order.push(j);
 		order.sort((a, b) => this.ts[a] - this.ts[b]);
@@ -377,6 +431,23 @@ export function isValidDataset(value: unknown): value is Dataset {
 		if (t.d !== undefined && typeof t.d !== "number") return false;
 	}
 	return true;
+}
+
+/** Check a stored podcast log, keeping only well-formed plays. Null when there's nothing usable. */
+export function sanitizePodcasts(raw: unknown): PodcastLog | null {
+	const r = raw as Partial<PodcastLog> | null;
+	if (!r || !Array.isArray(r.shows) || !Array.isArray(r.plays)) return null;
+	const shows = r.shows
+		.slice(0, 50_000)
+		.map((x) => ({ n: typeof x?.n === "string" ? x.n.slice(0, MAX_NAME) : "Unknown podcast", k: (x?.k === "audiobook" ? "audiobook" : "podcast") as ShowKind }));
+	const plays: PodcastLog["plays"] = [];
+	for (const p of r.plays.slice(0, 2_000_000)) {
+		if (Array.isArray(p) && p.length === 3 && p.every((v) => typeof v === "number" && Number.isFinite(v)) && p[2] >= 0 && p[2] < shows.length && p[1] >= 0) {
+			plays.push([Math.floor(p[0]), Math.min(Math.round(p[1]), 86_400_000), p[2]]);
+		}
+	}
+	plays.sort((a, b) => a[0] - b[0]);
+	return shows.length || plays.length ? { shows, plays } : null;
 }
 
 /** Index of the first play with ts >= t (binary search; plays are sorted). */

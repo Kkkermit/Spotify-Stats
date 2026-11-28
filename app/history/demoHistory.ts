@@ -6,6 +6,8 @@
 import { demoCatalog, mulberry32 } from "../spotify/demo/data";
 import { DatasetBuilder, emptyDataset, FLAG, type Dataset } from "./dataset";
 
+const PODCASTS = ["Morning Signal", "Field Notes Weekly", "The Long Commute"];
+
 const HOUR_WEIGHTS = [0.3, 0.15, 0.08, 0.04, 0.03, 0.06, 0.4, 1.1, 1.6, 1.2, 0.9, 0.9, 1.3, 1.2, 0.9, 0.9, 1.1, 1.5, 1.8, 1.7, 1.6, 1.5, 1.1, 0.6];
 const PLATFORMS: [string, number][] = [
 	["Windows", 0.38],
@@ -67,6 +69,7 @@ export function generateDemoDataset(now = Date.now()): Dataset {
 		return tracks[lo];
 	};
 
+	const prng = mulberry32(7_777);
 	const DAY = 86_400_000;
 	const days = 3 * 365 + 40;
 	const start = new Date(now - days * DAY);
@@ -80,6 +83,13 @@ export function generateDemoDataset(now = Date.now()): Dataset {
 		const weekend = date.getDay() === 0 || date.getDay() === 6;
 		const season = 1 + 0.25 * Math.sin((date.getMonth() / 12) * Math.PI * 2);
 		const growth = 0.7 + (d / days) * 0.6;
+		// Podcasts on some weekday mornings and an audiobook at night (own random stream, so the
+		// music above stays the same as before).
+		if (!weekend && prng() < 0.4) {
+			const show = PODCASTS[Math.floor(prng() * PODCASTS.length)];
+			builder.addPodcast(Math.floor((18 + prng() * 30) * 60_000), dayStart + (8 + prng()) * 3_600_000, show, "podcast");
+		}
+		if (d > days - 120 && prng() < 0.15) builder.addPodcast(Math.floor((20 + prng() * 25) * 60_000), dayStart + (22 + prng()) * 3_600_000, "The Quiet Orchard", "audiobook");
 		if (rng() < 0.06) continue; // a few days without music
 		const era = Math.min(3, Math.floor((d / days) * 4));
 		const sessions = 1 + Math.floor(rng() * (weekend ? 4 : 3));

@@ -47,6 +47,7 @@ function encode(ds: Dataset): Uint8Array {
 			podcastMs: ds.podcastMs,
 			podcastPlays: ds.podcastPlays,
 			updatedAt: ds.updatedAt,
+			extras: ds.podcasts ? { podcasts: ds.podcasts } : {},
 		}) + " ".repeat(8),
 	);
 	const headerLen = header.length - ((8 + header.length) % 8);
@@ -160,6 +161,21 @@ describe("saving to the database", () => {
 		expect(calls[0].cmd).toBe("history_apply");
 		expect(calls[0].args.change).toMatchObject({ replace: false, delete: [], meta: { podcastMs: 0 } });
 		expect((calls[0].args.change as { insert: PlayRow[] }).insert).toHaveLength(1);
+	});
+
+	it("sends the podcast log only when it changed, and reads it back", async () => {
+		const b = new DatasetBuilder(base);
+		b.addPodcast(600_000, T0 + 5_000_000, "Show");
+		const withPodcast = b.finish();
+		await sqliteSave(withPodcast, base);
+		expect((calls[0].args.change as { meta: { extras?: unknown } }).meta.extras).toEqual({ podcasts: withPodcast.podcasts });
+		calls.length = 0;
+		const later = build(withPodcast, [{ at: T0 + 9_000_000, n: 2 }]);
+		await sqliteSave(later, withPodcast);
+		expect((calls[0].args.change as { meta: object }).meta).not.toHaveProperty("extras");
+		const back = decodeHistory(encode(later), "me")!;
+		expect(back.podcasts).toEqual(later.podcasts);
+		expect(back.podcastMs).toBe(600_000);
 	});
 
 	it("starts over after a save that didn't finish", async () => {

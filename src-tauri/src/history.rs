@@ -14,7 +14,9 @@ use std::sync::Mutex;
 
 pub const FILE_NAME: &str = "listening-history.sqlite3";
 /// Bumped when the schema changes; `migrate` upgrades older files in place.
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
+/// Largest `extras` JSON accepted (a heavy podcast listener's log is well under this).
+const MAX_EXTRAS: usize = 16 * 1024 * 1024;
 /// Platform/country indexes are bytes in the UI; 255 means "unknown".
 const UNKNOWN: u8 = 255;
 const MAX_TEXT: usize = 300;
@@ -30,7 +32,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     sources       TEXT NOT NULL DEFAULT '[]',  -- JSON: where this history came from
     podcast_ms    INTEGER NOT NULL DEFAULT 0,  -- podcast listening (not stored per play)
     podcast_plays INTEGER NOT NULL DEFAULT 0,
-    updated_at    INTEGER NOT NULL             -- unix ms
+    updated_at    INTEGER NOT NULL,            -- unix ms
+    extras        TEXT NOT NULL DEFAULT '{}'   -- JSON: podcast and audiobook plays per show (v2)
 );
 CREATE TABLE IF NOT EXISTS songs (
     id          INTEGER PRIMARY KEY,
@@ -79,6 +82,10 @@ pub struct Meta {
     pub podcast_ms: f64,
     pub podcast_plays: f64,
     pub updated_at: f64,
+    /// Everything else kept per account, as JSON (`{ "podcasts": ... }`). Left out (older UIs,
+    /// or nothing changed) keeps what is stored.
+    #[serde(default)]
+    pub extras: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,7 +120,11 @@ fn open(path: &Path) -> rusqlite::Result<Connection> {
 fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    if version < SCHEMA_VERSION {
+    if version == 1 {
+        // v1 -> v2: per-account extras (podcast log).
+        conn.execute_batch("ALTER TABLE accounts ADD COLUMN extras TEXT NOT NULL DEFAULT '{}';")?;
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    } else if version < SCHEMA_VERSION {
         conn.execute_batch(SCHEMA)?;
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
@@ -238,17 +249,27 @@ pub fn apply(conn: &mut Connection, owner: &str, change: &Change) -> Result<u64,
     if sources.len() > 100_000 {
         return Err("Source list is too large.".into());
     }
+    let extras = match &change.meta.extras {
+        Some(v) if v.is_object() => Some(serde_json::to_string(v).map_err(|e| e.to_string())?),
+        Some(serde_json::Value::Null) | None => None,
+        Some(_) => return Err("Extras must be an object.".into()),
+    };
+    if extras.as_ref().is_some_and(|e| e.len() > MAX_EXTRAS) {
+        return Err("Podcast history is too large.".into());
+    }
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     tx.execute(
-        "INSERT INTO accounts (owner, sources, podcast_ms, podcast_plays, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO accounts (owner, sources, podcast_ms, podcast_plays, updated_at, extras) VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, '{}'))
          ON CONFLICT (owner) DO UPDATE SET sources = excluded.sources, podcast_ms = excluded.podcast_ms,
-           podcast_plays = excluded.podcast_plays, updated_at = excluded.updated_at",
+           podcast_plays = excluded.podcast_plays, updated_at = excluded.updated_at,
+           extras = COALESCE(?6, accounts.extras)",
         params![
             owner,
             sources,
             change.meta.podcast_ms.max(0.0) as i64,
             change.meta.podcast_plays.max(0.0) as i64,
-            change.meta.updated_at as i64
+            change.meta.updated_at as i64,
+            extras
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -347,7 +368,7 @@ pub fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
     check_owner(owner)?;
     let account = conn
         .query_row(
-            "SELECT sources, podcast_ms, podcast_plays, updated_at FROM accounts WHERE owner = ?1",
+            "SELECT sources, podcast_ms, podcast_plays, updated_at, extras FROM accounts WHERE owner = ?1",
             params![owner],
             |r| {
                 Ok((
@@ -355,12 +376,13 @@ pub fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
                     r.get::<_, i64>(1)?,
                     r.get::<_, i64>(2)?,
                     r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
                 ))
             },
         )
         .optional()
         .map_err(|e| e.to_string())?;
-    let Some((sources, podcast_ms, podcast_plays, updated_at)) = account else {
+    let Some((sources, podcast_ms, podcast_plays, updated_at, extras)) = account else {
         return Ok(Vec::new());
     };
 
@@ -449,6 +471,7 @@ pub fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
         "podcastMs": podcast_ms,
         "podcastPlays": podcast_plays,
         "updatedAt": updated_at,
+        "extras": serde_json::from_str::<serde_json::Value>(&extras).unwrap_or(serde_json::json!({})),
     });
     let mut header = serde_json::to_vec(&header).map_err(|e| e.to_string())?;
     while (8 + header.len()) % 8 != 0 {
@@ -622,6 +645,9 @@ mod tests {
             podcast_ms: 5.0,
             podcast_plays: 1.0,
             updated_at: 7.0,
+            extras: Some(
+                serde_json::json!({ "podcasts": { "shows": [{ "n": "Show", "k": "podcast" }], "plays": [[28000000, 5, 0]] } }),
+            ),
         }
     }
 
@@ -712,6 +738,63 @@ mod tests {
         assert_eq!(header["countries"], serde_json::json!(["GB"]));
         assert_eq!(header["sources"][0]["kind"], "api");
         assert_eq!(header["podcastMs"], 5);
+        assert_eq!(header["extras"]["podcasts"]["shows"][0]["n"], "Show");
+        assert_eq!(header["extras"]["podcasts"]["plays"][0][1], 5);
+    }
+
+    #[test]
+    fn keeps_extras_optional_and_objects_only() {
+        let mut conn = db();
+        let mut c = change(true, vec![row(T0, "a", 0)], vec![]);
+        c.meta.extras = None;
+        apply(&mut conn, "new", &c).unwrap();
+        let (header, ..) = decode(&load(&conn, "new").unwrap());
+        assert_eq!(header["extras"], serde_json::json!({}));
+        // Saved once, then left out of later saves: kept.
+        apply(
+            &mut conn,
+            "me",
+            &change(true, vec![row(T0, "a", 0)], vec![]),
+        )
+        .unwrap();
+        apply(&mut conn, "me", &c).unwrap();
+        let (header, ..) = decode(&load(&conn, "me").unwrap());
+        assert_eq!(header["extras"]["podcasts"]["shows"][0]["n"], "Show");
+        c.meta.extras = Some(serde_json::json!([1, 2]));
+        assert!(apply(&mut conn, "me", &c).is_err());
+        c.meta.extras = Some(serde_json::json!({ "big": "x".repeat(MAX_EXTRAS) }));
+        assert!(apply(&mut conn, "me", &c).is_err());
+    }
+
+    #[test]
+    fn upgrades_a_version_1_file_in_place() {
+        let conn = Connection::open_in_memory().unwrap();
+        // The v1 accounts table had no extras column.
+        let v1 = SCHEMA
+            .replace("NOT NULL,            -- unix ms", "NOT NULL             -- unix ms")
+            .replace("\n    extras        TEXT NOT NULL DEFAULT '{}'   -- JSON: podcast and audiobook plays per show (v2)", "");
+        assert!(!v1.contains("extras"));
+        conn.execute_batch(&v1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO accounts (owner, sources, podcast_ms, podcast_plays, updated_at) VALUES ('me', '[]', 9, 2, 1)",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT extras FROM accounts").is_err(),
+            "the test starts from a v1 file"
+        );
+        migrate(&conn).unwrap();
+        let version: i32 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let (header, ..) = decode(&load(&conn, "me").unwrap());
+        assert_eq!(header["podcastMs"], 9);
+        assert_eq!(header["extras"], serde_json::json!({}));
+        // Migrating again is a no-op.
+        migrate(&conn).unwrap();
     }
 
     #[test]

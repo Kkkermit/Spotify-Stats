@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
-import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices } from "./dataset";
+import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
 import { generateDemoDataset } from "./demoHistory";
 import { detectKind, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
@@ -41,7 +41,7 @@ describe("export parsing", () => {
 		expect(isHistoryFile("Spotify Extended Streaming History/Streaming_History_Audio_2019-2021_0.json")).toBe(true);
 		expect(isHistoryFile("MyData/StreamingHistory_music_0.json")).toBe(true);
 		expect(isHistoryFile("MyData/StreamingHistory0.json")).toBe(true);
-		expect(isHistoryFile("Streaming_History_Video_2020.json")).toBe(false);
+		expect(isHistoryFile("Streaming_History_Video_2020.json")).toBe(true);
 		expect(isHistoryFile("MyData/YourLibrary.json")).toBe(false);
 	});
 
@@ -73,6 +73,46 @@ describe("export parsing", () => {
 		expect(ds.flags[0] & FLAG.completed).toBeTruthy();
 		expect(ds.platforms).toEqual(["Windows"]);
 		expect(ds.countries).toEqual(["GB"]);
+	});
+
+	it("logs podcasts and audiobooks per show, and importing them again changes nothing", () => {
+		const records = [
+			{ ts: "2024-02-01T08:00:00Z", ms_played: 1_200_000, master_metadata_track_name: null, episode_name: "Ep 1", episode_show_name: "The Show", spotify_episode_uri: "spotify:episode:1" },
+			{ ts: "2024-02-02T08:00:00Z", ms_played: 900_000, master_metadata_track_name: null, episode_name: "Ep 2", episode_show_name: "The Show", spotify_episode_uri: "spotify:episode:2" },
+			{ ts: "2024-02-03T21:00:00Z", ms_played: 1_800_000, master_metadata_track_name: null, audiobook_title: "A Long Book", audiobook_chapter_title: "Chapter 1", audiobook_uri: "spotify:audiobook:1" },
+		];
+		const b = new DatasetBuilder(emptyDataset("me"));
+		expect(ingestRecords("Streaming_History_Video_2024.json", records, b)).toMatchObject({ podcasts: 3, duplicates: 0 });
+		const ds = b.finish();
+		expect(ds.podcastMs).toBe(3_900_000);
+		expect(ds.podcastPlays).toBe(3);
+		expect(ds.podcasts!.shows).toEqual([
+			{ n: "The Show", k: "podcast" },
+			{ n: "A Long Book", k: "audiobook" },
+		]);
+		const summary = H.podcastSummary(ds)!;
+		expect(summary.shows.map((sh) => [sh.name, sh.plays])).toEqual([["The Show", 2], ["A Long Book", 1]]);
+		expect(summary.audiobookMs).toBe(1_800_000);
+		expect(H.podcastSummary(ds, { from: Date.UTC(2024, 1, 3) })!.plays).toBe(1);
+
+		const again = new DatasetBuilder(ds);
+		expect(ingestRecords("Streaming_History_Video_2024.json", records, again)).toMatchObject({ podcasts: 0, duplicates: 3 });
+		const twice = again.finish();
+		expect(twice.podcastMs).toBe(3_900_000);
+		expect(twice.podcasts!.plays).toHaveLength(3);
+
+		// Account-data podcast files log per show too.
+		const acc = new DatasetBuilder(emptyDataset("me"));
+		ingestRecords("StreamingHistory_podcast_0.json", [{ endTime: "2024-02-01 08:00", podcastName: "The Show", episodeName: "Ep 1", msPlayed: 60_000 }], acc);
+		expect(acc.finish().podcasts!.shows[0]).toEqual({ n: "The Show", k: "podcast" });
+	});
+
+	it("drops malformed podcast logs from storage", () => {
+		expect(sanitizePodcasts(null)).toBeNull();
+		expect(sanitizePodcasts({ shows: "x", plays: [] })).toBeNull();
+		const clean = sanitizePodcasts({ shows: [{ n: "S", k: "weird" }], plays: [[2, 5, 0], [1, 5, 7], ["a", 1, 0], [1, -5, 0], [0, 99e9, 0]] })!;
+		expect(clean.shows).toEqual([{ n: "S", k: "podcast" }]);
+		expect(clean.plays).toEqual([[0, 86_400_000, 0], [2, 5, 0]]);
 	});
 
 	it("de-duplicates the same play across account and extended exports", () => {

@@ -31,16 +31,17 @@ automatically the first time an account loads.
 Plays are de-duplicated: the same play from two sources (or imported twice) is stored once, and
 a play recorded live is replaced by the more detailed exported one when you import.
 
-## Schema (version 1)
+## Schema (version 2)
 
 ```sql
 -- One row per Spotify account.
 CREATE TABLE accounts (
     owner         TEXT PRIMARY KEY NOT NULL,   -- Spotify user id
     sources       TEXT NOT NULL DEFAULT '[]',  -- JSON: where this history came from
-    podcast_ms    INTEGER NOT NULL DEFAULT 0,  -- podcast listening (not stored per play)
+    podcast_ms    INTEGER NOT NULL DEFAULT 0,  -- podcast and audiobook listening in total
     podcast_plays INTEGER NOT NULL DEFAULT 0,
-    updated_at    INTEGER NOT NULL             -- unix ms
+    updated_at    INTEGER NOT NULL,            -- unix ms
+    extras        TEXT NOT NULL DEFAULT '{}'   -- JSON, see below (added in version 2)
 );
 
 -- Every song that appears in a play.
@@ -72,7 +73,17 @@ CREATE INDEX plays_owner_time ON plays (owner, ended_at);
 `flags` is a bit set: `1` skipped, `2` shuffle, `4` offline, `8` incognito, `16` the length is an
 estimate (a recorded play: Spotify doesn't say how long it played, so it is the song's length),
 `32` played to the end. `PRAGMA user_version` holds the schema version; newer versions of the app
-upgrade older files in place.
+upgrade older files in place (version 1 → 2 adds `accounts.extras`).
+
+`extras` holds podcast and audiobook plays, kept apart from music so they never change music stats:
+
+```json
+{ "podcasts": { "shows": [{ "n": "Show name", "k": "podcast" }, { "n": "Book title", "k": "audiobook" }],
+                "plays": [[28401234, 1800000, 0]] } }
+```
+
+Each play is `[ended at in unix minutes, ms played, index into shows]`, sorted by time and
+de-duplicated per show and minute, so importing the same export twice changes nothing.
 
 A **stream** is a play of 30 seconds or more, the same threshold Spotify uses.
 

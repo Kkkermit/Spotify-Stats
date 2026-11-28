@@ -7,7 +7,7 @@ import { openExternal } from "../../lib/platform";
 import { usePreview } from "../../player/preview";
 import { usePlayer } from "../../player/store";
 import type { Track } from "../../spotify/types";
-import { openEntity } from "../history/entitySheet";
+import { openEntity } from "../history/sheetStore";
 import type { MenuItem } from "../ui/Menu";
 
 /** Actions offered in every track's "more" menu. */

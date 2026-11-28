@@ -22,5 +22,6 @@
 		"noUncheckedSideEffectImports": true,
 		"noImplicitOverride": true
 	},
-	"include": ["app", "scripts"]
+	"include": ["app", "scripts"],
+	"exclude": ["scripts/filenames.test.ts"]
 }

@@ -18,7 +18,7 @@ import { formatDate, formatListening, formatNumber, formatRelative, pluralize } 
 import { Button } from "../ui/Button";
 import { Segmented, Select } from "../ui/Controls";
 import { EntityArt } from "./EntitySheet";
-import { openEntity } from "./entitySheet";
+import { openEntity } from "./sheetStore";
 
 const KINDS: { value: EntityKind; label: string }[] = [
 	{ value: "track", label: "Songs" },

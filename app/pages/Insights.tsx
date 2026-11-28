@@ -24,7 +24,7 @@ import * as H from "../analytics/history";
 import { popularityExtremes, tasteShift } from "../analytics/topLists";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { EntityArt } from "../components/history/EntitySheet";
-import { openEntity } from "../components/history/entitySheet";
+import { openEntity } from "../components/history/sheetStore";
 import { AreaChart, BarList, ColumnChart, SplitBar, StatTile } from "../components/charts/Charts";
 import { CalendarHeatmap, WeekHeatmap } from "../components/charts/Heatmaps";
 import { Artwork } from "../components/media/Artwork";

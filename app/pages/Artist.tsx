@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useParams } from "react-router";
 import { findEntity } from "../analytics/entities";
 import { artistHistory } from "../analytics/history";
-import { openEntity } from "../components/history/entitySheet";
+import { openEntity } from "../components/history/sheetStore";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";

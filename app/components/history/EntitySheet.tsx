@@ -28,7 +28,7 @@ import { BarList, ColumnChart } from "../charts/Charts";
 import { Artwork } from "../media/Artwork";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { useEntitySheet, type SheetEntry } from "./entitySheet";
+import { useEntitySheet, type SheetEntry } from "./sheetStore";
 
 const KIND_LABEL = { track: "Song", artist: "Artist", album: "Album" } as const;
 

@@ -5,7 +5,7 @@ import { ColumnChart, StatTile, type Column } from "../components/charts/Charts"
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { SaveStatus } from "../components/history/SaveStatus";
 import { EntityArt } from "../components/history/EntitySheet";
-import { openEntity } from "../components/history/entitySheet";
+import { openEntity } from "../components/history/sheetStore";
 import { Rankings } from "../components/history/Rankings";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";

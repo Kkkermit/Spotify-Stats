@@ -34,13 +34,15 @@ export async function startWebPlayer(): Promise<void> {
 		await store.transfer(store.webDeviceId, true);
 		return;
 	}
+	stopWebPlayer();
 	usePlayer.setState({ webPlayerStatus: "starting", webPlayerError: null });
 	try {
 		await loadSdk();
 		const deviceId = await new Promise<string>((resolve, reject) => {
 			const player = new window.Spotify.Player({
 				name: "Spotify Stats",
-				getOAuthToken: (cb) => void getAccessToken().then(cb),
+				// After sign-out there is no token; the SDK just stays unauthenticated.
+				getOAuthToken: (cb) => void getAccessToken().then(cb, () => undefined),
 				volume: 0.7,
 			});
 			const fail = (message: string) => () => reject(new Error(message));

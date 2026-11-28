@@ -44,6 +44,12 @@ interface PlayerStore {
 const REPEAT_CYCLE: RepeatState[] = ["off", "context", "track"];
 
 let refreshTimers: number[] = [];
+/** Bumped by resetAll (session change): results from an older session are dropped. */
+let generation = 0;
+/** When the user last changed playback locally; polls started earlier are stale. */
+let lastLocalChange = 0;
+let pollSeq = 0;
+let lastAppliedPoll = 0;
 
 function scheduleRefresh(get: () => PlayerStore) {
 	refreshTimers.forEach((t) => window.clearTimeout(t));
@@ -63,9 +69,13 @@ function pickDevice(devices: Device[], preferredId: string | null): Device | und
 export const usePlayer = create<PlayerStore>()((set, get) => {
 	/** Run a control call; if Spotify has no active device, pick one and retry once. */
 	async function withDevice(action: (deviceId?: string | null) => Promise<unknown>): Promise<boolean> {
+		const gen = generation;
+		lastLocalChange = Date.now();
 		try {
 			await action(undefined);
-			set({ issue: null });
+			// Polls that started before the server applied this change would show the old state.
+			lastLocalChange = Date.now();
+			if (gen === generation) set({ issue: null });
 			return true;
 		} catch (err) {
 			if (err instanceof SpotifyError && err.code === "no_active_device") {
@@ -89,6 +99,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 	}
 
 	function handleError(err: unknown): false {
+		lastLocalChange = 0;
 		if (err instanceof SpotifyError) {
 			if (err.code === "premium_required") set({ issue: "premium" });
 			else if (err.code === "no_active_device") set({ issue: "no_device" });
@@ -103,6 +114,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 	}
 
 	function patch(update: Partial<PlaybackState>) {
+		lastLocalChange = Date.now();
 		const s = get().state;
 		if (s) set({ state: { ...s, ...update } });
 	}
@@ -117,10 +129,18 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		webPlayerError: null,
 
 		refresh: async () => {
+			const gen = generation;
+			const seq = ++pollSeq;
+			const startedAt = Date.now();
 			try {
 				const state = await api.getPlaybackState();
+				// Drop results from a previous session, older than one already shown, or taken
+				// before the user's latest local change reached Spotify.
+				if (gen !== generation || seq < lastAppliedPoll || startedAt < lastLocalChange) return;
+				lastAppliedPoll = seq;
 				set({ state, loaded: true, issue: get().issue === "offline" ? null : get().issue });
 			} catch (err) {
+				if (gen !== generation) return;
 				set({ loaded: true });
 				if (err instanceof SpotifyError && err.code === "network") set({ issue: "offline" });
 			}
@@ -246,7 +266,13 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		clearIssue: () => set({ issue: null }),
-		resetAll: () => set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null }),
+		resetAll: () => {
+			generation++;
+			lastLocalChange = 0;
+			refreshTimers.forEach((t) => window.clearTimeout(t));
+			refreshTimers = [];
+			set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null });
+		},
 	};
 });
 

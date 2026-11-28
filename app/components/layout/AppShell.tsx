@@ -5,9 +5,11 @@ import { syncRecentPlays } from "../../history/sync";
 import { isTypingTarget, useInterval, usePageVisible } from "../../lib/hooks";
 import { announce } from "../../lib/notify";
 import { onTrayAction, setTrayTooltip } from "../../lib/platform";
+import { usePollingBoosted } from "../../player/polling";
 import { usePlayer } from "../../player/store";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
+import { toggleLyrics } from "../lyrics/useLyricsToggle";
 import { ScrollContext } from "../media/scroll";
 import { PlayerBar } from "../player/PlayerBar";
 import { PreviewDock } from "../player/PreviewDock";
@@ -18,15 +20,16 @@ import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 import { TopBar } from "./TopBar";
 
-/** Polls playback gently: 5 s while visible, 30 s in the background. */
+/** Polls playback gently: 5 s while visible (3 s while lyrics are playing), 30 s in the background. */
 function usePlaybackPolling() {
 	const visible = usePageVisible();
+	const boosted = usePollingBoosted();
 	const refresh = usePlayer((s) => s.refresh);
 	const state = usePlayer((s) => s.state);
 	useEffect(() => {
 		void refresh();
 	}, [refresh, visible]);
-	useInterval(() => void refresh(), visible ? 5000 : 30000);
+	useInterval(() => void refresh(), !visible ? 30000 : boosted && state?.isPlaying ? 3000 : 5000);
 	// Refresh right when the current track should end, so the next one shows promptly.
 	useEffect(() => {
 		if (!state?.isPlaying || !state.item) return;
@@ -119,7 +122,8 @@ function useShortcuts(openShortcuts: () => void) {
 			} else if (key === "ArrowLeft" && e.shiftKey) {
 				e.preventDefault();
 				void p.previous();
-			} else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
+			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
+			else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
 			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
 			else if (key === "/") {
 				e.preventDefault();

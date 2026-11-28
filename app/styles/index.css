@@ -458,6 +458,153 @@
 	}
 }
 
+/*
+ * Lyrics
+ * ------
+ * Lines are dim until they play. On the current line each word lights up as it is sung: the
+ * word being sung fills left to right (a gradient clipped to the text, driven by --p from 0 to
+ * 1), and sung words glow faintly in the accent colour. JavaScript only writes --p and a
+ * data-s state on the one or two words that change each frame; everything else is CSS.
+ */
+@layer components {
+	/* Dim lines stay at 3:1 contrast or better (large text); the current line is clearly brighter
+	   even before its first word, and sung words are full strength. */
+	.lyrics {
+		--lyric-sung: var(--text);
+		--lyric-unsung: color-mix(in srgb, var(--text) 64%, transparent);
+		--lyric-past: color-mix(in srgb, var(--text) 46%, transparent);
+		--lyric-future: color-mix(in srgb, var(--text) 40%, transparent);
+		--lyric-hover: color-mix(in srgb, var(--text) 82%, transparent);
+		--lyric-glow: var(--accent-glow);
+	}
+	[data-theme="light"] .lyrics {
+		--lyric-unsung: color-mix(in srgb, var(--text) 68%, transparent);
+		--lyric-past: color-mix(in srgb, var(--text) 52%, transparent);
+		--lyric-future: color-mix(in srgb, var(--text) 47%, transparent);
+		--lyric-glow: transparent;
+	}
+	[data-theme="contrast"] .lyrics {
+		--lyric-unsung: #d9d9d9;
+		--lyric-past: #ababab;
+		--lyric-future: #a3a3a3;
+	}
+
+	.lyric-line {
+		color: var(--lyric-future);
+		font-weight: 800;
+		letter-spacing: -0.015em;
+		line-height: 1.22;
+		text-wrap: pretty;
+		overflow-wrap: anywhere;
+		transform-origin: 0 50%;
+		transform: scale(0.96);
+		transition:
+			color 350ms ease,
+			transform 600ms var(--ease-out-expo);
+	}
+	.lyric-line[data-status="past"] {
+		color: var(--lyric-past);
+	}
+	.lyric-line[data-status="active"] {
+		color: var(--lyric-unsung);
+		transform: none;
+	}
+	.lyrics[data-variant="card"] .lyric-line {
+		transform: none;
+	}
+
+	.lyric-line > :is(button, p) {
+		display: block;
+		width: 100%;
+		margin-inline: -0.35em;
+		padding: 0.22em 0.35em;
+		border-radius: 0.5rem;
+		text-align: inherit;
+		font: inherit;
+		color: inherit;
+	}
+	@media (hover: hover) {
+		.lyric-line:not([data-status="active"]) > button:hover {
+			color: var(--lyric-hover);
+		}
+	}
+
+	.lyric-sub {
+		display: block;
+		margin-top: 0.15em;
+		font-size: 0.62em;
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+
+	.lyric-word {
+		display: inline-block;
+		transition:
+			color 200ms ease,
+			transform 400ms var(--ease-out-expo),
+			text-shadow 400ms ease;
+	}
+	.lyric-line[data-status="active"] .lyric-word[data-s="2"] {
+		color: var(--lyric-sung);
+		text-shadow: 0 0 0.6em var(--lyric-glow);
+		transform: translateY(-0.04em);
+	}
+	.lyric-line[data-status="active"] .lyric-word[data-s="1"] {
+		background-image: linear-gradient(
+			90deg,
+			var(--lyric-sung) calc(var(--p, 0) * (100% + 0.6em) - 0.6em),
+			var(--lyric-unsung) calc(var(--p, 0) * (100% + 0.6em))
+		);
+		-webkit-background-clip: text;
+		background-clip: text;
+		-webkit-text-fill-color: transparent;
+		transform: translateY(calc(var(--p, 0) * -0.04em));
+	}
+	@media (forced-colors: active) {
+		.lyric-line[data-status="active"] .lyric-word[data-s="1"] {
+			-webkit-text-fill-color: currentColor;
+			background: none;
+		}
+		.lyric-line[data-status="active"] {
+			color: Highlight;
+		}
+	}
+
+	/* "• • •" during an instrumental break: dots fill one by one as it plays out. */
+	.lyric-gap {
+		display: flex;
+		align-items: center;
+		gap: 0.3em;
+		height: 1.25em;
+		padding-inline: 0.05em;
+		transform-origin: 0 50%;
+	}
+	.lyric-dot {
+		width: 0.3em;
+		height: 0.3em;
+		border-radius: 999px;
+		background: var(--lyric-sung);
+		opacity: 0;
+		transition: opacity 300ms ease;
+	}
+	.lyric-gap[data-status="active"] {
+		animation: lyric-breathe 2.4s ease-in-out infinite;
+	}
+	.lyric-gap[data-status="active"] .lyric-dot {
+		opacity: clamp(0.22, calc(var(--p, 0) * 3 - var(--i)), 1);
+	}
+	@keyframes lyric-breathe {
+		50% {
+			transform: scale(1.14);
+		}
+	}
+
+	/* Fade lyrics out under the header and above the player rather than cutting them off. */
+	.lyrics-scroller {
+		mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem, #000 calc(100% - 4rem), transparent 100%);
+	}
+}
+
 /* Performance mode and reduced motion: no blur, no ambient animation, minimal transitions. */
 [data-perf="true"] {
 	--glass-blur: 0px !important;

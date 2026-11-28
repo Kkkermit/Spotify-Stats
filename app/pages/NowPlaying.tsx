@@ -1,6 +1,7 @@
-import { Disc3, ExternalLink, Headphones, ListMusic, MonitorSpeaker, Play } from "lucide-react";
+import { ArrowRight, Disc3, ExternalLink, Headphones, ListMusic, MicVocal, MonitorSpeaker, Play } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { LyricsBadge, LyricsPanel } from "../components/lyrics/LyricsPanel";
 import { Artwork, Equalizer } from "../components/media/Artwork";
 import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
@@ -9,10 +10,34 @@ import { Button } from "../components/ui/Button";
 import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { formatDuration } from "../lib/format";
+import { useLyrics } from "../lyrics/useLyrics";
 import { openExternal } from "../lib/platform";
 import { usePreview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { useQueue, useTopTracks } from "../spotify/queries";
+import type { Track } from "../spotify/types";
+
+/** A few lines of lyrics, in time with the song, with a way into the full view. */
+function LyricsCard({ track }: { track: Track }) {
+	const lyrics = useLyrics(track);
+	if (lyrics.status === "unsupported") return null;
+	return (
+		<section aria-labelledby="lyrics-heading" className="card overflow-hidden p-5 sm:p-6">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h2 id="lyrics-heading" className="flex items-center gap-2 text-xl font-bold">
+					<MicVocal aria-hidden className="size-5 text-accent-text" /> Lyrics
+				</h2>
+				<div className="flex items-center gap-3">
+					<LyricsBadge state={lyrics} />
+					<Link to="/lyrics" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-fg hover:underline">
+						Full lyrics <ArrowRight aria-hidden className="size-4" />
+					</Link>
+				</div>
+			</div>
+			<LyricsPanel track={track} state={lyrics} variant="card" className="mt-3" />
+		</section>
+	);
+}
 
 export default function NowPlaying() {
 	const state = usePlayer((s) => s.state);
@@ -22,6 +47,7 @@ export default function NowPlaying() {
 	const top = useTopTracks("short_term");
 	const preview = usePreview((s) => s.open);
 	const [devicesOpen, setDevicesOpen] = useState(false);
+	const navigate = useNavigate();
 
 	// Keep the queue in step with the current track.
 	const refetchQueue = queue.refetch;
@@ -89,6 +115,9 @@ export default function NowPlaying() {
 							<Button variant="ghost" size="sm" icon={state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
 								{state?.device?.name ?? "Choose device"}
 							</Button>
+							<Button variant="ghost" size="sm" icon={<MicVocal aria-hidden className="size-4" />} onClick={() => navigate("/lyrics")}>
+								Lyrics
+							</Button>
 							<Button variant="ghost" size="sm" icon={<Headphones aria-hidden className="size-4" />} onClick={() => preview(track)}>
 								Preview
 							</Button>
@@ -99,6 +128,8 @@ export default function NowPlaying() {
 					</div>
 				</section>
 
+				<div className="grid content-start gap-6">
+				<LyricsCard key={track.id || track.uri} track={track} />
 				<section aria-labelledby="queue-heading" className="card p-5 sm:p-6">
 					<h2 id="queue-heading" className="flex items-center gap-2 text-xl font-bold">
 						<ListMusic aria-hidden className="size-5 text-accent-text" /> Up next
@@ -139,6 +170,7 @@ export default function NowPlaying() {
 						<p className="mt-4 text-sm text-muted">Nothing queued. Add songs from any track's menu.</p>
 					)}
 				</section>
+				</div>
 			</div>
 			<DevicesDialog open={devicesOpen} onClose={() => setDevicesOpen(false)} />
 		</Page>

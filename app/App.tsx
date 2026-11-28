@@ -24,6 +24,7 @@ const ArtistPage = lazy(() => import("./pages/Artist"));
 const AlbumPage = lazy(() => import("./pages/Album"));
 const SearchPage = lazy(() => import("./pages/Search"));
 const NowPlaying = lazy(() => import("./pages/NowPlaying"));
+const LyricsPage = lazy(() => import("./pages/Lyrics"));
 const ImportPage = lazy(() => import("./pages/Import"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -64,6 +65,7 @@ const router = createBrowserRouter([
 					{ path: "album/:id", element: <AlbumPage /> },
 					{ path: "search", element: <SearchPage /> },
 					{ path: "now-playing", element: <NowPlaying /> },
+					{ path: "lyrics", element: <LyricsPage /> },
 					{ path: "import", element: <ImportPage /> },
 					{ path: "settings", element: <SettingsPage /> },
 					{ path: "*", element: <NotFound /> },

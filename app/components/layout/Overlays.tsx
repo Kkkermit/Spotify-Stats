@@ -107,6 +107,7 @@ const SHORTCUTS: [string[], string][] = [
 	[["Shift", "←"], "Previous track"],
 	[["S"], "Toggle shuffle"],
 	[["R"], "Cycle repeat"],
+	[["L"], "Show or hide lyrics"],
 	[["/"], "Search"],
 	[["Ctrl", "K"], "Search"],
 	[["G", "then O / T / R / I / L"], "Go to Overview, Top, Recent, Insights, Library"],

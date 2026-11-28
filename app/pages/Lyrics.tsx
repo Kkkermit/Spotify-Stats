@@ -1,0 +1,82 @@
+import { MicVocal, Play } from "lucide-react";
+import { LyricsBadge, LyricsPanel, LyricsSkeleton, LyricsTiming } from "../components/lyrics/LyricsPanel";
+import { Artwork } from "../components/media/Artwork";
+import { ArtistLinks } from "../components/media/TrackRow";
+import { Button } from "../components/ui/Button";
+import { EmptyState } from "../components/ui/Feedback";
+import { useDocumentTitle } from "../lib/hooks";
+import { pickImage } from "../lib/images";
+import { useLyrics } from "../lyrics/useLyrics";
+import { usePollingBoost } from "../player/polling";
+import { usePlayer } from "../player/store";
+import { useSettings } from "../settings/store";
+import { useTopTracks } from "../spotify/queries";
+
+function NothingPlaying() {
+	const top = useTopTracks("short_term");
+	const playTracks = usePlayer((s) => s.playTracks);
+	return (
+		<EmptyState
+			icon={<MicVocal />}
+			title="Nothing is playing"
+			className="h-full"
+			action={
+				top.data?.length ? (
+					<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(top.data!)}>
+						Play your top tracks
+					</Button>
+				) : null
+			}
+		>
+			Play a song and its lyrics show up here, in time with the music.
+		</EmptyState>
+	);
+}
+
+export default function LyricsPage() {
+	const track = usePlayer((s) => s.state?.item ?? null);
+	const loaded = usePlayer((s) => s.loaded);
+	const perf = useSettings((s) => s.performance);
+	const lyrics = useLyrics(track);
+	usePollingBoost(true);
+	useDocumentTitle(track ? `Lyrics · ${track.name}` : "Lyrics");
+	const art = pickImage(track?.album.images, 300);
+	const synced = lyrics.status === "ready" && lyrics.lyrics?.kind === "synced";
+
+	return (
+		// Fills the space under the top bar; the lyrics scroll inside it, under a fixed header.
+		<div className="relative isolate flex h-[calc(100%-4rem)] min-h-[24rem] flex-col overflow-hidden">
+			{art && !perf ? <img src={art} alt="" aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-[90px] saturate-150" /> : null}
+			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "linear-gradient(to bottom, rgb(var(--scrim) / 0.3), rgb(var(--scrim) / 0.7))" }} />
+
+			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10">
+				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" /> : null}
+				<div className="min-w-0 flex-1">
+					<p className="eyebrow">Lyrics</p>
+					<h1 tabIndex={-1} data-page-heading className="truncate text-lg font-extrabold tracking-tight outline-none sm:text-xl">
+						{track?.name ?? "Lyrics"}
+					</h1>
+					{track ? (
+						<p className="truncate text-sm text-muted">
+							<ArtistLinks track={track} />
+						</p>
+					) : null}
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<LyricsBadge state={lyrics} />
+					{synced ? <LyricsTiming /> : null}
+				</div>
+			</header>
+
+			<div className="relative min-h-0 flex-1">
+				{!loaded ? (
+					<LyricsSkeleton variant="full" />
+				) : !track ? (
+					<NothingPlaying />
+				) : (
+					<LyricsPanel key={track.id || track.uri} track={track} state={lyrics} variant="full" className="h-full" />
+				)}
+			</div>
+		</div>
+	);
+}

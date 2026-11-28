@@ -4,13 +4,15 @@ import { Button } from "../components/ui/Button";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Notice } from "../components/ui/Feedback";
 import { Dialog } from "../components/ui/Dialog";
+import { LYRICS_PRIVACY_NOTE } from "../components/lyrics/LyricsPanel";
 import { useHistory } from "../history/store";
+import { clearLyricsCache } from "../lyrics/cache";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { DESKTOP_REDIRECT_URI, envClientId, isValidClientId, REPO_URL, webRedirectUri } from "../lib/env";
 import { toast } from "../lib/notify";
 import { appInfo, IS_DESKTOP, openExternal } from "../lib/platform";
-import { ACCENTS, THEMES, useSettings } from "../settings/store";
+import { ACCENTS, LYRICS_OFFSET_LIMIT_MS, THEMES, useSettings } from "../settings/store";
 import { signOut, useAuth } from "../spotify/auth";
 import { useSignIn } from "../spotify/useSignIn";
 import { queryClient, useMe } from "../spotify/queries";
@@ -26,6 +28,11 @@ function Group({ title, description, children }: { title: string; description?: 
 			<div className="mt-5 divide-y divide-line">{children}</div>
 		</section>
 	);
+}
+
+function lyricsTimingLabel(ms: number): string {
+	if (ms === 0) return "In time";
+	return `${Math.abs(ms / 1000).toFixed(1)} s ${ms > 0 ? "sooner" : "later"}`;
 }
 
 function Row({ label, description, children }: { label: string; description?: ReactNode; children: ReactNode }) {
@@ -52,7 +59,7 @@ export default function SettingsPage() {
 	const eraseAndSignOut = async () => {
 		setErasing(true);
 		try {
-			await useHistory.getState().clear();
+			await Promise.all([useHistory.getState().clear(), clearLyricsCache()]);
 		} finally {
 			setErasing(false);
 			setConfirmErase(false);
@@ -198,6 +205,29 @@ export default function SettingsPage() {
 							<Slider label="Preview volume" value={Math.round(s.previewVolume * 100)} showThumb valueText={`${Math.round(s.previewVolume * 100)}%`} onChange={(v) => s.set("previewVolume", v / 100)} />
 						</div>
 						{IS_DESKTOP ? <Switch label="Keep running in the tray" description="Closing the window hides it; control playback from the tray icon." checked={s.closeToTray} onChange={(v) => s.set("closeToTray", v)} /> : null}
+					</Group>
+
+					<Group title="Lyrics">
+						<Switch label="Show lyrics" description={LYRICS_PRIVACY_NOTE} checked={s.lyrics} onChange={(v) => s.set("lyrics", v)} />
+						<div className="py-4">
+							<div className="mb-2 flex items-baseline justify-between text-sm">
+								<span className="font-medium">Timing</span>
+								<span className="text-muted tabular-nums">{lyricsTimingLabel(s.lyricsOffsetMs)}</span>
+							</div>
+							<Slider
+								label="Lyrics timing"
+								value={s.lyricsOffsetMs / 100}
+								min={-LYRICS_OFFSET_LIMIT_MS / 100}
+								max={LYRICS_OFFSET_LIMIT_MS / 100}
+								step={1}
+								showThumb
+								disabled={!s.lyrics}
+								className={cn(!s.lyrics && "opacity-40")}
+								valueText={lyricsTimingLabel(s.lyricsOffsetMs)}
+								onChange={(v) => s.set("lyricsOffsetMs", v * 100)}
+							/>
+							<p className="mt-2 text-xs text-subtle">If lyrics run ahead of or behind the song on your setup, nudge them here or from the lyrics view.</p>
+						</div>
 					</Group>
 				</div>
 

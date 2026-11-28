@@ -1,4 +1,4 @@
-import { Crown, ListMusic, Maximize2, MonitorSpeaker, WifiOff, X } from "lucide-react";
+import { Crown, ListMusic, Maximize2, MicVocal, MonitorSpeaker, WifiOff, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
@@ -6,6 +6,7 @@ import { liveProgress, usePlayer } from "../../player/store";
 import { useNow } from "../../lib/hooks";
 import { Artwork, Equalizer } from "../media/Artwork";
 import { ArtistLinks } from "../media/TrackRow";
+import { useLyricsToggle } from "../lyrics/useLyricsToggle";
 import { IconButton } from "../ui/Button";
 import { DevicesDialog } from "./DevicesDialog";
 import { DeviceIcon, PlayPauseButton, ProgressBar, TransportControls, VolumeControl } from "./PlayerControls";
@@ -53,6 +54,7 @@ function IssueBanner({ onDevices }: { onDevices: () => void }) {
 export function PlayerBar() {
 	const state = usePlayer((s) => s.state);
 	const [devicesOpen, setDevicesOpen] = useState(false);
+	const lyrics = useLyricsToggle();
 	const track = state?.item ?? null;
 	const now = useNow(1000, Boolean(state?.isPlaying));
 	const pct = track ? (liveProgress(state, now) / Math.max(1, track.durationMs)) * 100 : 0;
@@ -70,6 +72,9 @@ export function PlayerBar() {
 						<span className="sr-only">, open player</span>
 					</div>
 				</Link>
+				<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle}>
+					<MicVocal aria-hidden className="size-4" />
+				</IconButton>
 				<IconButton label="Devices" size="sm" onClick={() => setDevicesOpen(true)}>
 					<MonitorSpeaker aria-hidden className="size-4" />
 				</IconButton>
@@ -110,6 +115,9 @@ export function PlayerBar() {
 				</div>
 
 				<div className="flex items-center justify-end gap-1">
+					<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle} aria-keyshortcuts="L">
+						<MicVocal aria-hidden className="size-4" />
+					</IconButton>
 					<Link
 						to="/now-playing"
 						aria-label="Queue"

@@ -47,6 +47,37 @@ export const DEFAULT_SETTINGS: Settings = {
 	sidebarCollapsed: false,
 };
 
+const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+	typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+const bool = (value: unknown, fallback: boolean): boolean => (typeof value === "boolean" ? value : fallback);
+const num = (value: unknown, min: number, max: number, fallback: number): number =>
+	typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+
+/**
+ * Validate persisted settings field by field. Storage can hold anything (older versions,
+ * manual edits, corruption), and a bad value must never crash a page.
+ */
+export function sanitizeSettings(raw: unknown): Settings {
+	const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+	const d = DEFAULT_SETTINGS;
+	return {
+		theme: pick(r.theme, ["midnight", "oled", "forest", "light", "contrast", "system"], d.theme),
+		accent: pick(r.accent, ["lime", "emerald", "mint", "white"], d.accent),
+		transparency: bool(r.transparency, d.transparency),
+		transparencyLevel: Math.round(num(r.transparencyLevel, 0, 90, d.transparencyLevel)),
+		blur: bool(r.blur, d.blur),
+		ambient: bool(r.ambient, d.ambient),
+		motion: pick(r.motion, ["system", "full", "reduced"], d.motion),
+		performance: bool(r.performance, d.performance),
+		desktopEffect: pick(r.desktopEffect, ["mica", "acrylic", "none"], d.desktopEffect),
+		closeToTray: bool(r.closeToTray, d.closeToTray),
+		defaultRange: pick(r.defaultRange, ["short_term", "medium_term", "long_term"], d.defaultRange),
+		previewVolume: num(r.previewVolume, 0, 1, d.previewVolume),
+		clientId: typeof r.clientId === "string" && r.clientId.length <= 64 ? r.clientId.trim() : d.clientId,
+		sidebarCollapsed: bool(r.sidebarCollapsed, d.sidebarCollapsed),
+	};
+}
+
 interface SettingsStore extends Settings {
 	set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 	reset: () => void;
@@ -67,6 +98,7 @@ export const useSettings = create<SettingsStore>()(
 				const { set: _set, reset: _reset, ...rest } = s;
 				return rest;
 			},
+			merge: (persisted, current) => ({ ...current, ...sanitizeSettings(persisted) }),
 		},
 	),
 );

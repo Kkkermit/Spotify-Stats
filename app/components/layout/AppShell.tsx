@@ -62,22 +62,33 @@ function useDesktopIntegration() {
 	}, [track]);
 	useEffect(() => {
 		let off: (() => void) | undefined;
+		let disposed = false;
 		void onTrayAction((action) => {
 			const p = usePlayer.getState();
 			if (action === "play-pause") void p.togglePlay();
 			else if (action === "next") void p.next();
 			else if (action === "previous") void p.previous();
 		}).then((fn) => {
-			off = fn;
+			// The effect may already be cleaned up (StrictMode, fast unmount): unlisten at once.
+			if (disposed) fn();
+			else off = fn;
 		});
-		return () => off?.();
+		return () => {
+			disposed = true;
+			off?.();
+		};
 	}, []);
 }
 
 function useShortcuts(openShortcuts: () => void) {
 	const navigate = useNavigate();
+	// Kept in a ref so re-renders (every playback poll) don't reset a pending "g" prefix.
+	const pendingGRef = useRef(0);
+	const openRef = useRef(openShortcuts);
 	useEffect(() => {
-		let pendingG = 0;
+		openRef.current = openShortcuts;
+	});
+	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.defaultPrevented || isTypingTarget(e.target)) return;
 			if (document.querySelector("dialog[open]")) return;
@@ -89,10 +100,10 @@ function useShortcuts(openShortcuts: () => void) {
 				return;
 			}
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
-			if (Date.now() - pendingG < 1200) {
+			if (Date.now() - pendingGRef.current < 1200) {
 				const map: Record<string, string> = { o: "/", t: "/top", r: "/recent", i: "/insights", l: "/library", s: "/settings" };
 				const to = map[key.toLowerCase()];
-				pendingG = 0;
+				pendingGRef.current = 0;
 				if (to) {
 					e.preventDefault();
 					navigate(to);
@@ -113,12 +124,12 @@ function useShortcuts(openShortcuts: () => void) {
 			else if (key === "/") {
 				e.preventDefault();
 				focusSearch(navigate);
-			} else if (key === "?") openShortcuts();
-			else if (key.toLowerCase() === "g") pendingG = Date.now();
+			} else if (key === "?") openRef.current();
+			else if (key.toLowerCase() === "g") pendingGRef.current = Date.now();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [navigate, openShortcuts]);
+	}, [navigate]);
 }
 
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {

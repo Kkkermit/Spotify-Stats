@@ -1,4 +1,4 @@
-import { ExternalLink, Play } from "lucide-react";
+import { Disc3, ExternalLink, Play } from "lucide-react";
 import { useMemo } from "react";
 import { useParams } from "react-router";
 import { artistHistory } from "../analytics/history";
@@ -9,7 +9,7 @@ import { CardGrid, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
-import { ErrorState, Skeleton, SkeletonGrid } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton, SkeletonGrid } from "../components/ui/Feedback";
 import { Page, Section } from "../components/ui/Layout";
 import { useHistory } from "../history/store";
 import { formatCompact, formatDate, formatListening, formatNumber, pluralize } from "../lib/format";
@@ -132,10 +132,21 @@ export default function ArtistPage() {
 					<SkeletonGrid count={6} />
 				) : albums.isError ? (
 					<ErrorState error={albums.error} onRetry={() => void albums.refetch()} />
+				) : !albums.data?.length ? (
+					<EmptyState icon={<Disc3 />} title="No albums found" className="py-8">
+						Spotify didn't return any albums or singles for this artist.
+					</EmptyState>
 				) : (
 					<CardGrid>
-						{(albums.data ?? []).map((al) => (
-							<MediaCard key={al.id} to={`/album/${al.id}`} images={al.images} title={al.name} subtitle={`${al.releaseYear ?? ""} · ${al.albumType === "single" ? "Single" : "Album"}`} onPlay={() => void playContext(al.uri)} />
+						{albums.data.map((al) => (
+							<MediaCard
+								key={al.id}
+								to={`/album/${al.id}`}
+								images={al.images}
+								title={al.name}
+								subtitle={[al.releaseYear, al.albumType === "single" ? "Single" : al.albumType === "compilation" ? "Compilation" : "Album"].filter(Boolean).join(" · ")}
+								onPlay={() => void playContext(al.uri)}
+							/>
 						))}
 					</CardGrid>
 				)}

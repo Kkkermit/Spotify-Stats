@@ -3,8 +3,10 @@ import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
 import { lazy, useEffect, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
+import { RootRouteError, RouteError } from "./pages/ErrorPage";
 import { useHistory } from "./history/store";
 import { usePlayer } from "./player/store";
+import { stopWebPlayer } from "./player/webPlayer";
 import { useApplySettings, useReducedMotion } from "./settings/apply";
 import { useAuth } from "./spotify/auth";
 import { queryClient } from "./spotify/queries";
@@ -37,29 +39,36 @@ function RequireSession({ children }: { children: ReactNode }) {
 }
 
 const router = createBrowserRouter([
-	{ path: "/callback", element: <Callback /> },
-	{ path: "/setup", element: <Setup /> },
+	{ path: "/callback", element: <Callback />, errorElement: <RootRouteError /> },
+	{ path: "/setup", element: <Setup />, errorElement: <RootRouteError /> },
 	{
 		element: (
 			<RequireSession>
 				<AppShell />
 			</RequireSession>
 		),
+		errorElement: <RootRouteError />,
 		children: [
-			{ index: true, element: <Overview /> },
-			{ path: "top", element: <Navigate to="/top/tracks" replace /> },
-			{ path: "top/:kind", element: <Top /> },
-			{ path: "recent", element: <Recent /> },
-			{ path: "insights", element: <Insights /> },
-			{ path: "library", element: <Library /> },
-			{ path: "playlist/:id", element: <PlaylistPage /> },
-			{ path: "artist/:id", element: <ArtistPage /> },
-			{ path: "album/:id", element: <AlbumPage /> },
-			{ path: "search", element: <SearchPage /> },
-			{ path: "now-playing", element: <NowPlaying /> },
-			{ path: "import", element: <ImportPage /> },
-			{ path: "settings", element: <SettingsPage /> },
-			{ path: "*", element: <NotFound /> },
+			{
+				// A crash inside a page replaces only that page; navigation and the player stay usable.
+				errorElement: <RouteError />,
+				children: [
+					{ index: true, element: <Overview /> },
+					{ path: "top", element: <Navigate to="/top/tracks" replace /> },
+					{ path: "top/:kind", element: <Top /> },
+					{ path: "recent", element: <Recent /> },
+					{ path: "insights", element: <Insights /> },
+					{ path: "library", element: <Library /> },
+					{ path: "playlist/:id", element: <PlaylistPage /> },
+					{ path: "artist/:id", element: <ArtistPage /> },
+					{ path: "album/:id", element: <AlbumPage /> },
+					{ path: "search", element: <SearchPage /> },
+					{ path: "now-playing", element: <NowPlaying /> },
+					{ path: "import", element: <ImportPage /> },
+					{ path: "settings", element: <SettingsPage /> },
+					{ path: "*", element: <NotFound /> },
+				],
+			},
 		],
 	},
 ]);
@@ -71,6 +80,7 @@ function useSessionBoundary() {
 		return () => {
 			queryClient.clear();
 			useHistory.getState().reset();
+			stopWebPlayer();
 			usePlayer.getState().resetAll();
 		};
 	}, [status]);

@@ -9,14 +9,29 @@ import { MediaCard, Shelf } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { NowPlayingCard } from "../components/player/NowPlayingCard";
 import { ButtonLink } from "../components/ui/Button";
-import { ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { useHistory } from "../history/store";
-import { formatCompact, formatListening, formatNumber, formatRelative, greeting, hourLabel, pluralize } from "../lib/format";
+import {
+	formatCompact,
+	formatListening,
+	formatNumber,
+	formatRelative,
+	greeting,
+	hourLabel,
+	pluralize,
+} from "../lib/format";
 import { usePlayer } from "../player/store";
 import { useMe, useMyPlaylists, useRecentlyPlayed, useTopArtists, useTopTracks } from "../spotify/queries";
 
 const DAY = 86_400_000;
+
+/** Sub-line for a stat tile backed by a query: loading, failed, or the given text. */
+function tileStatus(query: { isPending: boolean; isError: boolean }, ready: string | undefined): string | undefined {
+	if (query.isError) return "Couldn't load right now";
+	if (query.isPending) return "Loading…";
+	return ready;
+}
 
 export default function Overview() {
 	const { data: me } = useMe();
@@ -73,9 +88,24 @@ export default function Overview() {
 			<section aria-label="Key stats" className="mt-6 grid grid-cols-1 gap-4 xs:grid-cols-2 xl:grid-cols-4">
 				{history ? (
 					<>
-						<StatTile label="Listening time · 30 days" icon={<Clock3 />} value={formatListening(history.cur.totalMs)} delta={delta(history.cur.totalMs, history.prev.totalMs)} />
-						<StatTile label="Plays · 30 days" icon={<Music2 />} value={formatCompact(history.cur.streams)} delta={delta(history.cur.streams, history.prev.streams)} />
-						<StatTile label="Top artist · 30 days" icon={<Mic2 />} value={history.top?.name ?? "–"} sub={history.top ? formatListening(history.top.ms) : undefined} />
+						<StatTile
+							label="Listening time · 30 days"
+							icon={<Clock3 />}
+							value={formatListening(history.cur.totalMs)}
+							delta={delta(history.cur.totalMs, history.prev.totalMs)}
+						/>
+						<StatTile
+							label="Plays · 30 days"
+							icon={<Music2 />}
+							value={formatCompact(history.cur.streams)}
+							delta={delta(history.cur.streams, history.prev.streams)}
+						/>
+						<StatTile
+							label="Top artist · 30 days"
+							icon={<Mic2 />}
+							value={history.top?.name ?? "–"}
+							sub={history.top ? formatListening(history.top.ms) : undefined}
+						/>
 						<StatTile
 							label="Listening streak"
 							icon={<Flame />}
@@ -88,23 +118,42 @@ export default function Overview() {
 						<StatTile
 							label="Recent listening"
 							icon={<Clock3 />}
-							value={recentStats ? formatListening(recentStats.totalMs) : "–"}
-							sub={recentStats ? `Across your last ${recentStats.plays} plays` : "Loading…"}
+							value={recentStats?.plays ? formatListening(recentStats.totalMs) : "–"}
+							sub={tileStatus(recent, recentStats?.plays ? `Across your last ${pluralize(recentStats.plays, "play")}` : "No plays yet")}
 						/>
-						<StatTile label="Top artist · 4 weeks" icon={<Mic2 />} value={artists.data?.[0]?.name ?? "–"} sub={artists.data?.[0]?.genres[0]} />
-						<StatTile label="Top genre · 4 weeks" icon={<Tags />} value={topGenre?.name ?? "–"} sub={topGenre ? "From your top artists" : "Spotify returned no genres"} />
-						<StatTile label="Playlists" icon={<CalendarDays />} value={playlists.data ? formatNumber(playlists.data.length) : "–"} sub="In your library" />
+						<StatTile
+							label="Top artist · 4 weeks"
+							icon={<Mic2 />}
+							value={artists.data?.[0]?.name ?? "–"}
+							sub={tileStatus(artists, artists.data?.length ? artists.data[0].genres[0] : "Not enough listening yet")}
+						/>
+						<StatTile
+							label="Top genre · 4 weeks"
+							icon={<Tags />}
+							value={topGenre?.name ?? "–"}
+							sub={tileStatus(artists, topGenre ? "From your top artists" : artists.data?.length ? "Spotify returned no genres" : "Not enough listening yet")}
+						/>
+						<StatTile
+							label="Playlists"
+							icon={<CalendarDays />}
+							value={playlists.data ? formatNumber(playlists.data.length) : "–"}
+							sub={tileStatus(playlists, "In your library")}
+						/>
 					</>
 				)}
 			</section>
 
 			{!hasHistory ? (
 				<div className="card mt-4 flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
-					<span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+					<span
+						aria-hidden
+						className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text"
+					>
 						<Sparkles className="size-5" />
 					</span>
 					<p className="flex-1 text-sm leading-relaxed text-muted">
-						<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays. Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year
+						<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays.
+						Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year
 						insights. The app also keeps a log of new plays from now on.
 					</p>
 					<ButtonLink to="/import" size="sm" icon={<Upload aria-hidden className="size-4" />}>
@@ -114,27 +163,57 @@ export default function Overview() {
 			) : null}
 
 			<div className="mt-2 grid gap-x-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-				<Section className="!mt-10 lg:!mt-12" id="top-tracks" title="Top tracks this month" description="Your most-played tracks over the last 4 weeks" action={{ to: "/top/tracks", label: "See all" }}>
+				<Section
+					className="!mt-10 lg:!mt-12"
+					id="top-tracks"
+					title="Top tracks this month"
+					description="Your most-played tracks over the last 4 weeks"
+					action={{ to: "/top/tracks", label: "See all" }}
+				>
 					{tracks.isPending ? (
 						<SkeletonRows rows={5} />
 					) : tracks.isError ? (
 						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
+					) : !tracks.data?.length ? (
+						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="py-8">
+							Spotify builds your top tracks from a few days of listening. Play some music and check back.
+						</EmptyState>
 					) : (
-						<TrackList label="Top tracks this month" tracks={(tracks.data ?? []).slice(0, 6)} showAlbum={false} onPlay={(t) => void playTracks(tracks.data ?? [], t)} />
+						<TrackList
+							label="Top tracks this month"
+							tracks={(tracks.data ?? []).slice(0, 6)}
+							showAlbum={false}
+							onPlay={(t) => void playTracks(tracks.data ?? [], t)}
+						/>
 					)}
 				</Section>
 
-				<Section className="!mt-10 lg:!mt-12" id="recent" title="Recently played" description="Your latest plays on any device" action={{ to: "/recent", label: "See all" }}>
+				<Section
+					className="!mt-10 lg:!mt-12"
+					id="recent"
+					title="Recently played"
+					description="Your latest plays on any device"
+					action={{ to: "/recent", label: "See all" }}
+				>
 					{recent.isPending ? (
 						<SkeletonRows rows={5} />
 					) : recent.isError ? (
 						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
+					) : !recent.data?.length ? (
+						<EmptyState icon={<Clock3 />} title="No plays yet" className="py-8">
+							Your latest plays on any device appear here.
+						</EmptyState>
 					) : (
 						<TrackList
 							label="Recently played"
 							tracks={(recent.data ?? []).slice(0, 6).map((p) => p.track)}
 							showAlbum={false}
-							onPlay={(t) => void playTracks((recent.data ?? []).map((p) => p.track), t)}
+							onPlay={(t) =>
+								void playTracks(
+									(recent.data ?? []).map((p) => p.track),
+									t,
+								)
+							}
 							extra={(_, i) => formatRelative(Date.parse(recent.data![i].playedAt))}
 						/>
 					)}
@@ -146,11 +225,23 @@ export default function Overview() {
 					<SkeletonGrid count={6} round />
 				) : artists.isError ? (
 					<ErrorState error={artists.error} onRetry={() => void artists.refetch()} />
+				) : !artists.data?.length ? (
+					<EmptyState icon={<Mic2 />} title="No top artists yet" className="py-8">
+						Keep listening and your favourite artists will show up here.
+					</EmptyState>
 				) : (
 					<Shelf label="Top artists this month">
 						{(artists.data ?? []).slice(0, 6).map((a, i) => (
 							<div role="listitem" key={a.id}>
-								<MediaCard to={`/artist/${a.id}`} images={a.images} title={a.name} subtitle={a.genres[0] ?? "Artist"} round rank={i + 1} onPlay={() => void playContext(a.uri)} />
+								<MediaCard
+									to={`/artist/${a.id}`}
+									images={a.images}
+									title={a.name}
+									subtitle={a.genres[0] ?? "Artist"}
+									round
+									rank={i + 1}
+									onPlay={() => void playContext(a.uri)}
+								/>
 							</div>
 						))}
 					</Shelf>
@@ -161,14 +252,28 @@ export default function Overview() {
 				<ChartFrame
 					title="Listening clock"
 					description={hasHistory ? "Last 90 days" : "Based on recently played"}
-					table={{ columns: ["Hour", "Minutes"], rows: hours.map((ms: number, h: number) => [hourLabel(h), Math.round(ms / 60000)]) }}
+					table={{
+						columns: ["Hour", "Minutes"],
+						rows: hours.map((ms: number, h: number) => [hourLabel(h), Math.round(ms / 60000)]),
+					}}
 				>
-					<ColumnChart
-						label="Listening time by hour of day"
-						formatValue={(v) => formatListening(v)}
-						labelEvery={3}
-						columns={hours.map((ms: number, h: number) => ({ key: String(h), label: hourLabel(h), value: ms, tooltip: `${hourLabel(h)}–${hourLabel((h + 1) % 24)}` }))}
-					/>
+					{hours.every((ms: number) => ms === 0) ? (
+						<EmptyState icon={<Clock3 />} title="No listening data yet" className="py-8">
+							Once you've played some music, this shows the hours you listen most.
+						</EmptyState>
+					) : (
+						<ColumnChart
+							label="Listening time by hour of day"
+							formatValue={(v) => formatListening(v)}
+							labelEvery={3}
+							columns={hours.map((ms: number, h: number) => ({
+								key: String(h),
+								label: hourLabel(h),
+								value: ms,
+								tooltip: `${hourLabel(h)}–${hourLabel((h + 1) % 24)}`,
+							}))}
+						/>
+					)}
 				</ChartFrame>
 			</Section>
 		</Page>

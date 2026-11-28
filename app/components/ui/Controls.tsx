@@ -119,6 +119,8 @@ export function Switch({
 	);
 }
 
+const COMMIT_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+
 export function Slider({
 	value,
 	onChange,
@@ -160,7 +162,9 @@ export function Slider({
 			data-always-thumb={showThumb ? "true" : undefined}
 			onChange={(e) => onChange(Number(e.target.value))}
 			onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
-			onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+			onKeyUp={(e) => {
+				if (COMMIT_KEYS.has(e.key)) onCommit?.(Number((e.target as HTMLInputElement).value));
+			}}
 		/>
 	);
 }

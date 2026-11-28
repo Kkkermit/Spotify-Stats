@@ -33,7 +33,7 @@ export default function Top() {
 	const [range, setRange] = useState<TimeRange>(defaultRange);
 	if (!KINDS.some((k) => k.id === kind)) return <Navigate to="/top/tracks" replace />;
 	const current = KINDS.find((k) => k.id === kind)!;
-	const rangeLabel = TIME_RANGES.find((r) => r.value === range)!.label;
+	const rangeLabel = (TIME_RANGES.find((r) => r.value === range) ?? TIME_RANGES[0]).label;
 
 	return (
 		<Page title={`Top ${current.label.toLowerCase()}`}>
@@ -71,7 +71,7 @@ function TopTracks({ range }: { range: TimeRange }) {
 	const longer = LONGER[range];
 	const previous = useTopTracks(longer ?? "long_term");
 	const playTracks = usePlayer((s) => s.playTracks);
-	const movement = useMemo(() => (longer && tracks.data ? rankMovement(tracks.data, previous.data) : null), [tracks.data, previous.data, longer]);
+	const movement = useMemo(() => (longer && tracks.data && previous.isSuccess ? rankMovement(tracks.data, previous.data) : null), [tracks.data, previous.data, previous.isSuccess, longer]);
 	const stats = useMemo(() => (tracks.data ? trackStats(tracks.data) : null), [tracks.data]);
 
 	if (tracks.isPending) return <SkeletonRows rows={10} />;
@@ -101,7 +101,7 @@ function TopTracks({ range }: { range: TimeRange }) {
 				movement={movement ? (t) => movement.get(t.id) : undefined}
 				popularity
 			/>
-			{longer ? <p className="mt-4 text-xs text-subtle">Arrows compare each track's rank with the {TIME_RANGES.find((r) => r.value === longer)!.label.toLowerCase()}.</p> : null}
+			{longer ? <p className="mt-4 text-xs text-subtle">Arrows compare each track's rank with the {(TIME_RANGES.find((r) => r.value === longer) ?? TIME_RANGES[2]).label.toLowerCase()}.</p> : null}
 		</>
 	);
 }
@@ -139,6 +139,7 @@ function TopAlbums({ range }: { range: TimeRange }) {
 	const albums = useMemo(() => (tracks.data ? topAlbumsFromTracks(tracks.data) : []), [tracks.data]);
 	if (tracks.isPending) return <SkeletonGrid count={12} />;
 	if (tracks.isError) return <ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />;
+	if (!albums.length) return <EmptyState icon={<Disc3 />} title="No top albums yet">Albums are ranked from your top tracks. Listen a bit more, or pick a longer time range.</EmptyState>;
 	return (
 		<>
 			<Notice className="mb-6">Spotify has no “top albums” list, so these are ranked from your top 50 tracks: albums with more, higher-ranked tracks come first.</Notice>

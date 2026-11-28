@@ -1,11 +1,11 @@
-import { ExternalLink, Play } from "lucide-react";
+import { Disc3, ExternalLink, Play } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Artwork } from "../components/media/Artwork";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
-import { ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
-import { formatDate, formatListening } from "../lib/format";
+import { formatListening, formatReleaseDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
@@ -39,7 +39,7 @@ export default function AlbumPage() {
 									</Link>
 								</span>
 							))}
-							{al.releaseDate ? <span>· {al.releaseDate.length > 4 ? formatDate(Date.parse(al.releaseDate)) : al.releaseDate}</span> : null}
+							{al.releaseDate ? <span>· {formatReleaseDate(al.releaseDate)}</span> : null}
 							<span>· {al.tracks.length} tracks, {formatListening(total)}</span>
 							{al.label ? <span>· {al.label}</span> : null}
 						</p>
@@ -58,6 +58,10 @@ export default function AlbumPage() {
 			</div>
 			{album.isPending ? (
 				<SkeletonRows rows={8} />
+			) : !al?.tracks.length ? (
+				<EmptyState icon={<Disc3 />} title="No tracks available">
+					Spotify didn't return any tracks for this release. It may not be available in your region.
+				</EmptyState>
 			) : (
 				<TrackList
 					label={`Tracks on ${al?.name}`}

@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../components/ui/Button";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Notice } from "../components/ui/Feedback";
+import { Dialog } from "../components/ui/Dialog";
+import { useHistory } from "../history/store";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { DESKTOP_REDIRECT_URI, envClientId, isValidClientId, REPO_URL, webRedirectUri } from "../lib/env";
@@ -45,6 +47,18 @@ export default function SettingsPage() {
 	const signIn = useSignIn();
 	const [clientDraft, setClientDraft] = useState(s.clientId);
 	const [version, setVersion] = useState<string | null>(null);
+	const [confirmErase, setConfirmErase] = useState(false);
+	const [erasing, setErasing] = useState(false);
+	const eraseAndSignOut = async () => {
+		setErasing(true);
+		try {
+			await useHistory.getState().clear();
+		} finally {
+			setErasing(false);
+			setConfirmErase(false);
+			signOut("You're signed out, and this account's listening history was removed from this device.");
+		}
+	};
 
 	useEffect(() => {
 		void appInfo().then((info) => setVersion(info ? `${info.version} · ${info.os} ${info.arch}` : null));
@@ -190,9 +204,14 @@ export default function SettingsPage() {
 				<Group title="Account">
 					<Row label={status === "demo" ? "Demo mode" : "Spotify account"} description={status === "signed-in" ? `Signed in${me ? ` as ${me.displayName}` : ""}` : "Using generated sample data"}>
 						{status === "signed-in" ? (
-							<Button variant="outline" size="sm" icon={<LogOut aria-hidden className="size-4" />} onClick={() => signOut()}>
-								Sign out
-							</Button>
+							<div className="flex flex-wrap gap-2">
+								<Button variant="outline" size="sm" icon={<LogOut aria-hidden className="size-4" />} onClick={() => signOut()}>
+									Sign out
+								</Button>
+								<Button variant="danger" size="sm" icon={<Trash2 aria-hidden className="size-4" />} onClick={() => setConfirmErase(true)}>
+									Sign out and erase data
+								</Button>
+							</div>
 						) : (
 							<Button size="sm" icon={<LogIn aria-hidden className="size-4" />} onClick={signIn}>
 								Use my Spotify
@@ -264,6 +283,21 @@ export default function SettingsPage() {
 					</div>
 				</Group>
 			</div>
+			<Dialog
+				open={confirmErase}
+				onClose={() => setConfirmErase(false)}
+				title="Sign out and erase local data?"
+				description="Removes this account's imported and tracked listening history from this device, then signs out. Your Spotify account is not affected."
+			>
+				<div className="flex justify-end gap-2">
+					<Button variant="ghost" onClick={() => setConfirmErase(false)}>
+						Cancel
+					</Button>
+					<Button variant="danger" icon={<Trash2 aria-hidden className="size-4" />} disabled={erasing} onClick={() => void eraseAndSignOut()}>
+						{erasing ? "Erasing…" : "Erase and sign out"}
+					</Button>
+				</div>
+			</Dialog>
 		</Page>
 	);
 }

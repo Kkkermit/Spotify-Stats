@@ -107,6 +107,13 @@ export default function NowPlaying() {
 						<div className="mt-4">
 							<SkeletonRows rows={6} />
 						</div>
+					) : queue.isError ? (
+						<p role="alert" className="mt-4 text-sm text-muted">
+							Couldn't load the queue right now.{" "}
+							<button type="button" className="font-semibold text-fg underline underline-offset-2" onClick={() => void queue.refetch()}>
+								Try again
+							</button>
+						</p>
 					) : queue.data?.upcoming.length ? (
 						<ol className="mt-4 space-y-1">
 							{queue.data.upcoming.slice(0, 20).map((t, i) => (

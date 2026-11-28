@@ -14,7 +14,7 @@ export function Spinner({ className, label = "Loading" }: { className?: string; 
 }
 
 export function Skeleton({ className }: { className?: string }) {
-	return <div aria-hidden className={cn("skeleton", className)} />;
+	return <span aria-hidden className={cn("skeleton block", className)} />;
 }
 
 export function SkeletonRows({ rows = 6 }: { rows?: number }) {

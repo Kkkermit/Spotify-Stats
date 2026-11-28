@@ -58,6 +58,15 @@ export function formatDate(date: Date | number, opts: Intl.DateTimeFormatOptions
 	return new Intl.DateTimeFormat(undefined, opts).format(date);
 }
 
+/** Spotify release dates are calendar dates ("1999", "1999-03", "1999-03-04"), not instants. */
+export function formatReleaseDate(value: string): string {
+	const [y, m, d] = value.split("-").map((n) => Number.parseInt(n, 10));
+	if (!Number.isFinite(y)) return value;
+	if (!m || !Number.isFinite(m)) return String(y);
+	if (!d || !Number.isFinite(d)) return formatDate(new Date(y, m - 1, 1), { month: "long", year: "numeric" });
+	return formatDate(new Date(y, m - 1, d));
+}
+
 export function formatTime(date: Date | number): string {
 	return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
 }

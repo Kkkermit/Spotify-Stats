@@ -38,15 +38,15 @@ function Movement({ value }: { value: number | null | undefined }) {
 	if (value === undefined) return null;
 	if (value === null)
 		return (
-			<span title="New entry" className="inline-flex items-center gap-0.5 text-[10px] font-bold text-accent-text">
+			<span data-tip="New entry" className="inline-flex items-center gap-0.5 text-[10px] font-bold text-accent-text">
 				<Sparkles aria-hidden className="size-3" />
 				<span>NEW</span>
 			</span>
 		);
-	if (value === 0) return <span className="text-[10px] font-bold text-subtle" title="No change">–</span>;
+	if (value === 0) return <span className="text-[10px] font-bold text-subtle" data-tip="No change">–</span>;
 	const up = value > 0;
 	return (
-		<span title={`${up ? "Up" : "Down"} ${Math.abs(value)}`} className={cn("inline-flex items-center text-[10px] font-bold", up ? "text-accent-text" : "text-subtle")}>
+		<span data-tip={`${up ? "Up" : "Down"} ${Math.abs(value)}`} className={cn("inline-flex items-center text-[10px] font-bold", up ? "text-accent-text" : "text-subtle")}>
 			{up ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />}
 			{Math.abs(value)}
 			<span className="sr-only">{up ? " places up" : " places down"}</span>
@@ -135,7 +135,7 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 
 			<div role="cell" className="flex items-center justify-end gap-1">
 				{popularity && track.popularity != null ? (
-					<span className="mr-2 hidden w-16 @xl:block" title={`Popularity ${track.popularity}/100`}>
+					<span className="mr-2 hidden w-16 @xl:block" data-tip={`Popularity ${track.popularity}/100`}>
 						<span className="sr-only">Popularity {track.popularity} out of 100</span>
 						<span aria-hidden className="block h-1 rounded-full bg-surface-3">
 							<span className="block h-1 rounded-full bg-chart" style={{ width: `${track.popularity}%` }} />

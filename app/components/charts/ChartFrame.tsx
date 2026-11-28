@@ -41,7 +41,7 @@ export function ChartFrame({
 							type="button"
 							aria-pressed={showTable}
 							onClick={() => setShowTable((v) => !v)}
-							title={showTable ? "Show chart" : "Show as table"}
+							data-tip={showTable ? "Show chart" : "Show as table"}
 							className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg aria-pressed:bg-surface-2 aria-pressed:text-fg"
 						>
 							{showTable ? <ChartColumn aria-hidden className="size-3.5" /> : <Table2 aria-hidden className="size-3.5" />}

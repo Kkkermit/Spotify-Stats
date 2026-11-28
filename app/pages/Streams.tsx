@@ -242,12 +242,12 @@ function StreamsView({ ds }: { ds: Dataset }) {
 													<SkipForward aria-hidden className="size-3" /> Skipped
 												</span>
 											) : null}
-											<span className="tabular-nums" title={play.estimated ? "Length of the song (Spotify doesn't say exactly how long it played)" : "Time played"}>
+											<span className="tabular-nums" data-tip={play.estimated ? "Length of the song (Spotify doesn't say exactly how long it played)" : "Time played"}>
 												{play.estimated ? "≈ " : ""}
 												{formatDuration(play.ms)}
 											</span>
 										</div>
-										<time dateTime={new Date(play.ts).toISOString()} className="w-24 shrink-0 text-right text-xs text-muted tabular-nums" title={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}>
+										<time dateTime={new Date(play.ts).toISOString()} className="w-24 shrink-0 text-right text-xs text-muted tabular-nums" data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}>
 											{now - play.ts < 86_400_000 ? formatRelative(play.ts, now) : formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
 										</time>
 									</li>

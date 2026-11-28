@@ -118,7 +118,7 @@ export default function SettingsPage() {
 									role="radio"
 									aria-checked={s.accent === a.id}
 									aria-label={a.label}
-									title={a.label}
+									data-tip={a.label}
 									onClick={() => s.set("accent", a.id)}
 									className={cn("grid size-10 place-items-center rounded-full border-2 transition-transform hover:scale-110", s.accent === a.id ? "border-fg" : "border-transparent")}
 								>
@@ -325,13 +325,13 @@ export default function SettingsPage() {
 							Reset
 						</Button>
 					</Row>
-					<Row label="Spotify Stats" description={version ? `Version ${version}` : "Web version"}>
+					<Row label="Statsify" description={version ? `Version ${version}` : "Web version"}>
 						<Button variant="ghost" size="sm" icon={<ExternalLink aria-hidden className="size-4" />} onClick={() => void openExternal(REPO_URL)}>
 							GitHub
 						</Button>
 					</Row>
 					<div className="pt-4">
-						<Notice>Spotify Stats is open source and not affiliated with Spotify AB. Your data never leaves this device except for requests to Spotify itself.</Notice>
+						<Notice>Statsify is open source and not affiliated with Spotify AB. Your data never leaves this device except for requests to Spotify itself.</Notice>
 					</div>
 				</Group>
 			</div>

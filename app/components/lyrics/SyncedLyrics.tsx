@@ -177,7 +177,7 @@ export function SyncedLyrics({
 				}}
 				className={cn(
 					"relative h-full",
-					full ? "lyrics-scroller overflow-y-auto overscroll-contain px-4 sm:px-6 lg:px-10" : "lyrics-card-mask pointer-events-none overflow-hidden",
+					full ? "lyrics-scroller overflow-y-auto overscroll-contain px-4 sm:px-6 lg:px-10" : "lyrics-card-mask overflow-hidden",
 				)}
 			>
 				<div className={cn("mx-auto", full ? "max-w-[min(100%,72rem)] pt-[22vh] pb-[45vh] @container" : "py-28")}>
@@ -189,13 +189,13 @@ export function SyncedLyrics({
 						)}
 					>
 						{items.map((item, i) => (
-							<Item key={i} item={item} status={statusOf(i)} onSeek={onSeek && full ? seek : null} hintId={hintId} />
+							<Item key={i} item={item} status={statusOf(i)} onSeek={onSeek ? seek : null} hintId={hintId} />
 						))}
 					</ol>
 					{footer}
 				</div>
 			</div>
-			{onSeek && full ? (
+			{onSeek ? (
 				<span id={hintId} className="sr-only">
 					Select a line to play from there.
 				</span>

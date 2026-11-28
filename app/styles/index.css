@@ -91,6 +91,13 @@
 		transform: scaleY(0.78);
 	}
 }
+@keyframes tip-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96) translateY(2px);
+	}
+}
+
 @keyframes waves-drift {
 	from {
 		transform: translate3d(-4%, -3%, 0) rotate(-4deg) scale(1);
@@ -553,8 +560,19 @@
 			transform 400ms var(--ease-out-expo),
 			text-shadow 400ms ease;
 	}
-	.lyric-line[data-status="active"] .lyric-word[data-s="2"] {
+	/*
+	 * Being sung and sung words never animate their colour: the word being sung already has the
+	 * sung colour underneath its gradient, so finishing it swaps nothing visible (an animated
+	 * colour here made each finished word flash dim before brightening). Only the glow and lift
+	 * ease in. Lines still fade as a whole when they stop being current.
+	 */
+	.lyric-line[data-status="active"] .lyric-word:is([data-s="1"], [data-s="2"]) {
 		color: var(--lyric-sung);
+		transition:
+			transform 400ms var(--ease-out-expo),
+			text-shadow 400ms ease;
+	}
+	.lyric-line[data-status="active"] .lyric-word[data-s="2"] {
 		text-shadow: 0 0 0.6em var(--lyric-glow);
 		transform: translateY(-0.04em);
 	}

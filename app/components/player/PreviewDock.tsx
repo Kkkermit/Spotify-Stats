@@ -78,7 +78,7 @@ export function PreviewDock() {
 						</div>
 					) : (
 						<iframe
-							title={`Spotify preview of ${track.name}`}
+							data-tip={`Spotify preview of ${track.name}`}
 							src={embedUrl(track)}
 							className="block h-20 w-full border-0"
 							allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"

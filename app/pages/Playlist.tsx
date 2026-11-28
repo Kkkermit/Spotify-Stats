@@ -7,7 +7,7 @@ import { AreaChart, BarList, ColumnChart, Meter, StatTile } from "../components/
 import { Artwork } from "../components/media/Artwork";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
-import { Badge } from "../components/ui/Controls";
+import { Badge, Select } from "../components/ui/Controls";
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
@@ -15,12 +15,13 @@ import { formatDate, formatDuration, formatListening, formatNumber, formatPercen
 import { useDebounced, useDocumentTitle } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
+import { usePlaylistSort, type PlaylistSort } from "../settings/playlistPrefs";
 import { usePlaylist, usePlaylistItems } from "../spotify/queries";
 import type { PlaylistItem } from "../spotify/types";
 import { FilterInput } from "../components/ui/FilterInput";
 import { matchesTrack } from "../lib/search";
 
-type SortKey = "position" | "title" | "artist" | "album" | "added" | "duration";
+type SortKey = PlaylistSort;
 
 const SORTS: { value: SortKey; label: string }[] = [
 	{ value: "position", label: "Playlist order" },
@@ -62,8 +63,8 @@ export default function PlaylistPage() {
 	const playContext = usePlayer((s) => s.playContext);
 	const playTracks = usePlayer((s) => s.playTracks);
 	const [q, setQ] = useState("");
-	const [sort, setSort] = useState<SortKey>("position");
-	const [desc, setDesc] = useState(false);
+	// Remembered per playlist, so coming back shows it the way it was left.
+	const { sort, desc, setSort, setDesc } = usePlaylistSort(id);
 	const [showStats, setShowStats] = useState(false);
 	const query = useDebounced(q, 120).trim();
 	useDocumentTitle(playlist.data?.name ?? "Playlist");
@@ -131,27 +132,13 @@ export default function PlaylistPage() {
 			<div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
 				<FilterInput value={q} onChange={setQ} label="Search this playlist" placeholder="Search in playlist" />
 				<div className="flex items-center gap-2">
-					<label className="sr-only" htmlFor="playlist-sort">
-						Sort by
-					</label>
-					<select
-						id="playlist-sort"
-						value={sort}
-						onChange={(e) => setSort(e.target.value as SortKey)}
-						className="h-10 rounded-full border border-line-strong bg-surface-2 px-4 text-sm font-semibold text-fg focus:border-fg focus:outline-none"
-					>
-						{SORTS.map((s) => (
-							<option key={s.value} value={s.value}>
-								{s.label}
-							</option>
-						))}
-					</select>
+					<Select label="Sort by" value={sort} onChange={setSort} options={SORTS} className="w-44" />
 					<button
 						type="button"
-						onClick={() => setDesc((d) => !d)}
+						onClick={() => setDesc(!desc)}
 						aria-label={desc ? "Sort descending" : "Sort ascending"}
 						aria-pressed={desc}
-						title={desc ? "Descending" : "Ascending"}
+						data-tip={desc ? "Descending" : "Ascending"}
 						className={cn("grid size-10 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:text-fg", desc && "text-fg")}
 					>
 						<ArrowDownUp aria-hidden className={cn("size-4 transition-transform", desc && "rotate-180")} />

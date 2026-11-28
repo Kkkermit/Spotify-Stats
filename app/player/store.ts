@@ -50,6 +50,12 @@ let generation = 0;
 let lastLocalChange = 0;
 let pollSeq = 0;
 let lastAppliedPoll = 0;
+/**
+ * A seek this app just made. Spotify can report the old position for a moment afterwards;
+ * for a few seconds, a poll that disagrees keeps our position instead of jumping back.
+ */
+let pendingSeek: { ms: number; at: number; uri: string | null } | null = null;
+const SEEK_SETTLE_MS = 3_000;
 
 function scheduleRefresh(get: () => PlayerStore) {
 	refreshTimers.forEach((t) => window.clearTimeout(t));
@@ -143,6 +149,11 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 				// Drop results from a previous session, older than one already shown, or taken
 				// before the user's latest local change reached Spotify.
 				if (gen !== generation || seq < lastAppliedPoll || startedAt < lastLocalChange) return;
+				if (state && pendingSeek && state.fetchedAt - pendingSeek.at < SEEK_SETTLE_MS && (state.item?.uri ?? null) === pendingSeek.uri) {
+					const expected = pendingSeek.ms + (state.isPlaying ? state.fetchedAt - pendingSeek.at : 0);
+					if (Math.abs(state.progressMs - expected) > 2_500) state.progressMs = Math.max(0, Math.round(expected));
+					else pendingSeek = null;
+				}
 				lastAppliedPoll = seq;
 				set({ state, loaded: true, issue: get().issue === "offline" ? null : get().issue });
 			} catch (err) {
@@ -182,6 +193,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		seek: async (ms) => {
+			pendingSeek = { ms, at: Date.now(), uri: get().state?.item?.uri ?? null };
 			patch({ progressMs: ms, fetchedAt: Date.now() });
 			await withDevice(() => api.seek(ms));
 			scheduleRefresh(get);
@@ -275,6 +287,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		resetAll: () => {
 			generation++;
 			lastLocalChange = 0;
+			pendingSeek = null;
 			refreshTimers.forEach((t) => window.clearTimeout(t));
 			refreshTimers = [];
 			set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null });

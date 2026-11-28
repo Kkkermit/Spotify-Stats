@@ -1,4 +1,4 @@
-import { LogIn, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronsLeft, LogIn, LogOut } from "lucide-react";
 import { NavLink } from "react-router";
 import { cn } from "../../lib/cn";
 import { useSettings } from "../../settings/store";
@@ -22,19 +22,33 @@ export function Sidebar() {
 			aria-label="Main"
 			data-collapsed={collapsedSetting}
 			className={cn(
-				"chrome group/side hidden shrink-0 flex-col border-r border-line md:flex",
+				"chrome group/side relative hidden shrink-0 flex-col border-r border-line transition-[width] duration-300 ease-[var(--ease-out-expo)] md:flex",
 				"w-[4.75rem]",
 				collapsedSetting ? "lg:w-[4.75rem]" : "lg:w-64",
 			)}
 		>
 			<div className={cn("flex h-16 items-center gap-2.5 px-4", collapsedSetting ? "lg:justify-center lg:px-0" : "lg:px-5", "justify-center")}>
-				<NavLink to="/" aria-label="Spotify Stats home" className="flex items-center gap-2.5 rounded-lg">
+				<NavLink to="/" aria-label="Statsify home" className="flex items-center gap-2.5 rounded-lg">
 					<Logo className="size-9 transition-transform duration-500 hover:rotate-[8deg]" title={null} />
 					<span className={cn("hidden text-lg font-extrabold tracking-tight", !collapsedSetting && "lg:inline")}>
-						Spotify <span className="text-accent-text">Stats</span>
+						Stats<span className="text-accent-text">ify</span>
 					</span>
 				</NavLink>
 			</div>
+
+			{/* Collapse handle: sits on the sidebar's edge by the logo, shown on hover or keyboard focus. */}
+			<button
+				type="button"
+				onClick={() => set("sidebarCollapsed", !collapsedSetting)}
+				aria-label={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
+				aria-expanded={!collapsedSetting}
+				aria-keyshortcuts="["
+				data-tip={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
+				data-tip-side="bottom"
+				className="absolute top-5 -right-3.5 z-30 hidden size-7 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
+			>
+				<ChevronsLeft aria-hidden className={cn("size-4 transition-transform duration-300", collapsedSetting && "rotate-180")} />
+			</button>
 
 			<div className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:none]">
 				{groups.map((group) => (
@@ -92,7 +106,7 @@ export function Sidebar() {
 					<button
 						type="button"
 						onClick={signIn}
-						title="Sign in with Spotify"
+						data-tip="Sign in with Spotify"
 						className={cn(
 							"flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-bold text-accent-ink transition-colors hover:bg-accent-hover",
 						)}
@@ -101,15 +115,6 @@ export function Sidebar() {
 						<span className={cn("sr-only", !collapsedSetting && "lg:not-sr-only")}>Use my Spotify</span>
 					</button>
 				)}
-				<button
-					type="button"
-					onClick={() => set("sidebarCollapsed", !collapsedSetting)}
-					aria-label={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
-					title={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
-					className="mt-2 hidden h-9 w-full items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-fg lg:flex"
-				>
-					{collapsedSetting ? <PanelLeftOpen aria-hidden className="size-4" /> : <PanelLeftClose aria-hidden className="size-4" />}
-				</button>
 			</div>
 		</nav>
 	);

@@ -61,7 +61,7 @@ export function SaveStatus({ className }: { className?: string }) {
 				<Database aria-hidden className="size-4 shrink-0 text-accent-text" />
 				{info.data ? (
 					<span className="min-w-0">
-						Saved on this PC in <span className="font-semibold break-all text-fg" title={info.data.path}>{info.data.path.split(/[\\/]/).pop()}</span> · {formatNumber(info.data.plays)} plays · {formatBytes(info.data.bytes)}
+						Saved on this PC in <span className="font-semibold break-all text-fg" data-tip={info.data.path}>{info.data.path.split(/[\\/]/).pop()}</span> · {formatNumber(info.data.plays)} plays · {formatBytes(info.data.bytes)}
 					</span>
 				) : (
 					<span>Saved on this device.</span>

@@ -124,10 +124,19 @@ export async function getArtist(id: string): Promise<Artist> {
 }
 
 export async function getArtistAlbums(id: string): Promise<AlbumRef[]> {
-	const data = await spotify<Raw>(`/artists/${encodeURIComponent(id)}/albums`, {
-		query: { include_groups: "album,single", limit: 20 },
-	});
-	return (data?.items ?? []).map(N.albumRef);
+	const base = `/artists/${encodeURIComponent(id)}/albums?include_groups=album,single`;
+	// Development Mode caps this endpoint's page size (20 is refused with "Invalid limit"), so
+	// page through in tens, and in fives if even that is refused.
+	for (const limit of [10, 5]) {
+		try {
+			const { items } = await collectPages<Raw>(`${base}&limit=${limit}`, { max: 50 });
+			const seen = new Set<string>();
+			return items.map(N.albumRef).filter((a) => a.id && !seen.has(a.id) && seen.add(a.id));
+		} catch (err) {
+			if (!(err instanceof SpotifyError && err.status === 400 && /limit/i.test(err.message))) throw err;
+		}
+	}
+	return [];
 }
 
 export async function getAlbum(id: string): Promise<Album> {

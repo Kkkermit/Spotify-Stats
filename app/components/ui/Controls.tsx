@@ -1,5 +1,43 @@
+import { ChevronDown } from "lucide-react";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
+
+/** A dropdown in the app's style: its own chevron with room to breathe, themed option list. */
+export function Select<T extends string>({
+	label,
+	value,
+	options,
+	onChange,
+	className,
+}: {
+	label: string;
+	value: T;
+	options: { value: T; label: string }[];
+	onChange: (value: T) => void;
+	className?: string;
+}) {
+	const id = useId();
+	return (
+		<div className={cn("relative inline-flex min-w-0", className)}>
+			<label htmlFor={id} className="sr-only">
+				{label}
+			</label>
+			<select
+				id={id}
+				value={value}
+				onChange={(e) => onChange(e.target.value as T)}
+				className="h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-full border border-line-strong bg-surface-2 py-0 pr-10 pl-4 text-sm font-semibold text-fg transition-colors [color-scheme:dark] hover:border-muted focus-visible:border-fg [[data-scheme=light]_&]:[color-scheme:light]"
+			>
+				{options.map((o) => (
+					<option key={o.value} value={o.value}>
+						{o.label}
+					</option>
+				))}
+			</select>
+			<ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted" />
+		</div>
+	);
+}
 
 export interface SegmentOption<T extends string> {
 	value: T;

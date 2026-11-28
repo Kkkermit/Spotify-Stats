@@ -73,6 +73,7 @@ const SHORTCUTS: [string[], string][] = [
 	[["L"], "Show or hide lyrics"],
 	[["F"], "Full-screen player (L / C switch to lyrics / cover)"],
 	[["F11"], "Full-screen window (desktop app)"],
+	[["["], "Collapse or expand the sidebar"],
 	[["/"], "Search"],
 	[["Ctrl", "K"], "Search"],
 	[["G", "then O / T / R / I / L"], "Go to Overview, Top, Recent, Insights, Library"],

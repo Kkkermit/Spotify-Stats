@@ -66,7 +66,7 @@ export function Equalizer({ playing = true, className }: { playing?: boolean; cl
 
 export function ExplicitBadge() {
 	return (
-		<span title="Explicit" className="inline-grid size-4 shrink-0 place-items-center rounded-[3px] bg-muted text-[9px] font-bold text-canvas">
+		<span data-tip="Explicit" className="inline-grid size-4 shrink-0 place-items-center rounded-[3px] bg-muted text-[9px] font-bold text-canvas">
 			E<span className="sr-only">xplicit</span>
 		</span>
 	);

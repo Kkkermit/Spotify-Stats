@@ -3,6 +3,7 @@ import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
 import { lazy, useEffect, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
+import { TooltipLayer } from "./components/ui/Tooltips";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
 import { useHistory } from "./history/store";
 import { resetSyncStatus } from "./history/sync";
@@ -101,6 +102,7 @@ export default function App() {
 			<LazyMotion features={domAnimation} strict>
 				<MotionConfig reducedMotion={reduced ? "always" : "never"}>
 					<RouterProvider router={router} />
+					<TooltipLayer />
 				</MotionConfig>
 			</LazyMotion>
 		</QueryClientProvider>

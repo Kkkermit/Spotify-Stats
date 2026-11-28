@@ -6,6 +6,7 @@ import { isTypingTarget, useInterval, usePageVisible } from "../../lib/hooks";
 import { announce } from "../../lib/notify";
 import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
+import { useSettings } from "../../settings/store";
 import { usePlayer } from "../../player/store";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
@@ -81,7 +82,7 @@ function useHistorySync() {
 function useDesktopIntegration() {
 	const track = usePlayer((s) => s.state?.item);
 	useEffect(() => {
-		void setTrayTooltip(track ? `${track.name} · ${track.artists.map((a) => a.name).join(", ")}` : "Spotify Stats");
+		void setTrayTooltip(track ? `${track.name} · ${track.artists.map((a) => a.name).join(", ")}` : "Statsify");
 	}, [track]);
 	useEffect(() => {
 		let off: (() => void) | undefined;
@@ -150,6 +151,10 @@ function useShortcuts(openShortcuts: () => void) {
 				if (useFullscreen.getState().view) void closeImmersive();
 				else void openImmersive("cover");
 			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
+			else if (key === "[") {
+				const s = useSettings.getState();
+				s.set("sidebarCollapsed", !s.sidebarCollapsed);
+			}
 			else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
 			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
 			else if (key === "/") {
@@ -182,7 +187,7 @@ function useRouteFocus(scrollRef: React.RefObject<HTMLElement | null>) {
 		const id = window.setTimeout(() => {
 			const heading = document.querySelector<HTMLElement>("[data-page-heading]");
 			heading?.focus({ preventScroll: true });
-			announce(document.title.replace(" · Spotify Stats", ""));
+			announce(document.title.replace(" · Statsify", ""));
 		}, 120);
 		return () => window.clearTimeout(id);
 	}, [location.pathname, scrollRef]);

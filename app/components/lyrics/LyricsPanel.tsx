@@ -69,7 +69,6 @@ export function LyricsPanel({ track, state, variant, className }: { track: Track
 	const { status, lyrics, error, retry } = state;
 	const turnOn = useSettings((s) => s.set);
 	const seekTo = usePlayer((s) => s.seek);
-	const canSeek = usePlayer((s) => !s.state?.actions.disallows.seeking);
 	const onSeek = useCallback((ms: number) => void seekTo(Math.max(0, Math.round(ms))), [seekTo]);
 	const demo = useAuth((s) => s.status === "demo");
 	const full = variant === "full";
@@ -119,7 +118,7 @@ export function LyricsPanel({ track, state, variant, className }: { track: Track
 			<SyncedLyrics
 				items={lyrics.items}
 				variant={variant}
-				onSeek={canSeek ? onSeek : undefined}
+				onSeek={onSeek}
 				className={full ? "h-full" : "h-56"}
 				footer={full ? <LyricsCredit source={lyrics.source} /> : null}
 			/>
@@ -193,7 +192,7 @@ export function LyricsTiming({ className }: { className?: string }) {
 			<button
 				type="button"
 				aria-label="Show lyrics later"
-				title="Lyrics running ahead of the song? Show them 0.1 s later"
+				data-tip="Lyrics running ahead of the song? Show them 0.1 s later"
 				disabled={offset <= -LYRICS_OFFSET_LIMIT_MS}
 				onClick={() => change(-100)}
 				className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg disabled:opacity-40"
@@ -204,7 +203,7 @@ export function LyricsTiming({ className }: { className?: string }) {
 				type="button"
 				onClick={() => set("lyricsOffsetMs", 0)}
 				disabled={offset === 0}
-				title={offset === 0 ? "Lyrics timing" : "Reset lyrics timing"}
+				data-tip={offset === 0 ? "Lyrics timing" : "Reset lyrics timing"}
 				aria-label={offset === 0 ? "Lyrics timing: in time" : `Lyrics timing: ${label}. Reset`}
 				className="min-w-[5.5rem] px-1 text-center font-semibold text-fg tabular-nums disabled:cursor-default"
 			>
@@ -213,7 +212,7 @@ export function LyricsTiming({ className }: { className?: string }) {
 			<button
 				type="button"
 				aria-label="Show lyrics sooner"
-				title="Lyrics lagging behind the song? Show them 0.1 s sooner"
+				data-tip="Lyrics lagging behind the song? Show them 0.1 s sooner"
 				disabled={offset >= LYRICS_OFFSET_LIMIT_MS}
 				onClick={() => change(100)}
 				className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg disabled:opacity-40"

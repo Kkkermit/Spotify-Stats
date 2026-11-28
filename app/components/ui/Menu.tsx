@@ -96,7 +96,7 @@ export function Menu({ items, label, className, trigger }: { items: MenuItem[]; 
 				ref={buttonRef}
 				type="button"
 				aria-label={label}
-				title={label}
+				data-tip={label}
 				aria-haspopup="menu"
 				aria-expanded={open}
 				aria-controls={open ? id : undefined}

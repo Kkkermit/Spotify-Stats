@@ -45,6 +45,19 @@ test.describe("signed in", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("artist pages list albums and singles within Spotify's page-size limit", async ({ page }) => {
+		const errors = trackErrors(page);
+		const log = await mockSpotify(page);
+		await page.goto("/artist/artist0");
+		const albums = page.getByRole("region", { name: /Albums and singles/i });
+		await expect(albums.getByRole("link").first()).toBeVisible();
+		await expect(page.getByText(/invalid limit/i)).toHaveCount(0);
+		const asked = log.requests.filter((r) => r.path.startsWith("/artists/artist0/albums"));
+		expect(asked.length).toBeGreaterThan(0);
+		expect(asked.every((r) => Number(new URL(r.path, "http://x").searchParams.get("limit")) <= 10)).toBe(true);
+		expect(errors).toEqual([]);
+	});
+
 	test("falls back to the legacy playlist tracks endpoint", async ({ page }) => {
 		const log = await mockSpotify(page, { legacyPlaylistEndpoint: true });
 		await page.goto("/playlist/playlist1");

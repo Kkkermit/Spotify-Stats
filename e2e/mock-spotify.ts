@@ -323,7 +323,11 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				const a = cat.artists.find((x) => x.id === seg[1]);
 				return a ? json(route, a) : json(route, { error: { status: 404, message: "Resource not found" } }, 404);
 			}
-			if (seg[0] === "artists" && seg[2] === "albums") return json(route, { items: empty ? [] : cat.tracks.filter((t) => t.artists[0].id === seg[1]).slice(0, 5).map((t) => t.album), next: null });
+			if (seg[0] === "artists" && seg[2] === "albums") {
+				// Like Spotify's Development Mode since 2026: page sizes over 10 are refused.
+				if (Number(url.searchParams.get("limit") ?? 20) > 10) return json(route, { error: { status: 400, message: "Invalid limit" } }, 400);
+				return json(route, { items: empty ? [] : cat.tracks.filter((t) => t.artists[0].id === seg[1]).slice(0, 5).map((t) => t.album), next: null });
+			}
 			if (seg[0] === "albums" && seg.length === 2) {
 				const t = cat.tracks.find((x) => x.album.id === seg[1]);
 				if (!t) return json(route, { error: { status: 404, message: "Resource not found" } }, 404);

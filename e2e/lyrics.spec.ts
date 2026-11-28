@@ -92,6 +92,47 @@ test.describe("lyrics", () => {
 		await expect.poll(() => wordStates(page)).toBe("222");
 	});
 
+	test("a word that has just been sung keeps its colour as the next word starts", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "word", clocked: true, settings: FULL_MOTION });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("one two three");
+		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Play", exact: true }).click();
+		// Watch "one" every frame from the moment it finishes: it must go straight to the sung
+		// colour and stay there (it used to dip back to the unsung colour, then fade up).
+		const samples = await page.evaluate(
+			() =>
+				new Promise<string[]>((resolve) => {
+					const out: string[] = [];
+					const tick = () => {
+						const words = document.querySelectorAll<HTMLElement>('.lyric-line[data-status="active"] [data-w]');
+						const one = words[0];
+						if (one?.dataset.s === "2") out.push(getComputedStyle(one).color);
+						if (out.length >= 20) resolve(out);
+						else requestAnimationFrame(tick);
+					};
+					requestAnimationFrame(tick);
+				}),
+		);
+		expect(new Set(samples).size, samples.join(" | ")).toBe(1);
+		const [sung, singing] = await activeLine(page)
+			.locator("[data-w]")
+			.evaluateAll((els) => els.slice(0, 2).map((e) => ({ color: getComputedStyle(e).color, transition: getComputedStyle(e).transitionProperty, s: e.getAttribute("data-s") })));
+		expect(sung.s).toBe("2");
+		expect(sung.transition).not.toMatch(/\bcolor\b|\ball\b/);
+		expect(singing.s).toBe("1");
+		expect(singing.color).toBe(sung.color);
+	});
+
+	test("selecting a line in the Now Playing card plays from there", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/now-playing");
+		const card = page.getByRole("region", { name: "Lyrics" });
+		await expect(card.locator('.lyric-line[data-status="active"]')).toHaveText("Sing it from the top");
+		await card.getByRole("button", { name: "And a third to follow" }).click();
+		await expect.poll(() => log.requests.some((r) => r.method === "PUT" && r.path === "/me/player/seek?position_ms=38000")).toBe(true);
+		await expect(card.locator('.lyric-line[data-status="active"]')).toHaveText("And a third to follow");
+	});
+
 	test("selecting a line plays from there", async ({ page }) => {
 		const log = await mockSpotify(page, { lyrics: "line" });
 		await page.goto("/lyrics");

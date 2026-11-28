@@ -31,11 +31,20 @@ pub fn plan(
     env: &dyn Fn(&str) -> Option<String>,
     exists: &dyn Fn(&Path) -> bool,
 ) -> Option<LaunchPlan> {
-    let var = |name: &str| {
-        env(name)
-            .filter(|v| !v.trim().is_empty())
-            .map(PathBuf::from)
+    // Folders from the environment must be absolute for the target OS (checked by hand,
+    // not with the host's `Path::is_absolute`, so every platform's rules test anywhere).
+    let absolute = |v: &str| match os {
+        "windows" => {
+            let b = v.as_bytes();
+            v.starts_with(r"\\")
+                || (b.len() >= 3
+                    && b[0].is_ascii_alphabetic()
+                    && b[1] == b':'
+                    && matches!(b[2], b'\\' | b'/'))
+        }
+        _ => v.starts_with('/'),
     };
+    let var = |name: &str| env(name).filter(|v| absolute(v)).map(PathBuf::from);
     match os {
         "windows" => {
             let installer = var("APPDATA").map(|d| d.join("Spotify").join("Spotify.exe"));
@@ -46,9 +55,17 @@ pub fn plan(
                     via: "installer",
                 });
             }
-            let store = var("LOCALAPPDATA")
-                .map(|d| d.join("Microsoft").join("WindowsApps").join("Spotify.exe"));
-            store.filter(|p| exists(p)).map(|p| LaunchPlan {
+            // The Store app: its app execution alias, then the per-package alias (which keeps
+            // working when the user turns the short alias off in Settings).
+            let apps = var("LOCALAPPDATA").map(|d| d.join("Microsoft").join("WindowsApps"));
+            let store = apps.into_iter().flat_map(|d| {
+                [
+                    d.join("Spotify.exe"),
+                    d.join("SpotifyAB.SpotifyMusic_zpdnekdrzrea0")
+                        .join("Spotify.exe"),
+                ]
+            });
+            store.into_iter().find(|p| exists(p)).map(|p| LaunchPlan {
                 program: p,
                 args: vec!["--minimized"],
                 via: "store",
@@ -66,9 +83,9 @@ pub fn plan(
         }
         "linux" => {
             if let Some(path) = env("PATH") {
-                for dir in std::env::split_paths(&path) {
-                    let candidate = dir.join("spotify");
-                    if dir.is_absolute() && exists(&candidate) {
+                for dir in path.split(':').filter(|d| d.starts_with('/')) {
+                    let candidate = Path::new(dir).join("spotify");
+                    if exists(&candidate) {
                         return Some(LaunchPlan {
                             program: candidate,
                             args: vec!["--minimized"],
@@ -108,6 +125,20 @@ fn spawn(plan: &LaunchPlan) -> std::io::Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Not Statsify's working folder (on Windows that would keep Statsify's install folder
+    // in use for as long as Spotify runs).
+    if let Some(dir) = plan.program.parent() {
+        cmd.current_dir(dir);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Its own process group: Ctrl+C or closing the terminal Statsify was started from
+        // doesn't take Spotify down with it.
+        cmd.process_group(0);
+    }
+    #[cfg(target_os = "linux")]
+    strip_appimage_env(&mut cmd);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -115,18 +146,136 @@ fn spawn(plan: &LaunchPlan) -> std::io::Result<()> {
         cmd.creation_flags(0x0000_0008 | 0x0000_0200);
     }
     let mut child = cmd.spawn()?;
-    // Reap it when it exits (`open` returns at once; Spotify itself may run for hours).
+    if plan.program == Path::new("/usr/bin/open") {
+        // `open` returns as soon as it has asked Spotify to start: a failure shows at once
+        // instead of the UI waiting for a device that never comes.
+        let status = child.wait()?;
+        if !status.success() {
+            return Err(std::io::Error::other(format!("open exited with {status}")));
+        }
+        return Ok(());
+    }
+    // Reap it when it exits (Spotify itself may run for hours).
     std::thread::spawn(move || {
         let _ = child.wait();
     });
     Ok(())
 }
 
+/// Is Spotify already running? Then it isn't started again: a second launch can bring its
+/// window to the front (and `open -j` would hide a window the user is looking at). It may just
+/// be signed out or still starting; the UI waits for it either way.
+#[cfg(target_os = "linux")]
+fn spotify_running() -> bool {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        e.file_name()
+            .to_str()
+            .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            && std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim() == "spotify")
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn spotify_running() -> bool {
+    Command::new("/usr/bin/pgrep")
+        .args(["-xq", "Spotify"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(windows)]
+fn spotify_running() -> bool {
+    use std::os::windows::process::CommandExt;
+    // CREATE_NO_WINDOW: tasklist is a console program; without it a console would flash.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    Command::new(Path::new(&root).join("System32").join("tasklist.exe"))
+        .args(["/FI", "IMAGENAME eq Spotify.exe", "/NH", "/FO", "CSV"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .to_ascii_lowercase()
+                .contains("\"spotify.exe\"")
+        })
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn spotify_running() -> bool {
+    false
+}
+
+/// The AppImage's GTK hook sets these for Statsify's own bundled GTK; Spotify must get the
+/// desktop's. List variables only lose their entries inside the AppImage.
+#[cfg(target_os = "linux")]
+fn strip_appimage_env(cmd: &mut Command) {
+    let Some(appdir) =
+        std::env::var_os("APPDIR").filter(|_| std::env::var_os("APPIMAGE").is_some())
+    else {
+        return;
+    };
+    for name in [
+        "APPDIR",
+        "APPIMAGE",
+        "ARGV0",
+        "OWD",
+        "GDK_BACKEND",
+        "GTK_THEME",
+        "GTK_DATA_PREFIX",
+        "GTK_EXE_PREFIX",
+        "GTK_PATH",
+        "GTK_IM_MODULE_FILE",
+        "GDK_PIXBUF_MODULE_FILE",
+        "GIO_EXTRA_MODULES",
+        "GSETTINGS_SCHEMA_DIR",
+        "GI_TYPELIB_PATH",
+    ] {
+        cmd.env_remove(name);
+    }
+    let appdir = PathBuf::from(appdir);
+    for name in ["PATH", "XDG_DATA_DIRS", "LD_LIBRARY_PATH"] {
+        if let Some(value) = std::env::var_os(name) {
+            let kept: Vec<PathBuf> = std::env::split_paths(&value)
+                .filter(|p| !p.starts_with(&appdir))
+                .collect();
+            match std::env::join_paths(kept) {
+                Ok(v) if !v.is_empty() => cmd.env(name, v),
+                _ => cmd.env_remove(name),
+            };
+        }
+    }
+}
+
+/// On Linux only an executable file counts (a folder or a plain file named `spotify` on the
+/// PATH is skipped, as a shell would). macOS checks for the Spotify.app folder; on Windows
+/// `exists` also sees Microsoft Store execution aliases (std falls back to the link itself).
+fn installed(p: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(target_os = "linux"))]
+    p.exists()
+}
+
 /// Start Spotify hidden. Ok(which install) or Err("not_installed") / Err(reason).
-#[tauri::command]
+/// Async, so the file checks and the process start never block the main (UI) thread.
+#[tauri::command(async)]
 pub fn spotify_launch_hidden() -> Result<String, String> {
+    if spotify_running() {
+        return Ok("running".into());
+    }
     let env = |name: &str| std::env::var(name).ok();
-    let exists = |p: &Path| p.exists();
+    let exists = |p: &Path| installed(p);
     let Some(plan) = plan(std::env::consts::OS, &env, &exists) else {
         return Err("not_installed".into());
     };

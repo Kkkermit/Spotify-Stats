@@ -239,3 +239,27 @@ test("stays light on memory after browsing every page", async ({ page, browserNa
 	console.log(`JS heap after full tour: ${heapMb.toFixed(1)} MB`);
 	expect(heapMb).toBeLessThan(120);
 });
+
+test.describe("extreme screen sizes", () => {
+	for (const size of [
+		{ width: 320, height: 640, label: "320px phone / 400% zoom" },
+		{ width: 3840, height: 2160, label: "4K" },
+	]) {
+		test(`${size.label}: every page fits without horizontal scrolling`, async ({ browser }, info) => {
+			test.skip(info.project.name !== "desktop", "Runs once with explicit viewports");
+			const context = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+			const page = await context.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (e) => errors.push(e.message));
+			await page.addInitScript(() => localStorage.setItem("ss.demo", "true"));
+			for (const [path] of ROUTES) {
+				await page.goto(path);
+				await page.waitForLoadState("networkidle");
+				const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+				expect(overflow, `${path} at ${size.width}px`).toBeLessThanOrEqual(1);
+			}
+			expect(errors).toEqual([]);
+			await context.close();
+		});
+	}
+});

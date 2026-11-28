@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FlaskConical, Keyboard, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Expand, FlaskConical, Keyboard, Search, Shrink } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { signOut, useAuth } from "../../spotify/auth";
@@ -7,9 +7,12 @@ import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { IconButton } from "../ui/Button";
+import { IS_DESKTOP } from "../../lib/platform";
+import { toggleWindowFullscreen, useFullscreen } from "../../visuals/fullscreen";
 import { Menu } from "../ui/Menu";
 
 export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
+	const fullscreen = useFullscreen((f) => f.windowFullscreen);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const status = useAuth((s) => s.status);
@@ -56,6 +59,16 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 			)}
 
 			<div className="ml-auto flex items-center gap-1">
+				<IconButton
+					label={fullscreen ? "Exit full screen" : "Full screen"}
+					size="sm"
+					onClick={() => void toggleWindowFullscreen()}
+					aria-pressed={fullscreen}
+					aria-keyshortcuts={IS_DESKTOP ? "F11" : undefined}
+					className="max-sm:hidden"
+				>
+					{fullscreen ? <Shrink aria-hidden className="size-4" /> : <Expand aria-hidden className="size-4" />}
+				</IconButton>
 				<IconButton label="Keyboard shortcuts" size="sm" onClick={onShortcuts} className="max-sm:hidden">
 					<Keyboard aria-hidden className="size-4" />
 				</IconButton>

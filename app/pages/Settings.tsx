@@ -157,18 +157,40 @@ export default function SettingsPage() {
 						<p className="mt-2 text-xs text-subtle">Panels stay more solid than the background so text remains easy to read.</p>
 					</div>
 					<Switch label="Frosted glass blur" description="Blurs what's behind panels. Uses a little more GPU." checked={s.blur} disabled={!s.transparency} onChange={(v) => s.set("blur", v)} />
-					<Switch label="Album art glow" description="Colour the backdrop with the current artwork." checked={s.ambient} disabled={!s.transparency} onChange={(v) => s.set("ambient", v)} />
+					<Switch
+						label="Album colours when see-through"
+						description="Tint the see-through background with the playing song's colours, drifting slowly. Your transparency level still applies."
+						checked={s.ambient}
+						disabled={!s.transparency}
+						onChange={(v) => s.set("ambient", v)}
+					/>
+					<Row
+						label="Album colour background"
+						description={s.theme === "contrast" ? "Not used with High contrast." : "Flowing, glossy waves in the colours of the song that's playing, behind the app."}
+					>
+						<Segmented
+							size="sm"
+							label="Album colour background"
+							value={s.albumBackground}
+							onChange={(v) => s.set("albumBackground", v)}
+							options={[
+								{ value: "fullscreen", label: "In full screen" },
+								{ value: "always", label: "Always" },
+								{ value: "off", label: "Off" },
+							]}
+						/>
+					</Row>
 					{IS_DESKTOP ? (
-						<Row label="Window material" description="Windows 11 backdrop behind the transparent window.">
+						<Row label="Window material" description="Clear shows the apps behind the window. Acrylic frosts them. Mica tints with your wallpaper instead, so apps behind aren't visible.">
 							<Segmented
 								size="sm"
 								label="Window material"
 								value={s.desktopEffect}
 								onChange={(v) => s.set("desktopEffect", v)}
 								options={[
-									{ value: "mica", label: "Mica" },
-									{ value: "acrylic", label: "Acrylic" },
 									{ value: "none", label: "Clear" },
+									{ value: "acrylic", label: "Acrylic" },
+									{ value: "mica", label: "Mica" },
 								]}
 							/>
 						</Row>

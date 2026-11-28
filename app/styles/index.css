@@ -91,6 +91,15 @@
 		transform: scaleY(0.78);
 	}
 }
+@keyframes waves-drift {
+	from {
+		transform: translate3d(-4%, -3%, 0) rotate(-4deg) scale(1);
+	}
+	to {
+		transform: translate3d(4%, 3%, 0) rotate(5deg) scale(1.08);
+	}
+}
+
 @keyframes shimmer {
 	from {
 		background-position: -200% 0;
@@ -606,6 +615,34 @@
 	.lyrics-card-mask {
 		mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem, #000 calc(100% - 1.75rem), transparent 100%);
 	}
+}
+
+/*
+ * Album-colour background (AlbumBackdrop). Opaque: the canvas thins out and panels let a little
+ * colour through. Transparent: the waves are the see-through background, so the canvas steps aside.
+ */
+[data-backdrop="album"]:not([data-transparent="true"]) {
+	--bg-alpha: 0.16 !important;
+	--surface-alpha: 0.8 !important;
+}
+[data-backdrop="album"][data-transparent="true"] {
+	--bg-alpha: 0 !important;
+}
+html[data-backdrop="album"] body {
+	background: transparent;
+}
+/* The app shell scrolls inside <main>, so the page itself never needs a scrollbar gutter (it would
+   show as a strip down the right edge behind a full-window background). */
+html:has(#main) {
+	scrollbar-gutter: auto;
+}
+
+/* Immersive player: bigger lyrics, and a soft shadow keeps text readable over see-through colour. */
+.immersive .lyrics ol {
+	font-size: clamp(2rem, 4.6cqi, 4.25rem);
+}
+[data-transparent="true"][data-scheme="dark"] .immersive {
+	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }
 
 /* Performance mode and reduced motion: no blur, no ambient animation, minimal transitions. */

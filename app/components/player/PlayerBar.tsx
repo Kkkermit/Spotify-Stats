@@ -1,12 +1,12 @@
 import { Crown, ListMusic, Maximize2, MicVocal, MonitorSpeaker, WifiOff, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { cn } from "../../lib/cn";
 import { liveProgress, usePlayer } from "../../player/store";
 import { useNow } from "../../lib/hooks";
 import { Artwork, Equalizer } from "../media/Artwork";
 import { ArtistLinks } from "../media/TrackRow";
 import { useLyricsToggle } from "../lyrics/useLyricsToggle";
+import { openImmersive } from "../../visuals/fullscreen";
 import { IconButton } from "../ui/Button";
 import { DevicesDialog } from "./DevicesDialog";
 import { DeviceIcon, PlayPauseButton, ProgressBar, TransportControls, VolumeControl } from "./PlayerControls";
@@ -135,14 +135,9 @@ export function PlayerBar() {
 						{state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />}
 					</IconButton>
 					<VolumeControl className="hidden lg:flex" />
-					<Link
-						to="/now-playing"
-						aria-label="Full-screen player"
-						title="Full-screen player"
-						className={cn("grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg")}
-					>
+					<IconButton label="Full-screen player" size="sm" onClick={() => void openImmersive("cover")} aria-keyshortcuts="F">
 						<Maximize2 aria-hidden className="size-4" />
-					</Link>
+					</IconButton>
 				</div>
 			</div>
 			<DevicesDialog open={devicesOpen} onClose={() => setDevicesOpen(false)} />

@@ -25,12 +25,7 @@
 				"decorations": false,
 				"transparent": true,
 				"shadow": true,
-				"dragDropEnabled": false,
-				"windowEffects": {
-					"effects": [
-						"mica"
-					]
-				}
+				"dragDropEnabled": false
 			}
 		],
 		"security": {

@@ -6,6 +6,8 @@ import type { TimeRange } from "../spotify/types";
 export type ThemeId = "midnight" | "oled" | "forest" | "light" | "contrast" | "system";
 export type AccentId = "lime" | "emerald" | "mint" | "white";
 export type MotionPref = "system" | "full" | "reduced";
+/** Flowing album-colour background: in full screen only, everywhere, or never. */
+export type AlbumBackground = "fullscreen" | "always" | "off";
 
 export interface Settings {
 	theme: ThemeId;
@@ -16,8 +18,10 @@ export interface Settings {
 	transparencyLevel: number;
 	/** Frosted-glass blur behind panels (costs GPU; disabled in performance mode). */
 	blur: boolean;
-	/** Soft glow from the current track's artwork behind the app. */
+	/** In transparent mode, tint the see-through background with the playing song's colours. */
 	ambient: boolean;
+	/** Flowing waves in the playing song's colours behind the app (when not transparent). */
+	albumBackground: AlbumBackground;
 	motion: MotionPref;
 	/** Turns off blur, ambient glow and decorative animation for low-power use. */
 	performance: boolean;
@@ -43,9 +47,11 @@ export const DEFAULT_SETTINGS: Settings = {
 	transparencyLevel: 35,
 	blur: true,
 	ambient: true,
+	albumBackground: "fullscreen",
 	motion: "system",
 	performance: false,
-	desktopEffect: "mica",
+	// Clear: apps behind the window show through. Mica only tints with the wallpaper.
+	desktopEffect: "none",
 	closeToTray: false,
 	defaultRange: "short_term",
 	previewVolume: 0.6,
@@ -75,6 +81,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		transparencyLevel: Math.round(num(r.transparencyLevel, 0, 90, d.transparencyLevel)),
 		blur: bool(r.blur, d.blur),
 		ambient: bool(r.ambient, d.ambient),
+		albumBackground: pick(r.albumBackground, ["fullscreen", "always", "off"], d.albumBackground),
 		motion: pick(r.motion, ["system", "full", "reduced"], d.motion),
 		performance: bool(r.performance, d.performance),
 		desktopEffect: pick(r.desktopEffect, ["mica", "acrylic", "none"], d.desktopEffect),
@@ -86,6 +93,13 @@ export function sanitizeSettings(raw: unknown): Settings {
 		lyrics: bool(r.lyrics, d.lyrics),
 		lyricsOffsetMs: Math.round(num(r.lyricsOffsetMs, -LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS, d.lyricsOffsetMs) / 100) * 100,
 	};
+}
+
+/** Upgrade settings saved by older versions (v2: Mica is no longer the default window material). */
+export function migrateSettings(persisted: unknown, version: number): Record<string, unknown> {
+	const p = { ...(persisted && typeof persisted === "object" ? (persisted as Record<string, unknown>) : {}) };
+	if (version < 2 && p.desktopEffect === "mica") p.desktopEffect = "none";
+	return p;
 }
 
 interface SettingsStore extends Settings {
@@ -102,7 +116,10 @@ export const useSettings = create<SettingsStore>()(
 		}),
 		{
 			name: "ss.settings",
-			version: 1,
+			version: 2,
+			// v2: the default window material became Clear (see-through) instead of Mica, which only
+			// tints with the wallpaper and hides the apps behind the window.
+			migrate: (persisted, version) => migrateSettings(persisted, version) as unknown as SettingsStore,
 			storage: createJSONStorage(() => localStorage),
 			partialize: (s) => {
 				const { set: _set, reset: _reset, ...rest } = s;

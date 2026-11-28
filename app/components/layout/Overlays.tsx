@@ -1,45 +1,8 @@
 import { AnimatePresence, m } from "framer-motion";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
-import { pickImage } from "../../lib/images";
 import { useAnnouncer, useToasts } from "../../lib/notify";
-import { usePlayer } from "../../player/store";
-import { useSettings } from "../../settings/store";
 import { Kbd } from "../ui/Controls";
 import { Dialog } from "../ui/Dialog";
-
-/** Soft glow from the current artwork behind the (transparent) app background. */
-export function AmbientBackdrop() {
-	const transparency = useSettings((s) => s.transparency);
-	const ambient = useSettings((s) => s.ambient);
-	const perf = useSettings((s) => s.performance);
-	const art = usePlayer((s) => pickImage(s.state?.item?.album.images, 64));
-	if (!transparency || !ambient || perf) return null;
-	return (
-		<div aria-hidden className="ambient-layer pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-			<div
-				className="absolute inset-0"
-				style={{
-					background:
-						"radial-gradient(60% 50% at 15% 10%, rgb(126 217 87 / 0.28), transparent 70%), radial-gradient(50% 45% at 85% 85%, rgb(52 211 153 / 0.2), transparent 70%), var(--bg)",
-				}}
-			/>
-			<AnimatePresence>
-				{art ? (
-					<m.img
-						key={art}
-						src={art}
-						alt=""
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 0.55 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: 1.2 }}
-						className="absolute inset-0 size-full scale-125 object-cover blur-[60px] saturate-150"
-					/>
-				) : null}
-			</AnimatePresence>
-		</div>
-	);
-}
 
 export function Toasts() {
 	const toasts = useToasts((s) => s.toasts);
@@ -108,6 +71,8 @@ const SHORTCUTS: [string[], string][] = [
 	[["S"], "Toggle shuffle"],
 	[["R"], "Cycle repeat"],
 	[["L"], "Show or hide lyrics"],
+	[["F"], "Full-screen player (L / C switch to lyrics / cover)"],
+	[["F11"], "Full-screen window (desktop app)"],
 	[["/"], "Search"],
 	[["Ctrl", "K"], "Search"],
 	[["G", "then O / T / R / I / L"], "Go to Overview, Top, Recent, Insights, Library"],

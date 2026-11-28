@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useHistory } from "../../history/store";
 import { syncRecentPlays } from "../../history/sync";
@@ -15,7 +15,12 @@ import { PlayerBar } from "../player/PlayerBar";
 import { PreviewDock } from "../player/PreviewDock";
 import { Spinner } from "../ui/Feedback";
 import { MobileNav } from "./MobileNav";
-import { AmbientBackdrop, LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
+import { LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
+import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
+import { closeImmersive, openImmersive, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { IS_DESKTOP } from "../../lib/platform";
+
+const Immersive = lazy(() => import("../immersive/Immersive"));
 import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 import { TopBar } from "./TopBar";
@@ -137,6 +142,13 @@ function useShortcuts(openShortcuts: () => void) {
 			} else if (key === "ArrowLeft" && e.shiftKey) {
 				e.preventDefault();
 				void p.previous();
+			} else if (key === "F11" && IS_DESKTOP) {
+				// Browsers handle F11 themselves; the desktop app does it here.
+				e.preventDefault();
+				void toggleWindowFullscreen();
+			} else if (key.toLowerCase() === "f" && !e.shiftKey) {
+				if (useFullscreen.getState().view) void closeImmersive();
+				else void openImmersive("cover");
 			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
 			else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
 			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
@@ -184,6 +196,8 @@ export function AppShell() {
 	useDesktopIntegration();
 	useShortcuts(() => setShortcutsOpen(true));
 	useRouteFocus(scrollRef);
+	useWindowFullscreenSync();
+	const immersive = useFullscreen((s) => s.view !== null);
 
 	return (
 		<ScrollContext.Provider value={scrollRef}>
@@ -191,7 +205,7 @@ export function AppShell() {
 				<a href="#main" className="sr-only-focusable fixed top-2 left-2 z-[90] rounded-full bg-accent px-4 py-2 font-bold text-accent-ink">
 					Skip to content
 				</a>
-				<AmbientBackdrop />
+				<AlbumBackdrop />
 				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
 				<TitleBar />
 				<div className="flex min-h-0 flex-1">
@@ -215,6 +229,11 @@ export function AppShell() {
 				<Toasts />
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+				{immersive ? (
+					<Suspense fallback={null}>
+						<Immersive />
+					</Suspense>
+				) : null}
 			</div>
 		</ScrollContext.Provider>
 	);

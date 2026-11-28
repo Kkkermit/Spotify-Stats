@@ -1,4 +1,4 @@
-import { ArrowRight, Disc3, ExternalLink, Headphones, ListMusic, MicVocal, MonitorSpeaker, Play } from "lucide-react";
+import { ArrowRight, Disc3, ExternalLink, Headphones, ListMusic, Maximize2, MicVocal, MonitorSpeaker, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LyricsBadge, LyricsPanel } from "../components/lyrics/LyricsPanel";
@@ -6,7 +6,7 @@ import { Artwork, Equalizer } from "../components/media/Artwork";
 import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
 import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
-import { Button } from "../components/ui/Button";
+import { Button, IconButton } from "../components/ui/Button";
 import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { formatDuration } from "../lib/format";
@@ -16,6 +16,7 @@ import { usePreview } from "../player/preview";
 import { usePlayer } from "../player/store";
 import { useQueue, useTopTracks } from "../spotify/queries";
 import type { Track } from "../spotify/types";
+import { openImmersive } from "../visuals/fullscreen";
 
 /** A few lines of lyrics, in time with the song, with a way into the full view. */
 function LyricsCard({ track }: { track: Track }) {
@@ -32,6 +33,9 @@ function LyricsCard({ track }: { track: Track }) {
 					<Link to="/lyrics" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-fg hover:underline">
 						Full lyrics <ArrowRight aria-hidden className="size-4" />
 					</Link>
+					<IconButton label="Full-screen lyrics" size="sm" onClick={() => void openImmersive("lyrics")}>
+						<Maximize2 aria-hidden className="size-4" />
+					</IconButton>
 				</div>
 			</div>
 			<LyricsPanel track={track} state={lyrics} variant="card" className="mt-3" />
@@ -114,6 +118,9 @@ export default function NowPlaying() {
 							<VolumeControl />
 							<Button variant="ghost" size="sm" icon={state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
 								{state?.device?.name ?? "Choose device"}
+							</Button>
+							<Button variant="ghost" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive("cover")} aria-keyshortcuts="F">
+								Full-screen player
 							</Button>
 							<Button variant="ghost" size="sm" icon={<MicVocal aria-hidden className="size-4" />} onClick={() => navigate("/lyrics")}>
 								Lyrics

@@ -1,0 +1,165 @@
+/**
+ * Colours from the playing song's artwork, for the flowing album-colour background.
+ *
+ * The artwork is drawn into a tiny canvas, its pixels are binned, and the most prominent
+ * distinct colours are picked (colourful ones favoured over greys). They are then toned so that
+ * text stays readable on top: dark and rich behind light text, pale behind dark text.
+ */
+import { useEffect, useState } from "react";
+
+export type RGB = [number, number, number];
+
+/** A green family from the logo, used before any artwork loads or if it can't be read. */
+export const FALLBACK_PALETTE: RGB[] = [
+	[43, 110, 20],
+	[126, 217, 87],
+	[15, 61, 31],
+	[30, 90, 58],
+];
+
+const SAMPLE = 32;
+
+function luminance([r, g, b]: RGB): number {
+	const c = [r, g, b].map((v) => {
+		const s = v / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+function toHsl([r, g, b]: RGB): [number, number, number] {
+	const [rr, gg, bb] = [r / 255, g / 255, b / 255];
+	const max = Math.max(rr, gg, bb);
+	const min = Math.min(rr, gg, bb);
+	const l = (max + min) / 2;
+	if (max === min) return [0, 0, l];
+	const d = max - min;
+	const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+	const h = max === rr ? (gg - bb) / d + (gg < bb ? 6 : 0) : max === gg ? (bb - rr) / d + 2 : (rr - gg) / d + 4;
+	return [h / 6, s, l];
+}
+
+function fromHsl([h, s, l]: [number, number, number]): RGB {
+	if (s === 0) return [Math.round(l * 255), Math.round(l * 255), Math.round(l * 255)];
+	const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+	const p = 2 * l - q;
+	const f = (t: number) => {
+		const x = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+		if (x < 1 / 6) return p + (q - p) * 6 * x;
+		if (x < 1 / 2) return q;
+		if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+		return p;
+	};
+	return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
+}
+
+const distance = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** The most prominent distinct colours in RGBA pixel data, colourful ones first. */
+export function paletteFromPixels(data: Uint8ClampedArray, count = 4): RGB[] {
+	const weight = new Float64Array(4096);
+	const sums = new Float64Array(4096 * 3);
+	for (let i = 0; i + 3 < data.length; i += 4) {
+		if (data[i + 3] < 128) continue;
+		const r = data[i];
+		const g = data[i + 1];
+		const b = data[i + 2];
+		const [, s, l] = toHsl([r, g, b]);
+		// Favour colourful pixels; near-black and near-white say little about the artwork.
+		let w = 1 + s * 3;
+		if (l < 0.08 || l > 0.94) w *= 0.25;
+		const bin = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+		weight[bin] += w;
+		sums[bin * 3] += r * w;
+		sums[bin * 3 + 1] += g * w;
+		sums[bin * 3 + 2] += b * w;
+	}
+	const bins = Array.from(weight.keys())
+		.filter((b) => weight[b] > 0)
+		.sort((a, b) => weight[b] - weight[a]);
+	const picked: RGB[] = [];
+	for (const bin of bins) {
+		const w = weight[bin];
+		const c: RGB = [Math.round(sums[bin * 3] / w), Math.round(sums[bin * 3 + 1] / w), Math.round(sums[bin * 3 + 2] / w)];
+		if (picked.every((p) => distance(p, c) > 56)) picked.push(c);
+		if (picked.length === count) break;
+	}
+	if (!picked.length) return FALLBACK_PALETTE.slice(0, count);
+	// Too few distinct colours (e.g. a flat cover): add neighbours of the main one.
+	for (let k = 1; picked.length < count; k++) {
+		const [h, s, l] = toHsl(picked[0]);
+		picked.push(fromHsl([(h + k * 0.07) % 1, Math.min(1, s * 0.9 + 0.05), Math.min(0.85, Math.max(0.15, l + (k % 2 ? -0.12 : 0.1)))]));
+	}
+	return picked;
+}
+
+/**
+ * Tone colours for use behind text: dark enough for white text (luminance at most 0.11, so at
+ * least 6:1 contrast) or light enough for near-black text (luminance at least 0.62).
+ */
+export function toneForBackground(colors: RGB[], scheme: "dark" | "light"): RGB[] {
+	return colors.map((c) => {
+		const [h, s0, l0] = toHsl(c);
+		let s = Math.min(0.85, s0 * 1.1);
+		let l = scheme === "dark" ? 0.16 + l0 * 0.3 : 0.8 + l0 * 0.12;
+		if (scheme === "light") s = Math.min(s, 0.65);
+		let out = fromHsl([h, s, l]);
+		for (let i = 0; i < 40; i++) {
+			const y = luminance(out);
+			if (scheme === "dark" ? y <= 0.11 : y >= 0.62) break;
+			l += scheme === "dark" ? -0.015 : 0.01;
+			if (scheme === "light" && l > 0.97) s *= 0.9;
+			out = fromHsl([h, s, Math.min(0.98, Math.max(0.04, l))]);
+		}
+		return out;
+	});
+}
+
+export const toHex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+const cache = new Map<string, Promise<RGB[]>>();
+
+/** Read an artwork's palette. Resolves to the fallback if the image can't be loaded or read. */
+export function loadPalette(url: string): Promise<RGB[]> {
+	let pending = cache.get(url);
+	if (!pending) {
+		pending = (async () => {
+			try {
+				const img = new Image();
+				// Spotify's image CDN allows cross-origin reads, which a canvas needs.
+				img.crossOrigin = "anonymous";
+				img.decoding = "async";
+				img.src = url;
+				await img.decode();
+				const canvas = document.createElement("canvas");
+				canvas.width = SAMPLE;
+				canvas.height = SAMPLE;
+				const ctx = canvas.getContext("2d", { willReadFrequently: true });
+				if (!ctx) return FALLBACK_PALETTE;
+				ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
+				return paletteFromPixels(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data);
+			} catch {
+				return FALLBACK_PALETTE;
+			}
+		})();
+		cache.set(url, pending);
+		if (cache.size > 64) cache.delete(cache.keys().next().value!);
+	}
+	return pending;
+}
+
+/** The palette of `url`'s artwork; the previous palette stays until the new one is ready. */
+export function usePalette(url: string | null | undefined): { colors: RGB[]; ready: boolean } {
+	const [state, setState] = useState<{ url: string | null; colors: RGB[] }>({ url: null, colors: FALLBACK_PALETTE });
+	useEffect(() => {
+		if (!url) return;
+		let live = true;
+		void loadPalette(url).then((colors) => {
+			if (live) setState({ url, colors });
+		});
+		return () => {
+			live = false;
+		};
+	}, [url]);
+	return { colors: url ? state.colors : FALLBACK_PALETTE, ready: !url || state.url === url };
+}

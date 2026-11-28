@@ -1,4 +1,4 @@
-import { MicVocal, Play } from "lucide-react";
+import { Maximize2, MicVocal, Play } from "lucide-react";
 import { LyricsBadge, LyricsPanel, LyricsSkeleton, LyricsTiming } from "../components/lyrics/LyricsPanel";
 import { Artwork } from "../components/media/Artwork";
 import { ArtistLinks } from "../components/media/TrackRow";
@@ -11,6 +11,7 @@ import { usePollingBoost } from "../player/polling";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../settings/store";
 import { useTopTracks } from "../spotify/queries";
+import { openImmersive } from "../visuals/fullscreen";
 
 function NothingPlaying() {
 	const top = useTopTracks("short_term");
@@ -65,6 +66,11 @@ export default function LyricsPage() {
 				<div className="flex flex-wrap items-center gap-2">
 					<LyricsBadge state={lyrics} />
 					{synced ? <LyricsTiming /> : null}
+					{track ? (
+						<Button variant="outline" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive("lyrics")}>
+							Full-screen lyrics
+						</Button>
+					) : null}
 				</div>
 			</header>
 

@@ -1,10 +1,11 @@
 import { ArrowLeft, Check, Copy, ExternalLink, KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Logo } from "../components/brand/Logo";
 import { TitleBar } from "../components/layout/TitleBar";
 import { Button } from "../components/ui/Button";
 import { Notice } from "../components/ui/Feedback";
+import { SigningIn } from "../components/auth/SigningIn";
 import { DESKTOP_REDIRECT_URI, IS_DESKTOP, isLocalhostOrigin, isValidClientId, SPOTIFY_DASHBOARD_URL, webRedirectUri } from "../lib/env";
 import { useDocumentTitle } from "../lib/hooks";
 import { toast } from "../lib/notify";
@@ -45,6 +46,8 @@ export default function Setup() {
 	const saved = useSettings((s) => s.clientId);
 	const set = useSettings((s) => s.set);
 	const error = useAuth((s) => s.error);
+	const signingIn = useAuth((s) => s.status === "signing-in");
+	const navigate = useNavigate();
 	const [value, setValue] = useState(saved);
 	const [touched, setTouched] = useState(false);
 	const valid = isValidClientId(value);
@@ -56,7 +59,9 @@ export default function Setup() {
 		if (!valid) return;
 		set("clientId", value.trim());
 		toast("Client ID saved", { tone: "success" });
-		void beginLogin().catch(() => undefined);
+		beginLogin()
+			.then(() => navigate("/", { replace: true }))
+			.catch(() => undefined);
 	};
 
 	const steps = [
@@ -154,13 +159,18 @@ export default function Setup() {
 									className="h-12 w-full rounded-xl border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm text-fg placeholder:font-sans placeholder:text-subtle focus:border-accent focus:outline-none aria-invalid:border-danger"
 								/>
 							</div>
-							<Button type="submit" size="lg" className="h-12">
+							<Button type="submit" size="lg" className="h-12" disabled={signingIn}>
 								Save and sign in
 							</Button>
 						</div>
 						<p id="client-id-help" className={touched && !valid ? "mt-2 text-sm text-danger" : "mt-2 text-sm text-subtle"}>
 							{touched && !valid ? "That doesn't look right. A Client ID is 32 letters and numbers." : "Stored only on this device. You can change it later in Settings."}
 						</p>
+						{signingIn ? (
+							<div className="mt-4">
+								<SigningIn />
+							</div>
+						) : null}
 						{error ? (
 							<Notice tone="warning" className="mt-4">
 								{error}

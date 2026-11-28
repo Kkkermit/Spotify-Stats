@@ -32,5 +32,6 @@ export function webRedirectUri(): string {
 
 /** Spotify rejects `localhost` redirect URIs; the loopback IP literal works. */
 export function isLocalhostOrigin(): boolean {
-	return typeof window !== "undefined" && window.location.hostname === "localhost";
+	// The desktop app's own origin is tauri://localhost; it signs in via the loopback IP instead.
+	return !IS_DESKTOP && typeof window !== "undefined" && window.location.hostname === "localhost";
 }

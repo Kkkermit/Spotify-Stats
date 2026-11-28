@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, FlaskConical, Keyboard, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { beginLogin, signOut, useAuth } from "../../spotify/auth";
+import { signOut, useAuth } from "../../spotify/auth";
+import { useSignIn } from "../../spotify/useSignIn";
 import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
@@ -13,6 +14,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 	const location = useLocation();
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
+	const signIn = useSignIn();
 	const [q, setQ] = useState("");
 	const onSearchPage = location.pathname.startsWith("/search");
 
@@ -74,7 +76,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 									{ label: "Sign out", onSelect: () => signOut() },
 								]
 							: [
-									{ label: "Use my Spotify account", onSelect: () => void beginLogin().catch(() => navigate("/setup")) },
+									{ label: "Use my Spotify account", onSelect: signIn },
 									{ label: "Settings", onSelect: () => navigate("/settings") },
 									{ label: "Leave demo", onSelect: () => signOut() },
 								]

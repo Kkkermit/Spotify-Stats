@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ChartColumn, FlaskConical, History, Library, LoaderCircle, Lock, Palette, Play, Sparkles, Upload } from "lucide-react";
+import { ChartColumn, FlaskConical, History, Library, Lock, Palette, Play, Sparkles, Upload } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Logo } from "../components/brand/Logo";
 import { Button } from "../components/ui/Button";
@@ -8,7 +8,9 @@ import { REPO_URL } from "../lib/env";
 import { useDocumentTitle } from "../lib/hooks";
 import { IS_DESKTOP, openExternal } from "../lib/platform";
 import { TitleBar } from "../components/layout/TitleBar";
-import { beginLogin, cancelLogin, clientId, enterDemo, useAuth } from "../spotify/auth";
+import { enterDemo, useAuth } from "../spotify/auth";
+import { SigningIn } from "../components/auth/SigningIn";
+import { useSignIn } from "../spotify/useSignIn";
 
 const FEATURES = [
 	{ icon: ChartColumn, title: "Every stat Spotify shares", body: "Top tracks, artists, albums and genres over 4 weeks, 6 months and a year, with rank changes." },
@@ -32,10 +34,7 @@ export default function Landing() {
 	const error = useAuth((s) => s.error);
 	const signingIn = status === "signing-in";
 
-	const connect = () => {
-		if (!clientId()) navigate("/setup");
-		else void beginLogin().catch(() => undefined);
-	};
+	const connect = useSignIn();
 	const demo = () => {
 		enterDemo();
 		navigate("/");
@@ -46,7 +45,7 @@ export default function Landing() {
 			<TitleBar />
 			<div className="relative flex-1 overflow-y-auto">
 				<div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[42rem] overflow-hidden">
-					<div className="absolute -top-40 left-1/2 h-[36rem] w-[60rem] -translate-x-1/2 rounded-full opacity-60 blur-3xl" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+					<div className="absolute -top-40 left-1/2 h-[36rem] w-[60rem] -translate-x-1/2 opacity-60" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 				</div>
 
 				<header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
@@ -61,8 +60,9 @@ export default function Landing() {
 
 				<main id="main" className="relative">
 					<section className="mx-auto flex max-w-4xl flex-col items-center px-5 pt-10 pb-20 text-center sm:px-8 sm:pt-16">
-						<m.div initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
-							<Logo animated className="size-28 drop-shadow-[0_0_40px_var(--accent-glow)] sm:size-36" />
+						<m.div initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} className="relative">
+							<div aria-hidden className="absolute -inset-10" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+							<Logo animated className="relative size-28 sm:size-36" />
 						</m.div>
 						<m.h1
 							initial={{ opacity: 0, y: 16 }}
@@ -87,14 +87,7 @@ export default function Landing() {
 							className="mt-10 flex w-full flex-col items-center justify-center gap-3 sm:flex-row"
 						>
 							{signingIn ? (
-								<>
-									<Button size="lg" disabled icon={<LoaderCircle aria-hidden className="size-5 animate-spin" />} className="w-full sm:w-auto">
-										Finish signing in in your browser…
-									</Button>
-									<Button size="lg" variant="ghost" onClick={cancelLogin}>
-										Cancel
-									</Button>
-								</>
+								<SigningIn />
 							) : (
 								<>
 									<Button size="lg" onClick={connect} icon={<Sparkles aria-hidden className="size-5" />} className="w-full sm:w-auto">

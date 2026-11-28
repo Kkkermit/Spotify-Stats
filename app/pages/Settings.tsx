@@ -1,6 +1,5 @@
 import { Check, ExternalLink, KeyRound, LogIn, LogOut, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
 import { Button } from "../components/ui/Button";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Notice } from "../components/ui/Feedback";
@@ -10,7 +9,8 @@ import { DESKTOP_REDIRECT_URI, envClientId, isValidClientId, REPO_URL, webRedire
 import { toast } from "../lib/notify";
 import { appInfo, IS_DESKTOP, openExternal } from "../lib/platform";
 import { ACCENTS, THEMES, useSettings } from "../settings/store";
-import { beginLogin, signOut, useAuth } from "../spotify/auth";
+import { signOut, useAuth } from "../spotify/auth";
+import { useSignIn } from "../spotify/useSignIn";
 import { queryClient, useMe } from "../spotify/queries";
 import { TIME_RANGES } from "../spotify/types";
 
@@ -42,7 +42,7 @@ export default function SettingsPage() {
 	const s = useSettings();
 	const status = useAuth((st) => st.status);
 	const { data: me } = useMe();
-	const navigate = useNavigate();
+	const signIn = useSignIn();
 	const [clientDraft, setClientDraft] = useState(s.clientId);
 	const [version, setVersion] = useState<string | null>(null);
 
@@ -194,7 +194,7 @@ export default function SettingsPage() {
 								Sign out
 							</Button>
 						) : (
-							<Button size="sm" icon={<LogIn aria-hidden className="size-4" />} onClick={() => void beginLogin().catch(() => navigate("/setup"))}>
+							<Button size="sm" icon={<LogIn aria-hidden className="size-4" />} onClick={signIn}>
 								Use my Spotify
 							</Button>
 						)}

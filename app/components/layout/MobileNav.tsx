@@ -3,7 +3,8 @@ import { LogIn, LogOut, MoreHorizontal, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
-import { beginLogin, signOut, useAuth } from "../../spotify/auth";
+import { signOut, useAuth } from "../../spotify/auth";
+import { useSignIn } from "../../spotify/useSignIn";
 import { MOBILE_TABS, NAV } from "./nav";
 
 /** Phone tab bar with a "More" sheet for the remaining destinations. */
@@ -11,6 +12,7 @@ export function MobileNav() {
 	const [open, setOpen] = useState(false);
 	const location = useLocation();
 	const status = useAuth((s) => s.status);
+	const signIn = useSignIn();
 	const tabs = NAV.filter((n) => MOBILE_TABS.includes(n.to));
 	const more = NAV.filter((n) => !MOBILE_TABS.includes(n.to));
 	const moreActive = more.some((n) => location.pathname.startsWith(n.to));
@@ -108,7 +110,10 @@ export function MobileNav() {
 									) : (
 										<button
 											type="button"
-											onClick={() => void beginLogin().catch(() => undefined)}
+											onClick={() => {
+												setOpen(false);
+												signIn();
+											}}
 											className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-accent-text"
 										>
 											<LogIn aria-hidden className="size-5" /> Use my Spotify account

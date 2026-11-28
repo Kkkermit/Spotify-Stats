@@ -2,7 +2,8 @@ import { LogIn, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NavLink } from "react-router";
 import { cn } from "../../lib/cn";
 import { useSettings } from "../../settings/store";
-import { beginLogin, signOut, useAuth } from "../../spotify/auth";
+import { signOut, useAuth } from "../../spotify/auth";
+import { useSignIn } from "../../spotify/useSignIn";
 import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
@@ -13,6 +14,7 @@ export function Sidebar() {
 	const set = useSettings((s) => s.set);
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
+	const signIn = useSignIn();
 	const groups = ["Stats", "Music", "App"] as const;
 
 	return (
@@ -44,7 +46,7 @@ export function Sidebar() {
 									<NavLink
 										to={to}
 										end={end}
-										title={label}
+										title={collapsedSetting ? label : undefined}
 										className={({ isActive }) =>
 											cn(
 												"group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150",
@@ -89,7 +91,7 @@ export function Sidebar() {
 				) : (
 					<button
 						type="button"
-						onClick={() => void beginLogin().catch(() => undefined)}
+						onClick={signIn}
 						title="Sign in with Spotify"
 						className={cn(
 							"flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-bold text-accent-ink transition-colors hover:bg-accent-hover",

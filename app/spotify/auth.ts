@@ -55,6 +55,8 @@ interface AuthStore {
 	status: AuthStatus;
 	tokens: Tokens | null;
 	error: string | null;
+	/** Desktop: the consent URL, shown for copying if the browser couldn't be opened. */
+	manualUrl: string | null;
 	setError: (error: string | null) => void;
 }
 
@@ -68,6 +70,7 @@ function initialState(): Pick<AuthStore, "status" | "tokens"> {
 export const useAuth = create<AuthStore>()((set) => ({
 	...initialState(),
 	error: null,
+	manualUrl: null,
 	setError: (error) => set({ error }),
 }));
 
@@ -124,12 +127,16 @@ export async function beginLogin(): Promise<void> {
 		window.location.assign(url);
 		return;
 	}
-	useAuth.setState({ status: "signing-in" });
+	useAuth.setState({ status: "signing-in", manualUrl: null });
 	try {
 		const listener = await desktopOAuthListen(DESKTOP_OAUTH_PORT);
 		desktopCancel = listener.cancel;
-		const url = await buildAuthorizeUrl(`http://127.0.0.1:${listener.port}/callback`);
-		await openExternal(url);
+		const url = await buildAuthorizeUrl(`http://127.0.0.1:${listener.port}/callback`).catch((err) => {
+			listener.cancel();
+			throw err;
+		});
+		// If no browser could be opened, keep listening and let the user copy the link instead.
+		await openExternal(url).catch(() => useAuth.setState({ manualUrl: url }));
 		const callbackUrl = await listener.waitForCallback;
 		await completeLogin(callbackUrl);
 	} catch (err) {
@@ -138,6 +145,7 @@ export async function beginLogin(): Promise<void> {
 		throw err;
 	} finally {
 		desktopCancel = null;
+		useAuth.setState({ manualUrl: null });
 	}
 }
 

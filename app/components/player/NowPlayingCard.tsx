@@ -36,7 +36,7 @@ export function NowPlayingCard({ fallbackTracks }: { fallbackTracks?: Track[] })
 
 	return (
 		<div className="card relative overflow-hidden p-5 sm:p-6">
-			<div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full opacity-50 blur-3xl" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+			<div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 opacity-50" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 			<div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
 				<Link to="/now-playing" aria-label="Open now playing" className="shrink-0 self-center transition-transform duration-300 hover:scale-[1.03] sm:self-auto">
 					<Artwork images={track.album.images} size={144} priority className="size-36 shadow-pop" />

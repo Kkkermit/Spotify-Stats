@@ -60,7 +60,7 @@ export default function NowPlaying() {
 			<div className="grid gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
 				<section aria-label="Now playing" className="flex flex-col items-center text-center">
 					<div className="relative w-full max-w-md">
-						<div aria-hidden className="absolute inset-6 -z-10 rounded-3xl opacity-70 blur-3xl" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+						<div aria-hidden className="absolute -inset-10 -z-10 opacity-70" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 						<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
 					</div>
 					<p className="eyebrow mt-8 flex items-center gap-2">

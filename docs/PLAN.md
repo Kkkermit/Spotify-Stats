@@ -76,11 +76,12 @@ These shape the design, so they are worth stating up front.
 │  │   ├─ spotify/  auth (PKCE) · client (401 refresh, 429 backoff) · normalisers   │ │
 │  │   ├─ player/   Connect controls · Web Playback SDK (optional) · previews       │ │
 │  │   ├─ history/  IndexedDB columnar store · import Web Worker · recent sync      │ │
+│  │   ├─ lyrics/   LRCLIB lookup + cache · LRC/Lyricsfile parsers · sync clock     │ │
 │  │   └─ analytics/ pure functions over typed arrays                              │ │
 │  └──────────────────────────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────┬──────────────────────────────────────────────┘
                                        │ HTTPS (only)
-                     accounts.spotify.com · api.spotify.com · i.scdn.co
+          accounts.spotify.com · api.spotify.com · i.scdn.co · lrclib.net (lyrics)
 ```
 
 Key decisions:
@@ -93,6 +94,14 @@ Key decisions:
 - **Columnar history.** 200k plays take ~4 MB as typed arrays instead of ~40 MB as objects; full
   lifetime analytics run as tight loops in milliseconds. Imports run in a Web Worker, reading a zip one
   entry at a time to keep peak memory low.
+- **Lyrics** come from LRCLIB (free, open, no API key), looked up by title, artist, album and length:
+  `/api/get`, then a cleaned title, then `/api/search` by closest length. Answers (including "none")
+  are cached in IndexedDB. Lines are timed by the source; words use LRCLIB's word-level Lyricsfile or
+  enhanced-LRC tags when present, otherwise they are spread across the line by length. A clock driven
+  by `requestAnimationFrame` follows the player's position, easing out poll jitter and snapping on
+  seeks. Only the word being sung is touched per frame (a CSS variable and a data attribute). Spotify's
+  own lyrics aren't in its public API, and using its private endpoint would mean handling users'
+  Spotify cookies, so it isn't used.
 - **Demo mode** is a complete mock of the Spotify API (fictional catalogue, generated artwork, a
   simulated player and ~3 years of synthetic history). It powers the "Explore the demo" journey and all
   end-to-end tests.
@@ -185,6 +194,10 @@ Reviewed with an independent white-box penetration test; no critical or high iss
 - **Storage:** tokens and history stay on this device. Saved settings and datasets are validated on
   load, so corrupt or tampered storage can't crash the app. "Sign out and erase data" removes local
   history.
+- **Lyrics:** LRCLIB gets only the song's title, artist, album and length (no account details, no
+  cookies, no Authorization header), and lyrics can be switched off. Responses are size-capped,
+  type-checked and rendered as text. The lyrics parsers are linear-time (no backtracking regular
+  expressions on community data), with limits on size, lines and words per line.
 - **Supply chain:** CI actions pinned to commit SHAs, no persisted git credentials, read-only
   permissions by default, `npm audit` clean, SHA-256 checksums published with releases. No
   telemetry and no backend.
@@ -205,6 +218,12 @@ Reviewed with an independent white-box penetration test; no critical or high iss
   tokens, no Premium, no active device, inaccessible playlists, unknown ids, legacy endpoints, hostile
   names/links (no XSS, no layout breakage), PKCE callback and code replay, corrupt storage, a page that
   fails to download, a 10,000-track playlist, rapid control clicks and rapid navigation.
+- **Lyrics:** unit tests for LRC (all timestamp forms, offsets, enhanced word tags), the Lyricsfile
+  reader (including tampered and crafted input), word timing, the LRCLIB lookup order, errors and
+  timeouts, the cache, and the sync clock. End-to-end against a fake LRCLIB and a real-time fake
+  player: exact word highlighting, sync within 250 ms of the true position while playing, seeking by
+  line, scroll-away and back, every state (plain, instrumental, missing, error with retry, busy,
+  off, nothing playing), hostile lyrics, privacy of the request, and caching.
 - **Concurrency regressions:** startup load + sync, sign-out during sync, delete during sync,
   overlapping writes, repeat plays, exported-vs-synced de-duplication, stale token refreshes and stale
   playback polls.

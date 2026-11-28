@@ -20,9 +20,10 @@
 - **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap, records, skips, devices, countries, discovery, least-played and forgotten favourites, and year-by-year totals. New plays are logged automatically while the app runs.
 - **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
 - **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts.
+- **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, tap-a-line-to-jump and a timing nudge. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
 - **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, and a transparent background with a 0–90 % slider (Windows 11 Mica/Acrylic on desktop).
 - **Accessible and light:** WCAG 2.1 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
-- **Private:** no servers and no tracking. Your data stays on your computer.
+- **Private:** no servers and no tracking. Your data stays on your computer. (Lyrics are looked up on LRCLIB by song title, artist, album and length; turn them off in Settings.)
 
 <p align="center">
   <img src="docs/screenshots/insights.webp" alt="Insights: lifetime listening time, plays, streaks, skip rate and listening-over-time chart" width="440" />
@@ -124,6 +125,10 @@ docs/PLAN.md    plan, tech stack, architecture, roadmap
   Development Mode apps. The app degrades gracefully and explains anything unavailable.
 - Playback control needs Spotify Premium (a Spotify rule for every third-party app). Without it you
   still get all stats, previews and "open in Spotify".
+- Lyrics come from [LRCLIB](https://lrclib.net), a free, community-built lyrics database (Spotify's
+  API has no lyrics). Popular songs are well covered; for less-known ones you may see plain lyrics or
+  none. Lyrics follow the position Spotify reports, polled every few seconds and smoothed in between;
+  if they run slightly early or late on your setup, nudge them with the timing control.
 
 ## License & disclaimer
 

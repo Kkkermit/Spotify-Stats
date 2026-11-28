@@ -38,6 +38,8 @@ export interface Settings {
 	lyricsOffsetMs: number;
 	/** Interface size: 1 is 100 %. */
 	uiScale: number;
+	/** Pick songs up where they stopped (see player/resume.ts). */
+	resumeSongs: boolean;
 }
 
 export const LYRICS_OFFSET_LIMIT_MS = 3_000;
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	lyrics: true,
 	lyricsOffsetMs: 0,
 	uiScale: 1,
+	resumeSongs: true,
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -103,6 +106,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		lyrics: bool(r.lyrics, d.lyrics),
 		lyricsOffsetMs: Math.round(num(r.lyricsOffsetMs, -LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS, d.lyricsOffsetMs) / 100) * 100,
 		uiScale: clampScale(num(r.uiScale, UI_SCALE.min, UI_SCALE.max, d.uiScale)),
+		resumeSongs: bool(r.resumeSongs, d.resumeSongs),
 	};
 }
 

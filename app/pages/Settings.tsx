@@ -253,6 +253,12 @@ export default function SettingsPage() {
 							</div>
 							<Slider label="Preview volume" value={Math.round(s.previewVolume * 100)} showThumb valueText={`${Math.round(s.previewVolume * 100)}%`} onChange={(v) => s.set("previewVolume", v / 100)} />
 						</div>
+						<Switch
+							label="Resume songs where they stopped"
+							description="If a song stops partway (you skip it, or close Spotify), it picks up from that point the next time it plays, with a Start over button. Play also continues the last song after Spotify was closed."
+							checked={s.resumeSongs}
+							onChange={(v) => s.set("resumeSongs", v)}
+						/>
 						{IS_DESKTOP ? <Switch label="Keep running in the tray" description="Closing the window hides it; control playback from the tray icon." checked={s.closeToTray} onChange={(v) => s.set("closeToTray", v)} /> : null}
 					</Group>
 

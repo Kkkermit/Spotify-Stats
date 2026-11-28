@@ -59,6 +59,12 @@ let lastAppliedPoll = 0;
 let pendingSeek: { ms: number; at: number; uri: string | null } | null = null;
 const SEEK_SETTLE_MS = 3_000;
 
+/** Set by resume.ts: what to play when Play is pressed with nothing (or a fresh start) loaded. */
+let resumeFallback: ((state: PlaybackState | null) => Omit<api.PlayRequest, "deviceId"> | null) | null = null;
+export function setResumeFallback(fn: typeof resumeFallback): void {
+	resumeFallback = fn;
+}
+
 function scheduleRefresh(get: () => PlayerStore) {
 	refreshTimers.forEach((t) => window.clearTimeout(t));
 	refreshTimers = [450, 1600].map((ms) => window.setTimeout(() => void get().refresh(), ms));
@@ -175,11 +181,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			const s = get().state;
 			const playing = Boolean(s?.isPlaying);
 			const now = Date.now();
+			const resume = playing ? null : (resumeFallback?.(s) ?? null);
 			if (s) {
-				const progress = playing ? s.progressMs + (now - s.fetchedAt) : s.progressMs;
+				const progress = resume?.positionMs ?? (playing ? s.progressMs + (now - s.fetchedAt) : s.progressMs);
 				patch({ isPlaying: !playing, progressMs: progress, fetchedAt: now });
 			}
-			const ok = await withDevice((deviceId) => (playing ? api.pause(deviceId) : api.play({ deviceId })));
+			const ok = await withDevice((deviceId) => (playing ? api.pause(deviceId) : api.play({ deviceId, ...resume })));
 			if (!ok && s) patch({ isPlaying: playing });
 			scheduleRefresh(get);
 		},

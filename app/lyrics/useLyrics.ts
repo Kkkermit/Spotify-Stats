@@ -4,7 +4,6 @@ import { useSettings } from "../settings/store";
 import { useAuth } from "../spotify/auth";
 import type { Track } from "../spotify/types";
 import { readCachedLyrics, writeCachedLyrics } from "./cache";
-import { demoLyrics } from "./demo";
 import { fetchLyrics, LyricsError } from "./lrclib";
 import { buildLyrics } from "./timeline";
 import type { Lyrics, LyricsRecord } from "./types";
@@ -33,7 +32,7 @@ export function useLyrics(track: Track | null | undefined) {
 	const query = useQuery({
 		queryKey: ["lyrics", demo ? "demo" : "lrclib", track ? lyricsKey(track) : null],
 		enabled: enabled && usable,
-		queryFn: ({ signal }) => (demo ? demoLyrics(track!) : loadLyrics(track!, signal)),
+		queryFn: ({ signal }) => (demo ? import("./demo").then((m) => m.demoLyrics(track!)) : loadLyrics(track!, signal)),
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: 30 * 60_000,
 		retry: (count, err) => count < 2 && err instanceof LyricsError && err.code !== "unavailable",

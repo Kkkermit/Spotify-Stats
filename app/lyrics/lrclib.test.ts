@@ -219,6 +219,13 @@ describe("demo lyrics", () => {
 		}
 	});
 
+	it("starts the demo on a word-synced song", async () => {
+		const { demoCatalog } = await import("../spotify/demo/data");
+		const first = demoCatalog().tracks.find((t: { id: string }) => t.id === demoCatalog().top.short_term.tracks[0]);
+		expect(demoLyricsKind(first)).toBe("word");
+		expect(buildLyrics(demoLyrics({ id: first.id, name: first.name, durationMs: first.duration_ms }), first.duration_ms)).toMatchObject({ kind: "synced", wordSynced: true });
+	});
+
 	it("is the same every time for a track", () => {
 		expect(demoLyrics(tracks[5])).toEqual(demoLyrics(tracks[5]));
 	});

@@ -2,9 +2,10 @@
  * Lyrics for demo mode. The demo's songs are made up, so are their lyrics: original lines,
  * arranged into verses and choruses and timed to each track's length. Nothing is fetched.
  *
- * Every lyrics state appears somewhere in the demo: word-synced, line-synced, plain-only,
- * instrumental and missing.
+ * Every lyrics state appears somewhere in the demo: word-synced (including the song the demo
+ * starts on), line-synced, plain-only, instrumental and missing. Loaded only in demo mode.
  */
+import { demoCatalog } from "../spotify/demo/data";
 import type { Track } from "../spotify/types";
 import type { LyricsRecord } from "./types";
 
@@ -64,6 +65,8 @@ const stamp = (ms: number, angle = false) => {
 export type DemoLyricsKind = "word" | "line" | "plain" | "instrumental" | "missing";
 
 export function demoLyricsKind(track: Pick<Track, "id" | "name">): DemoLyricsKind {
+	// The demo starts on this song, so it shows lyrics at their best.
+	if (track.id && track.id === demoCatalog().top.short_term.tracks[0]) return "word";
 	const n = hash(track.id || track.name) % 12;
 	return n === 0 ? "instrumental" : n === 1 ? "missing" : n === 2 ? "plain" : n % 2 ? "word" : "line";
 }

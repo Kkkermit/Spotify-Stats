@@ -177,7 +177,7 @@ export function SyncedLyrics({
 				}}
 				className={cn(
 					"relative h-full",
-					full ? "lyrics-scroller overflow-y-auto overscroll-contain px-4 sm:px-6 lg:px-10" : "pointer-events-none overflow-hidden",
+					full ? "lyrics-scroller overflow-y-auto overscroll-contain px-4 sm:px-6 lg:px-10" : "lyrics-card-mask pointer-events-none overflow-hidden",
 				)}
 			>
 				<div className={cn("mx-auto", full ? "max-w-[min(100%,72rem)] pt-[22vh] pb-[45vh] @container" : "py-28")}>

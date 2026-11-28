@@ -603,6 +603,9 @@
 	.lyrics-scroller {
 		mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem, #000 calc(100% - 4rem), transparent 100%);
 	}
+	.lyrics-card-mask {
+		mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem, #000 calc(100% - 1.75rem), transparent 100%);
+	}
 }
 
 /* Performance mode and reduced motion: no blur, no ambient animation, minimal transitions. */

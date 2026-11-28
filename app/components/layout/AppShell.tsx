@@ -1,0 +1,191 @@
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
+import { useHistory } from "../../history/store";
+import { syncRecentPlays } from "../../history/sync";
+import { isTypingTarget, useInterval, usePageVisible } from "../../lib/hooks";
+import { announce } from "../../lib/notify";
+import { onTrayAction, setTrayTooltip } from "../../lib/platform";
+import { usePlayer } from "../../player/store";
+import { useAuth } from "../../spotify/auth";
+import { useMe } from "../../spotify/queries";
+import { ScrollContext } from "../media/scroll";
+import { PlayerBar } from "../player/PlayerBar";
+import { PreviewDock } from "../player/PreviewDock";
+import { Spinner } from "../ui/Feedback";
+import { MobileNav } from "./MobileNav";
+import { AmbientBackdrop, LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
+import { Sidebar } from "./Sidebar";
+import { TitleBar } from "./TitleBar";
+import { TopBar } from "./TopBar";
+
+/** Polls playback gently: 5 s while visible, 30 s in the background. */
+function usePlaybackPolling() {
+	const visible = usePageVisible();
+	const refresh = usePlayer((s) => s.refresh);
+	const state = usePlayer((s) => s.state);
+	useEffect(() => {
+		void refresh();
+	}, [refresh, visible]);
+	useInterval(() => void refresh(), visible ? 5000 : 30000);
+	// Refresh right when the current track should end, so the next one shows promptly.
+	useEffect(() => {
+		if (!state?.isPlaying || !state.item) return;
+		const remaining = state.item.durationMs - state.progressMs - (Date.now() - state.fetchedAt);
+		if (remaining <= 0 || remaining > 60_000) return;
+		const id = window.setTimeout(() => void refresh(), remaining + 600);
+		return () => window.clearTimeout(id);
+	}, [state, refresh]);
+}
+
+/** Loads this account's history and keeps "recently played" flowing into it. */
+function useHistorySync() {
+	const status = useAuth((s) => s.status);
+	const { data: me } = useMe();
+	const load = useHistory((s) => s.load);
+	const visible = usePageVisible();
+	const owner = status === "demo" ? "demo" : me?.id;
+	useEffect(() => {
+		if (owner) void load(owner);
+	}, [owner, load]);
+	useEffect(() => {
+		if (owner && owner !== "demo" && visible) void syncRecentPlays(owner).catch(() => undefined);
+	}, [owner, visible]);
+	useInterval(() => {
+		if (owner && owner !== "demo") void syncRecentPlays(owner).catch(() => undefined);
+	}, visible ? 15 * 60_000 : null);
+}
+
+function useDesktopIntegration() {
+	const track = usePlayer((s) => s.state?.item);
+	useEffect(() => {
+		void setTrayTooltip(track ? `${track.name} · ${track.artists.map((a) => a.name).join(", ")}` : "Spotify Stats");
+	}, [track]);
+	useEffect(() => {
+		let off: (() => void) | undefined;
+		void onTrayAction((action) => {
+			const p = usePlayer.getState();
+			if (action === "play-pause") void p.togglePlay();
+			else if (action === "next") void p.next();
+			else if (action === "previous") void p.previous();
+		}).then((fn) => {
+			off = fn;
+		});
+		return () => off?.();
+	}, []);
+}
+
+function useShortcuts(openShortcuts: () => void) {
+	const navigate = useNavigate();
+	useEffect(() => {
+		let pendingG = 0;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.defaultPrevented || isTypingTarget(e.target)) return;
+			if (document.querySelector("dialog[open]")) return;
+			const p = usePlayer.getState();
+			const key = e.key;
+			if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
+				e.preventDefault();
+				focusSearch(navigate);
+				return;
+			}
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (Date.now() - pendingG < 1200) {
+				const map: Record<string, string> = { o: "/", t: "/top", r: "/recent", i: "/insights", l: "/library", s: "/settings" };
+				const to = map[key.toLowerCase()];
+				pendingG = 0;
+				if (to) {
+					e.preventDefault();
+					navigate(to);
+					return;
+				}
+			}
+			if (key === " " && !(e.target instanceof HTMLButtonElement)) {
+				e.preventDefault();
+				void p.togglePlay();
+			} else if (key === "ArrowRight" && e.shiftKey) {
+				e.preventDefault();
+				void p.next();
+			} else if (key === "ArrowLeft" && e.shiftKey) {
+				e.preventDefault();
+				void p.previous();
+			} else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
+			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
+			else if (key === "/") {
+				e.preventDefault();
+				focusSearch(navigate);
+			} else if (key === "?") openShortcuts();
+			else if (key.toLowerCase() === "g") pendingG = Date.now();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [navigate, openShortcuts]);
+}
+
+function focusSearch(navigate: ReturnType<typeof useNavigate>) {
+	const input = document.getElementById("global-search") ?? document.getElementById("search-page-input");
+	if (input) (input as HTMLInputElement).focus();
+	else navigate("/search");
+}
+
+/** On navigation: scroll to top, move focus to the page heading, announce the page. */
+function useRouteFocus(scrollRef: React.RefObject<HTMLElement | null>) {
+	const location = useLocation();
+	const first = useRef(true);
+	useEffect(() => {
+		scrollRef.current?.scrollTo({ top: 0 });
+		if (first.current) {
+			first.current = false;
+			return;
+		}
+		const id = window.setTimeout(() => {
+			const heading = document.querySelector<HTMLElement>("[data-page-heading]");
+			heading?.focus({ preventScroll: true });
+			announce(document.title.replace(" · Spotify Stats", ""));
+		}, 120);
+		return () => window.clearTimeout(id);
+	}, [location.pathname, scrollRef]);
+}
+
+export function AppShell() {
+	const scrollRef = useRef<HTMLElement>(null);
+	const [shortcutsOpen, setShortcutsOpen] = useState(false);
+	usePlaybackPolling();
+	useHistorySync();
+	useDesktopIntegration();
+	useShortcuts(() => setShortcutsOpen(true));
+	useRouteFocus(scrollRef);
+
+	return (
+		<ScrollContext.Provider value={scrollRef}>
+			<div className="relative isolate flex h-dvh flex-col overflow-hidden [--player-h:8.5rem] md:[--player-h:5.5rem]">
+				<a href="#main" className="sr-only-focusable fixed top-2 left-2 z-[90] rounded-full bg-accent px-4 py-2 font-bold text-accent-ink">
+					Skip to content
+				</a>
+				<AmbientBackdrop />
+				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
+				<TitleBar />
+				<div className="flex min-h-0 flex-1">
+					<Sidebar />
+					<main ref={scrollRef} id="main" tabIndex={-1} className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none">
+						<TopBar onShortcuts={() => setShortcutsOpen(true)} />
+						<Suspense
+							fallback={
+								<div className="grid h-[60vh] place-items-center">
+									<Spinner label="Loading page" />
+								</div>
+							}
+						>
+							<Outlet />
+						</Suspense>
+					</main>
+				</div>
+				<PlayerBar />
+				<MobileNav />
+				<PreviewDock />
+				<Toasts />
+				<LiveAnnouncer />
+				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+			</div>
+		</ScrollContext.Provider>
+	);
+}

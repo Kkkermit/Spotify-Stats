@@ -1,0 +1,73 @@
+import { Music2, User } from "lucide-react";
+import { useState } from "react";
+import { cn } from "../../lib/cn";
+import { pickImage } from "../../lib/images";
+import type { SpotifyImage } from "../../spotify/types";
+
+/**
+ * Lazy-loaded cover art sized for the slot it's shown in (see pickImage). Falls back to a
+ * themed placeholder if there's no image or it fails to load.
+ */
+export function Artwork({
+	images,
+	size,
+	alt = "",
+	round,
+	className,
+	priority,
+}: {
+	images: SpotifyImage[] | undefined;
+	/** Rendered CSS size in px (used to choose 64/300/640 variants). */
+	size: number;
+	alt?: string;
+	round?: boolean;
+	className?: string;
+	priority?: boolean;
+}) {
+	const [failed, setFailed] = useState(false);
+	const [loaded, setLoaded] = useState(false);
+	const src = pickImage(images, size);
+	const shape = round ? "rounded-full" : size >= 120 ? "rounded-xl" : "rounded-md";
+	if (!src || failed) {
+		return (
+			<div aria-hidden={alt ? undefined : true} role={alt ? "img" : undefined} aria-label={alt || undefined} className={cn("grid shrink-0 place-items-center bg-surface-3 text-subtle", shape, className)}>
+				{round ? <User className="size-2/5" /> : <Music2 className="size-2/5" />}
+			</div>
+		);
+	}
+	return (
+		<img
+			src={src}
+			alt={alt}
+			loading={priority ? "eager" : "lazy"}
+			decoding="async"
+			draggable={false}
+			onLoad={() => setLoaded(true)}
+			onError={() => setFailed(true)}
+			className={cn("shrink-0 bg-surface-3 object-cover transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", shape, className)}
+		/>
+	);
+}
+
+/** Animated "now playing" bars. Static when paused or when motion is reduced. */
+export function Equalizer({ playing = true, className }: { playing?: boolean; className?: string }) {
+	return (
+		<span aria-hidden className={cn("inline-flex h-3.5 items-end gap-[2px]", className)}>
+			{[0, 1, 2, 3].map((i) => (
+				<span
+					key={i}
+					className={cn("w-[3px] origin-bottom rounded-full bg-accent", playing ? "animate-eq" : "scale-y-50")}
+					style={{ height: "100%", animationDelay: `${i * -0.22}s`, animationDuration: `${0.9 + i * 0.15}s` }}
+				/>
+			))}
+		</span>
+	);
+}
+
+export function ExplicitBadge() {
+	return (
+		<span title="Explicit" className="inline-grid size-4 shrink-0 place-items-center rounded-[3px] bg-muted text-[9px] font-bold text-canvas">
+			E<span className="sr-only">xplicit</span>
+		</span>
+	);
+}

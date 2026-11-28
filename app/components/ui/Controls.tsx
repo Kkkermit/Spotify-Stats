@@ -1,0 +1,190 @@
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { cn } from "../../lib/cn";
+
+export interface SegmentOption<T extends string> {
+	value: T;
+	label: ReactNode;
+	ariaLabel?: string;
+}
+
+/** Single-choice control (radio group semantics, arrow-key navigation). */
+export function Segmented<T extends string>({
+	value,
+	onChange,
+	options,
+	label,
+	size = "md",
+	className,
+}: {
+	value: T;
+	onChange: (value: T) => void;
+	options: SegmentOption<T>[];
+	label: string;
+	size?: "sm" | "md";
+	className?: string;
+}) {
+	const refs = useRef<(HTMLButtonElement | null)[]>([]);
+	const onKey = (e: KeyboardEvent, i: number) => {
+		const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+		if (!dir) return;
+		e.preventDefault();
+		const next = (i + dir + options.length) % options.length;
+		onChange(options[next].value);
+		refs.current[next]?.focus();
+	};
+	return (
+		<div
+			role="radiogroup"
+			aria-label={label}
+			className={cn("inline-flex max-w-full overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]", className)}
+		>
+			{options.map((opt, i) => {
+				const selected = opt.value === value;
+				return (
+					<button
+						key={opt.value}
+						ref={(el) => {
+							refs.current[i] = el;
+						}}
+						type="button"
+						role="radio"
+						aria-checked={selected}
+						aria-label={opt.ariaLabel}
+						tabIndex={selected ? 0 : -1}
+						onClick={() => onChange(opt.value)}
+						onKeyDown={(e) => onKey(e, i)}
+						className={cn(
+							"shrink-0 rounded-full font-semibold whitespace-nowrap transition-colors duration-200",
+							size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-sm",
+							selected ? "bg-fg text-canvas shadow-sm" : "text-muted hover:text-fg",
+						)}
+					>
+						{opt.label}
+					</button>
+				);
+			})}
+		</div>
+	);
+}
+
+export function Switch({
+	checked,
+	onChange,
+	label,
+	description,
+	disabled,
+}: {
+	checked: boolean;
+	onChange: (checked: boolean) => void;
+	label: string;
+	description?: ReactNode;
+	disabled?: boolean;
+}) {
+	const id = useId();
+	return (
+		<div className="flex items-center justify-between gap-6 py-3">
+			<div className="min-w-0">
+				<label htmlFor={id} className="block font-medium text-fg">
+					{label}
+				</label>
+				{description ? (
+					<p id={`${id}-desc`} className="mt-0.5 text-sm text-muted">
+						{description}
+					</p>
+				) : null}
+			</div>
+			<button
+				id={id}
+				type="button"
+				role="switch"
+				aria-checked={checked}
+				aria-describedby={description ? `${id}-desc` : undefined}
+				disabled={disabled}
+				onClick={() => onChange(!checked)}
+				className={cn(
+					"relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-200",
+					checked ? "border-transparent bg-accent" : "border-line-strong bg-surface-3",
+					disabled && "opacity-40",
+				)}
+			>
+				<span
+					aria-hidden
+					className={cn(
+						"inline-block size-5 rounded-full shadow transition-transform duration-200 ease-out",
+						checked ? "translate-x-6 bg-accent-ink" : "translate-x-1 bg-fg",
+					)}
+				/>
+			</button>
+		</div>
+	);
+}
+
+export function Slider({
+	value,
+	onChange,
+	min = 0,
+	max = 100,
+	step = 1,
+	label,
+	valueText,
+	className,
+	disabled,
+	showThumb,
+	onCommit,
+}: {
+	value: number;
+	onChange: (value: number) => void;
+	onCommit?: (value: number) => void;
+	min?: number;
+	max?: number;
+	step?: number;
+	label: string;
+	valueText?: string;
+	className?: string;
+	disabled?: boolean;
+	showThumb?: boolean;
+}) {
+	const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+	return (
+		<input
+			type="range"
+			className={cn("range w-full", className)}
+			style={{ ["--fill" as string]: `${pct}%` }}
+			min={min}
+			max={max}
+			step={step}
+			value={value}
+			disabled={disabled}
+			aria-label={label}
+			aria-valuetext={valueText}
+			data-always-thumb={showThumb ? "true" : undefined}
+			onChange={(e) => onChange(Number(e.target.value))}
+			onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+			onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+		/>
+	);
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+	return (
+		<kbd className="inline-flex min-w-6 items-center justify-center rounded-md border border-line-strong bg-surface-2 px-1.5 py-0.5 font-sans text-xs font-semibold text-fg">
+			{children}
+		</kbd>
+	);
+}
+
+export function Badge({ children, tone = "default", className }: { children: ReactNode; tone?: "default" | "accent" | "warning"; className?: string }) {
+	return (
+		<span
+			className={cn(
+				"inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+				tone === "accent" && "bg-accent-soft text-accent-text",
+				tone === "warning" && "bg-warning/15 text-warning",
+				tone === "default" && "bg-surface-2 text-muted",
+				className,
+			)}
+		>
+			{children}
+		</span>
+	);
+}

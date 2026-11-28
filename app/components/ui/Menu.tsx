@@ -1,0 +1,158 @@
+import { MoreHorizontal } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "../../lib/cn";
+
+export interface MenuItem {
+	label: string;
+	icon?: ReactNode;
+	onSelect: () => void;
+	disabled?: boolean;
+}
+
+/**
+ * Accessible action menu (WAI-ARIA menu button pattern): arrow keys move, Esc closes and
+ * returns focus, outside click closes. Rendered in a portal with fixed positioning so it is
+ * never clipped by scroll containers or virtualised rows.
+ */
+export function Menu({ items, label, className, trigger }: { items: MenuItem[]; label: string; className?: string; trigger?: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	const [pos, setPos] = useState<{ top: number; left: number; up: boolean }>({ top: 0, left: 0, up: false });
+	const buttonRef = useRef<HTMLButtonElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
+	const id = useId();
+
+	const close = useCallback((focusButton = true) => {
+		setOpen(false);
+		if (focusButton) buttonRef.current?.focus();
+	}, []);
+
+	const place = useCallback(() => {
+		const button = buttonRef.current;
+		if (!button) return false;
+		const rect = button.getBoundingClientRect();
+		if (rect.bottom < 0 || rect.top > window.innerHeight) return false;
+		const menuHeight = items.length * 44 + 12;
+		const up = rect.bottom + menuHeight > window.innerHeight - 8;
+		const width = 240;
+		setPos({
+			top: up ? Math.max(8, rect.top - menuHeight - 4) : rect.bottom + 4,
+			left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+			up,
+		});
+		return true;
+	}, [items.length]);
+
+	useLayoutEffect(() => {
+		if (open) place();
+	}, [open, place]);
+
+	useEffect(() => {
+		if (!open) return;
+		menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
+		const onDown = (e: PointerEvent) => {
+			if (!menuRef.current?.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) close(false);
+		};
+		// Follow the button when the page scrolls or resizes; close only once it's off-screen.
+		const onMove = () => {
+			if (!place()) close(false);
+		};
+		document.addEventListener("pointerdown", onDown);
+		window.addEventListener("resize", onMove);
+		document.addEventListener("scroll", onMove, true);
+		return () => {
+			document.removeEventListener("pointerdown", onDown);
+			window.removeEventListener("resize", onMove);
+			document.removeEventListener("scroll", onMove, true);
+		};
+	}, [open, close, place]);
+
+	const onMenuKey = (e: React.KeyboardEvent) => {
+		const nodes = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
+		const index = nodes.indexOf(document.activeElement as HTMLButtonElement);
+		if (e.key === "Escape") {
+			e.preventDefault();
+			close();
+		} else if (e.key === "ArrowDown") {
+			e.preventDefault();
+			nodes[(index + 1) % nodes.length]?.focus({ preventScroll: true });
+		} else if (e.key === "ArrowUp") {
+			e.preventDefault();
+			nodes[(index - 1 + nodes.length) % nodes.length]?.focus({ preventScroll: true });
+		} else if (e.key === "Home") {
+			e.preventDefault();
+			nodes[0]?.focus();
+		} else if (e.key === "End") {
+			e.preventDefault();
+			nodes[nodes.length - 1]?.focus();
+		} else if (e.key === "Tab") {
+			close(false);
+		}
+	};
+
+	return (
+		<>
+			<button
+				ref={buttonRef}
+				type="button"
+				aria-label={label}
+				title={label}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				aria-controls={open ? id : undefined}
+				onClick={(e) => {
+					e.stopPropagation();
+					setOpen((o) => !o);
+				}}
+				onKeyDown={(e) => {
+					if (e.key === "ArrowDown") {
+						e.preventDefault();
+						setOpen(true);
+					}
+				}}
+				className={cn(
+					"inline-grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg",
+					open && "bg-surface-3 text-fg",
+					className,
+				)}
+			>
+				{trigger ?? <MoreHorizontal aria-hidden className="size-5" />}
+			</button>
+			{open
+				? createPortal(
+						<div
+							ref={menuRef}
+							id={id}
+							role="menu"
+							aria-label={label}
+							onKeyDown={onMenuKey}
+							style={{ top: pos.top, left: pos.left }}
+							className={cn(
+								"fixed z-[70] w-60 animate-pop rounded-xl border border-line-strong bg-surface-2 p-1.5 text-fg shadow-pop",
+								pos.up ? "origin-bottom-right" : "origin-top-right",
+							)}
+						>
+							{items.map((item) => (
+								<button
+									key={item.label}
+									type="button"
+									role="menuitem"
+									disabled={item.disabled}
+									onClick={(e) => {
+										e.stopPropagation();
+										close();
+										item.onSelect();
+									}}
+									className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:outline-none disabled:opacity-40"
+								>
+									{item.icon ? <span aria-hidden className="text-muted [&_svg]:size-4">{item.icon}</span> : null}
+									{item.label}
+								</button>
+							))}
+						</div>,
+						document.body,
+					)
+				: null}
+		</>
+	);
+}

@@ -1,0 +1,171 @@
+import {
+	Laptop,
+	MonitorSpeaker,
+	Pause,
+	Play,
+	Repeat,
+	Repeat1,
+	Shuffle,
+	SkipBack,
+	SkipForward,
+	Smartphone,
+	Speaker,
+	Tv,
+	Volume1,
+	Volume2,
+	VolumeX,
+	Check,
+	Car,
+	Gamepad2,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { cn } from "../../lib/cn";
+import { formatDuration } from "../../lib/format";
+import { useNow } from "../../lib/hooks";
+import { liveProgress, usePlayer } from "../../player/store";
+import type { Device } from "../../spotify/types";
+import { IconButton } from "../ui/Button";
+import { Slider } from "../ui/Controls";
+
+export function PlayPauseButton({ size = "md" }: { size?: "md" | "lg" }) {
+	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
+	const toggle = usePlayer((s) => s.togglePlay);
+	return (
+		<IconButton label={playing ? "Pause" : "Play"} tone="solid" size={size === "lg" ? "lg" : "md"} onClick={() => void toggle()} aria-keyshortcuts="Space">
+			{playing ? <Pause aria-hidden className="size-5 fill-current" /> : <Play aria-hidden className="size-5 translate-x-px fill-current" />}
+		</IconButton>
+	);
+}
+
+export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
+	const shuffle = usePlayer((s) => Boolean(s.state?.shuffle));
+	const repeat = usePlayer((s) => s.state?.repeat ?? "off");
+	const p = usePlayer.getState();
+	const btn = size === "lg" ? "lg" : "md";
+	const icon = size === "lg" ? "size-6" : "size-5";
+	return (
+		<div className="flex items-center justify-center gap-1 sm:gap-2">
+			<IconButton label={shuffle ? "Turn shuffle off" : "Turn shuffle on"} aria-pressed={shuffle} active={shuffle} size={btn} onClick={() => void p.toggleShuffle()} aria-keyshortcuts="S">
+				<Shuffle aria-hidden className={icon} />
+			</IconButton>
+			<IconButton label="Previous" size={btn} onClick={() => void p.previous()} aria-keyshortcuts="Shift+ArrowLeft">
+				<SkipBack aria-hidden className={cn(icon, "fill-current")} />
+			</IconButton>
+			<PlayPauseButton size={size} />
+			<IconButton label="Next" size={btn} onClick={() => void p.next()} aria-keyshortcuts="Shift+ArrowRight">
+				<SkipForward aria-hidden className={cn(icon, "fill-current")} />
+			</IconButton>
+			<IconButton
+				label={repeat === "off" ? "Turn repeat on" : repeat === "context" ? "Repeat one track" : "Turn repeat off"}
+				aria-pressed={repeat !== "off"}
+				active={repeat !== "off"}
+				size={btn}
+				onClick={() => void p.cycleRepeat()}
+				aria-keyshortcuts="R"
+			>
+				{repeat === "track" ? <Repeat1 aria-hidden className={icon} /> : <Repeat aria-hidden className={icon} />}
+			</IconButton>
+		</div>
+	);
+}
+
+/** Seekable progress bar, interpolated locally between polls. */
+export function ProgressBar({ className }: { className?: string }) {
+	const state = usePlayer((s) => s.state);
+	const seek = usePlayer((s) => s.seek);
+	const now = useNow(500, Boolean(state?.isPlaying));
+	const [dragging, setDragging] = useState<number | null>(null);
+	const duration = state?.item?.durationMs ?? 0;
+	const progress = dragging ?? liveProgress(state, now);
+	return (
+		<div className={cn("flex w-full items-center gap-2 text-xs text-muted tabular-nums", className)}>
+			<span className="w-10 text-right">{formatDuration(progress)}</span>
+			<Slider
+				label="Seek"
+				value={Math.min(progress, duration)}
+				max={Math.max(1, duration)}
+				step={1000}
+				disabled={!duration}
+				valueText={`${formatDuration(progress)} of ${formatDuration(duration)}`}
+				onChange={(v) => setDragging(v)}
+				onCommit={(v) => {
+					setDragging(null);
+					void seek(v);
+				}}
+			/>
+			<span className="w-10">{formatDuration(duration)}</span>
+		</div>
+	);
+}
+
+export function VolumeControl({ className }: { className?: string }) {
+	const device = usePlayer((s) => s.state?.device);
+	const setVolume = usePlayer((s) => s.setVolume);
+	const [local, setLocal] = useState<number | null>(null);
+	const lastNonZero = useRef(50);
+	const volume = local ?? device?.volumePercent ?? 50;
+	useEffect(() => {
+		if (volume > 0) lastNonZero.current = volume;
+	}, [volume]);
+	const supported = device?.supportsVolume !== false && device?.volumePercent != null;
+	const Icon = volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
+	return (
+		<div className={cn("flex items-center gap-1", className)}>
+			<IconButton
+				label={volume === 0 ? "Unmute" : "Mute"}
+				size="sm"
+				disabled={!supported}
+				onClick={() => {
+					const next = volume === 0 ? lastNonZero.current : 0;
+					setLocal(next);
+					void setVolume(next).finally(() => setLocal(null));
+				}}
+			>
+				<Icon aria-hidden className="size-4" />
+			</IconButton>
+			<Slider
+				label="Volume"
+				className="w-24"
+				value={volume}
+				disabled={!supported}
+				valueText={supported ? `${volume}%` : "Volume control not available on this device"}
+				onChange={setLocal}
+				onCommit={(v) => void setVolume(v).finally(() => setLocal(null))}
+			/>
+		</div>
+	);
+}
+
+export function DeviceIcon({ type, className }: { type: string; className?: string }) {
+	const t = type.toLowerCase();
+	const Icon = t === "computer" ? Laptop : t === "smartphone" || t === "tablet" ? Smartphone : t === "tv" || t === "castvideo" ? Tv : t === "automobile" ? Car : t === "gameconsole" ? Gamepad2 : t === "speaker" || t === "castaudio" || t === "avr" ? Speaker : MonitorSpeaker;
+	return <Icon aria-hidden className={className} />;
+}
+
+export function DeviceList({ devices, onPick }: { devices: Device[]; onPick: (d: Device) => void }) {
+	return (
+		<ul className="space-y-1">
+			{devices.map((d) => (
+				<li key={d.id ?? d.name}>
+					<button
+						type="button"
+						disabled={!d.id || d.isRestricted}
+						onClick={() => onPick(d)}
+						aria-current={d.isActive ? "true" : undefined}
+						className={cn(
+							"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface-2 disabled:opacity-50",
+							d.isActive && "bg-surface-2",
+						)}
+					>
+						<DeviceIcon type={d.type} className={cn("size-5", d.isActive ? "text-accent-text" : "text-muted")} />
+						<span className="min-w-0 flex-1">
+							<span className={cn("block truncate font-semibold", d.isActive && "text-accent-text")}>{d.name}</span>
+							<span className="block text-xs text-muted">{d.isActive ? "Playing here" : d.type}</span>
+						</span>
+						{d.isActive ? <Check aria-hidden className="size-4 text-accent-text" /> : null}
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+}

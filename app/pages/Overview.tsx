@@ -1,0 +1,176 @@
+import { CalendarDays, Clock3, Flame, Mic2, Music2, Sparkles, Tags, Upload } from "lucide-react";
+import { useMemo, useState } from "react";
+import { genreBreakdown, recentSummary } from "../analytics/topLists";
+import { summary, hourly, topArtists as historyTopArtists } from "../analytics/history";
+import { ChartFrame } from "../components/charts/ChartFrame";
+import { ColumnChart, StatTile } from "../components/charts/Charts";
+import { Artwork } from "../components/media/Artwork";
+import { MediaCard, Shelf } from "../components/media/Cards";
+import { TrackList } from "../components/media/TrackList";
+import { NowPlayingCard } from "../components/player/NowPlayingCard";
+import { ButtonLink } from "../components/ui/Button";
+import { ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { Page, PageHeader, Section } from "../components/ui/Layout";
+import { useHistory } from "../history/store";
+import { formatCompact, formatListening, formatNumber, formatRelative, greeting, hourLabel, pluralize } from "../lib/format";
+import { usePlayer } from "../player/store";
+import { useMe, useMyPlaylists, useRecentlyPlayed, useTopArtists, useTopTracks } from "../spotify/queries";
+
+const DAY = 86_400_000;
+
+export default function Overview() {
+	const { data: me } = useMe();
+	const tracks = useTopTracks("short_term");
+	const artists = useTopArtists("short_term");
+	const recent = useRecentlyPlayed();
+	const playlists = useMyPlaylists();
+	const dataset = useHistory((s) => s.dataset);
+	const playTracks = usePlayer((s) => s.playTracks);
+	const playContext = usePlayer((s) => s.playContext);
+
+	const [now] = useState(() => Date.now());
+	const hasHistory = Boolean(dataset && dataset.ts.length > 0);
+	const history = useMemo(() => {
+		if (!dataset || !dataset.ts.length) return null;
+		const cur = summary(dataset, { from: now - 30 * DAY });
+		const prev = summary(dataset, { from: now - 60 * DAY, to: now - 30 * DAY });
+		const top = historyTopArtists(dataset, { from: now - 30 * DAY }, "ms", 1)[0];
+		const all = summary(dataset);
+		return { cur, prev, top, all, hours: hourly(dataset, { from: now - 90 * DAY }) };
+	}, [dataset, now]);
+
+	const recentStats = useMemo(() => (recent.data ? recentSummary(recent.data) : null), [recent.data]);
+	const topGenre = useMemo(() => (artists.data ? genreBreakdown(artists.data)[0] : undefined), [artists.data]);
+	const hours = history?.hours ?? recentStats?.hours ?? new Array(24).fill(0);
+	const hoursSource = history ? "last 90 days" : "your last 50 plays";
+
+	const delta = (a: number, b: number) => (b > 0 ? { value: (a - b) / b, label: "vs previous 30 days" } : null);
+
+	return (
+		<Page title="Overview">
+			<PageHeader
+				eyebrow={new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now)}
+				title={
+					<span className="flex items-center gap-4">
+						<Artwork images={me?.images} size={64} round className="hidden size-16 sm:block" />
+						<span>
+							{greeting()}
+							{me?.displayName ? <span className="text-muted">, {me.displayName.split(" ")[0]}</span> : null}
+						</span>
+					</span>
+				}
+				actions={
+					!hasHistory ? (
+						<ButtonLink to="/import" variant="outline" size="sm" icon={<Upload aria-hidden className="size-4" />}>
+							Import full history
+						</ButtonLink>
+					) : null
+				}
+			/>
+
+			<NowPlayingCard fallbackTracks={tracks.data} />
+
+			<section aria-label="Key stats" className="mt-6 grid grid-cols-1 gap-4 xs:grid-cols-2 xl:grid-cols-4">
+				{history ? (
+					<>
+						<StatTile label="Listening time · 30 days" icon={<Clock3 />} value={formatListening(history.cur.totalMs)} delta={delta(history.cur.totalMs, history.prev.totalMs)} />
+						<StatTile label="Plays · 30 days" icon={<Music2 />} value={formatCompact(history.cur.streams)} delta={delta(history.cur.streams, history.prev.streams)} />
+						<StatTile label="Top artist · 30 days" icon={<Mic2 />} value={history.top?.name ?? "–"} sub={history.top ? formatListening(history.top.ms) : undefined} />
+						<StatTile
+							label="Listening streak"
+							icon={<Flame />}
+							value={pluralize(history.all.currentStreak, "day")}
+							sub={`Best: ${pluralize(history.all.longestStreak.days, "day")}`}
+						/>
+					</>
+				) : (
+					<>
+						<StatTile
+							label="Recent listening"
+							icon={<Clock3 />}
+							value={recentStats ? formatListening(recentStats.totalMs) : "–"}
+							sub={recentStats ? `Across your last ${recentStats.plays} plays` : "Loading…"}
+						/>
+						<StatTile label="Top artist · 4 weeks" icon={<Mic2 />} value={artists.data?.[0]?.name ?? "–"} sub={artists.data?.[0]?.genres[0]} />
+						<StatTile label="Top genre · 4 weeks" icon={<Tags />} value={topGenre?.name ?? "–"} sub={topGenre ? "From your top artists" : "Spotify returned no genres"} />
+						<StatTile label="Playlists" icon={<CalendarDays />} value={playlists.data ? formatNumber(playlists.data.length) : "–"} sub="In your library" />
+					</>
+				)}
+			</section>
+
+			{!hasHistory ? (
+				<div className="card mt-4 flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
+					<span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+						<Sparkles className="size-5" />
+					</span>
+					<p className="flex-1 text-sm leading-relaxed text-muted">
+						<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays. Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year
+						insights. The app also keeps a log of new plays from now on.
+					</p>
+					<ButtonLink to="/import" size="sm" icon={<Upload aria-hidden className="size-4" />}>
+						Import history
+					</ButtonLink>
+				</div>
+			) : null}
+
+			<div className="mt-2 grid gap-x-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+				<Section className="!mt-10 lg:!mt-12" id="top-tracks" title="Top tracks this month" description="Your most-played tracks over the last 4 weeks" action={{ to: "/top/tracks", label: "See all" }}>
+					{tracks.isPending ? (
+						<SkeletonRows rows={5} />
+					) : tracks.isError ? (
+						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
+					) : (
+						<TrackList label="Top tracks this month" tracks={(tracks.data ?? []).slice(0, 6)} showAlbum={false} onPlay={(t) => void playTracks(tracks.data ?? [], t)} />
+					)}
+				</Section>
+
+				<Section className="!mt-10 lg:!mt-12" id="recent" title="Recently played" description="Your latest plays on any device" action={{ to: "/recent", label: "See all" }}>
+					{recent.isPending ? (
+						<SkeletonRows rows={5} />
+					) : recent.isError ? (
+						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
+					) : (
+						<TrackList
+							label="Recently played"
+							tracks={(recent.data ?? []).slice(0, 6).map((p) => p.track)}
+							showAlbum={false}
+							onPlay={(t) => void playTracks((recent.data ?? []).map((p) => p.track), t)}
+							extra={(_, i) => formatRelative(Date.parse(recent.data![i].playedAt))}
+						/>
+					)}
+				</Section>
+			</div>
+
+			<Section id="top-artists" title="Top artists this month" action={{ to: "/top/artists", label: "See all" }}>
+				{artists.isPending ? (
+					<SkeletonGrid count={6} round />
+				) : artists.isError ? (
+					<ErrorState error={artists.error} onRetry={() => void artists.refetch()} />
+				) : (
+					<Shelf label="Top artists this month">
+						{(artists.data ?? []).slice(0, 6).map((a, i) => (
+							<div role="listitem" key={a.id}>
+								<MediaCard to={`/artist/${a.id}`} images={a.images} title={a.name} subtitle={a.genres[0] ?? "Artist"} round rank={i + 1} onPlay={() => void playContext(a.uri)} />
+							</div>
+						))}
+					</Shelf>
+				)}
+			</Section>
+
+			<Section id="clock" title="When you listen" description={`Listening time by hour of day, from ${hoursSource}`}>
+				<ChartFrame
+					title="Listening clock"
+					description={hasHistory ? "Last 90 days" : "Based on recently played"}
+					table={{ columns: ["Hour", "Minutes"], rows: hours.map((ms: number, h: number) => [hourLabel(h), Math.round(ms / 60000)]) }}
+				>
+					<ColumnChart
+						label="Listening time by hour of day"
+						formatValue={(v) => formatListening(v)}
+						labelEvery={3}
+						columns={hours.map((ms: number, h: number) => ({ key: String(h), label: hourLabel(h), value: ms, tooltip: `${hourLabel(h)}–${hourLabel((h + 1) % 24)}` }))}
+					/>
+				</ChartFrame>
+			</Section>
+		</Page>
+	);
+}

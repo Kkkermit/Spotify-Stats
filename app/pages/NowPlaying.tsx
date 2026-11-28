@@ -1,0 +1,139 @@
+import { Disc3, ExternalLink, Headphones, ListMusic, MonitorSpeaker, Play } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { Artwork, Equalizer } from "../components/media/Artwork";
+import { ArtistLinks } from "../components/media/TrackRow";
+import { DevicesDialog } from "../components/player/DevicesDialog";
+import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
+import { Button } from "../components/ui/Button";
+import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
+import { Page } from "../components/ui/Layout";
+import { formatDuration } from "../lib/format";
+import { openExternal } from "../lib/platform";
+import { usePreview } from "../player/preview";
+import { usePlayer } from "../player/store";
+import { useQueue, useTopTracks } from "../spotify/queries";
+
+export default function NowPlaying() {
+	const state = usePlayer((s) => s.state);
+	const playTracks = usePlayer((s) => s.playTracks);
+	const track = state?.item;
+	const queue = useQueue(Boolean(track));
+	const top = useTopTracks("short_term");
+	const preview = usePreview((s) => s.open);
+	const [devicesOpen, setDevicesOpen] = useState(false);
+
+	// Keep the queue in step with the current track.
+	const refetchQueue = queue.refetch;
+	useEffect(() => {
+		if (track?.uri) void refetchQueue();
+	}, [track?.uri, refetchQueue]);
+
+	if (!track) {
+		return (
+			<Page title="Now playing">
+				<EmptyState
+					icon={<Disc3 />}
+					title="Nothing is playing"
+					action={
+						<div className="flex flex-wrap justify-center gap-3">
+							{top.data?.length ? (
+								<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(top.data!)}>
+									Play your top tracks
+								</Button>
+							) : null}
+							<Button variant="outline" icon={<MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
+								Choose a device
+							</Button>
+						</div>
+					}
+				>
+					Start music here or on any device signed in to your Spotify account.
+				</EmptyState>
+				<DevicesDialog open={devicesOpen} onClose={() => setDevicesOpen(false)} />
+			</Page>
+		);
+	}
+
+	return (
+		<Page title={`${track.name} · Now playing`}>
+			<div className="grid gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+				<section aria-label="Now playing" className="flex flex-col items-center text-center">
+					<div className="relative w-full max-w-md">
+						<div aria-hidden className="absolute inset-6 -z-10 rounded-3xl opacity-70 blur-3xl" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+						<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
+					</div>
+					<p className="eyebrow mt-8 flex items-center gap-2">
+						{state?.isPlaying ? <Equalizer /> : null}
+						{state?.isPlaying ? "Playing" : "Paused"}
+						{state?.context ? <span className="font-medium tracking-normal normal-case">· from {state.context.type}</span> : null}
+					</p>
+					<h1 tabIndex={-1} data-page-heading className="mt-3 max-w-xl text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-4xl">
+						{track.name}
+					</h1>
+					<p className="mt-2 max-w-xl text-lg text-muted">
+						<ArtistLinks track={track} />
+					</p>
+					{track.album.id ? (
+						<Link to={`/album/${track.album.id}`} className="mt-1 text-sm text-subtle hover:text-fg hover:underline">
+							{track.album.name}
+							{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
+						</Link>
+					) : null}
+
+					<div className="mt-8 w-full max-w-xl space-y-4">
+						<ProgressBar />
+						<TransportControls size="lg" />
+						<div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+							<VolumeControl />
+							<Button variant="ghost" size="sm" icon={state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
+								{state?.device?.name ?? "Choose device"}
+							</Button>
+							<Button variant="ghost" size="sm" icon={<Headphones aria-hidden className="size-4" />} onClick={() => preview(track)}>
+								Preview
+							</Button>
+							<Button variant="ghost" size="sm" icon={<ExternalLink aria-hidden className="size-4" />} onClick={() => void openExternal(track.uri || track.url)}>
+								Open in Spotify
+							</Button>
+						</div>
+					</div>
+				</section>
+
+				<section aria-labelledby="queue-heading" className="card p-5 sm:p-6">
+					<h2 id="queue-heading" className="flex items-center gap-2 text-xl font-bold">
+						<ListMusic aria-hidden className="size-5 text-accent-text" /> Up next
+					</h2>
+					{queue.isPending ? (
+						<div className="mt-4">
+							<SkeletonRows rows={6} />
+						</div>
+					) : queue.data?.upcoming.length ? (
+						<ol className="mt-4 space-y-1">
+							{queue.data.upcoming.slice(0, 20).map((t, i) => (
+								<li key={`${t.id}-${i}`}>
+									<button
+										type="button"
+										onClick={() => void playTracks(queue.data!.upcoming, t)}
+										className="group flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-2"
+									>
+										<span className="w-5 text-center text-sm text-subtle tabular-nums group-hover:hidden">{i + 1}</span>
+										<Play aria-hidden className="hidden size-5 fill-current group-hover:block" />
+										<Artwork images={t.album.images} size={44} className="size-11" />
+										<span className="min-w-0 flex-1">
+											<span className="block truncate font-semibold">{t.name}</span>
+											<span className="block truncate text-sm text-muted">{t.artists.map((a) => a.name).join(", ")}</span>
+										</span>
+										<span className="text-sm text-muted tabular-nums">{formatDuration(t.durationMs)}</span>
+									</button>
+								</li>
+							))}
+						</ol>
+					) : (
+						<p className="mt-4 text-sm text-muted">Nothing queued. Add songs from any track's menu.</p>
+					)}
+				</section>
+			</div>
+			<DevicesDialog open={devicesOpen} onClose={() => setDevicesOpen(false)} />
+		</Page>
+	);
+}

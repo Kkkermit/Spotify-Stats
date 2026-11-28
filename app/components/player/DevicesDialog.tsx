@@ -1,0 +1,74 @@
+import { AppWindow, Laptop, RefreshCw } from "lucide-react";
+import { IS_DESKTOP } from "../../lib/platform";
+import { usePlayer } from "../../player/store";
+import { startWebPlayer } from "../../player/webPlayer";
+import { useAuth } from "../../spotify/auth";
+import { useDevices } from "../../spotify/queries";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { Notice, Spinner } from "../ui/Feedback";
+import { DeviceList } from "./PlayerControls";
+
+/** Choose where music plays: any Spotify Connect device, the Spotify app, or this window. */
+export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+	const devicesQuery = useDevices(open);
+	const devices = devicesQuery.data ?? [];
+	const transfer = usePlayer((s) => s.transfer);
+	const openSpotifyApp = usePlayer((s) => s.openSpotifyApp);
+	const webStatus = usePlayer((s) => s.webPlayerStatus);
+	const webError = usePlayer((s) => s.webPlayerError);
+	const demo = useAuth((s) => s.status === "demo");
+
+	return (
+		<Dialog open={open} onClose={onClose} title="Connect to a device" description="Music plays on any Spotify device. This app is the remote.">
+			<div className="space-y-4">
+				{devicesQuery.isPending ? (
+					<div className="grid place-items-center py-6">
+						<Spinner label="Looking for devices" />
+					</div>
+				) : devices.length ? (
+					<DeviceList
+						devices={devices}
+						onPick={(d) => {
+							if (d.id) void transfer(d.id, true, d.name);
+							onClose();
+						}}
+					/>
+				) : (
+					<Notice icon={<Laptop />}>No devices found. Open Spotify on your PC, phone or speaker, then refresh.</Notice>
+				)}
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} disabled={devicesQuery.isFetching} onClick={() => void devicesQuery.refetch()}>
+						Refresh
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						icon={<Laptop aria-hidden className="size-4" />}
+						onClick={() => {
+							void openSpotifyApp();
+							onClose();
+						}}
+					>
+						Open the Spotify app
+					</Button>
+					{!demo && !IS_DESKTOP ? (
+						<Button
+							variant="outline"
+							size="sm"
+							icon={<AppWindow aria-hidden className="size-4" />}
+							disabled={webStatus === "starting"}
+							onClick={() => void startWebPlayer().then(onClose, () => undefined)}
+						>
+							{webStatus === "starting" ? "Starting…" : "Play in this browser"}
+						</Button>
+					) : null}
+				</div>
+				{webError ? <Notice tone="warning">{webError}</Notice> : null}
+				<p className="text-xs leading-relaxed text-subtle">
+					Controlling playback requires Spotify Premium (a Spotify rule for all third-party apps). Without Premium you can still preview tracks and open them in Spotify.
+				</p>
+			</div>
+		</Dialog>
+	);
+}

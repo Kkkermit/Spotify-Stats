@@ -1,0 +1,86 @@
+import { ChevronLeft, ChevronRight, FlaskConical, Keyboard, Search } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { beginLogin, signOut, useAuth } from "../../spotify/auth";
+import { useMe } from "../../spotify/queries";
+import { Logo } from "../brand/Logo";
+import { Artwork } from "../media/Artwork";
+import { IconButton } from "../ui/Button";
+import { Menu } from "../ui/Menu";
+
+export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
+	const navigate = useNavigate();
+	const location = useLocation();
+	const status = useAuth((s) => s.status);
+	const { data: me } = useMe();
+	const [q, setQ] = useState("");
+	const onSearchPage = location.pathname.startsWith("/search");
+
+	const submit = (e: FormEvent) => {
+		e.preventDefault();
+		navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+		setQ("");
+	};
+
+	return (
+		<div className="chrome sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line px-4 sm:px-6 lg:px-10">
+			<Logo className="size-8 md:hidden" title={null} />
+			<div className="hidden items-center gap-1 md:flex">
+				<IconButton label="Go back" size="sm" onClick={() => navigate(-1)}>
+					<ChevronLeft aria-hidden className="size-5" />
+				</IconButton>
+				<IconButton label="Go forward" size="sm" onClick={() => navigate(1)}>
+					<ChevronRight aria-hidden className="size-5" />
+				</IconButton>
+			</div>
+
+			{!onSearchPage ? (
+				<form role="search" onSubmit={submit} className="ml-1 min-w-0 flex-1 sm:max-w-md">
+					<label className="group flex h-10 items-center gap-2 rounded-full border border-transparent bg-surface-2 px-4 transition-colors focus-within:border-line-strong hover:border-line">
+						<Search aria-hidden className="size-4 shrink-0 text-muted" />
+						<span className="sr-only">Search Spotify and your library</span>
+						<input
+							id="global-search"
+							value={q}
+							onChange={(e) => setQ(e.target.value)}
+							placeholder="Search songs, artists, playlists"
+							className="min-w-0 flex-1 bg-transparent text-sm text-fg placeholder:text-subtle focus:outline-none"
+							aria-keyshortcuts="/ Control+K"
+						/>
+					</label>
+				</form>
+			) : (
+				<div className="flex-1" />
+			)}
+
+			<div className="ml-auto flex items-center gap-1">
+				<IconButton label="Keyboard shortcuts" size="sm" onClick={onShortcuts} className="max-sm:hidden">
+					<Keyboard aria-hidden className="size-4" />
+				</IconButton>
+				{status === "demo" ? (
+					<span className="hidden items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-bold text-accent-text sm:inline-flex">
+						<FlaskConical aria-hidden className="size-3.5" /> Demo mode
+					</span>
+				) : null}
+				<Menu
+					label="Account"
+					className="size-10"
+					trigger={<Artwork images={me?.images} size={32} round className="size-8" />}
+					items={
+						status === "signed-in"
+							? [
+									{ label: me?.displayName ? `Signed in as ${me.displayName}` : "Signed in", onSelect: () => navigate("/settings"), disabled: false },
+									{ label: "Settings", onSelect: () => navigate("/settings") },
+									{ label: "Sign out", onSelect: () => signOut() },
+								]
+							: [
+									{ label: "Use my Spotify account", onSelect: () => void beginLogin().catch(() => navigate("/setup")) },
+									{ label: "Settings", onSelect: () => navigate("/settings") },
+									{ label: "Leave demo", onSelect: () => signOut() },
+								]
+					}
+				/>
+			</div>
+		</div>
+	);
+}

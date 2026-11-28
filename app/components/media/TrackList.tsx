@@ -1,0 +1,101 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ScrollContext } from "./scroll";
+import type { Track } from "../../spotify/types";
+import { ROW_HEIGHT, TrackRow, type TrackRowProps } from "./TrackRow";
+
+const VIRTUALIZE_AFTER = 80;
+
+interface TrackListProps {
+	tracks: Track[];
+	onPlay: (track: Track) => void;
+	label: string;
+	showAlbum?: boolean;
+	extra?: (track: Track, index: number) => ReactNode;
+	movement?: (track: Track) => number | null | undefined;
+	popularity?: boolean;
+	header?: ReactNode;
+	numbering?: (index: number) => number;
+}
+
+/**
+ * Track table. Long lists are virtualised against the main scroll pane so a 10,000-track
+ * playlist renders ~20 rows at a time.
+ */
+export function TrackList(props: TrackListProps) {
+	const { tracks, label, header } = props;
+	return (
+		<div role="table" aria-label={label} aria-rowcount={tracks.length} className="@container">
+			{header}
+			<div role="rowgroup">{tracks.length > VIRTUALIZE_AFTER ? <VirtualRows {...props} /> : <PlainRows {...props} />}</div>
+		</div>
+	);
+}
+
+function rowProps(props: TrackListProps, track: Track, index: number): TrackRowProps {
+	return {
+		track,
+		position: props.numbering ? props.numbering(index) : index + 1,
+		onPlay: props.onPlay,
+		showAlbum: props.showAlbum,
+		extra: props.extra?.(track, index),
+		movement: props.movement?.(track),
+		popularity: props.popularity,
+	};
+}
+
+function PlainRows(props: TrackListProps) {
+	return (
+		<>
+			{props.tracks.map((track, index) => (
+				<TrackRow key={`${track.id}-${index}`} {...rowProps(props, track, index)} />
+			))}
+		</>
+	);
+}
+
+function VirtualRows(props: TrackListProps) {
+	const scrollRef = useContext(ScrollContext);
+	const listRef = useRef<HTMLDivElement>(null);
+	const [margin, setMargin] = useState(0);
+
+	useLayoutEffect(() => {
+		const el = listRef.current;
+		const scroller = scrollRef?.current;
+		if (!el || !scroller) return;
+		const measure = () => {
+			const offset = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+			setMargin((m) => (Math.abs(m - offset) > 1 ? offset : m));
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(scroller);
+		return () => ro.disconnect();
+	}, [scrollRef]);
+
+	// eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is designed to be called every render
+	const virtualizer = useVirtualizer({
+		count: props.tracks.length,
+		getScrollElement: () => scrollRef?.current ?? null,
+		estimateSize: () => ROW_HEIGHT,
+		overscan: 8,
+		scrollMargin: margin,
+	});
+
+	return (
+		<div ref={listRef} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+			{virtualizer.getVirtualItems().map((item) => {
+				const track = props.tracks[item.index];
+				return (
+					<div
+						key={item.key}
+						role="presentation"
+						style={{ position: "absolute", top: 0, left: 0, right: 0, height: ROW_HEIGHT, transform: `translateY(${item.start - margin}px)` }}
+					>
+						<TrackRow {...rowProps(props, track, item.index)} rowIndex={item.index + 1} />
+					</div>
+				);
+			})}
+		</div>
+	);
+}

@@ -1,0 +1,72 @@
+import { ExternalLink, Play } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { Artwork } from "../components/media/Artwork";
+import { TrackList } from "../components/media/TrackList";
+import { Button } from "../components/ui/Button";
+import { ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
+import { Page } from "../components/ui/Layout";
+import { formatDate, formatListening } from "../lib/format";
+import { useDocumentTitle } from "../lib/hooks";
+import { openExternal } from "../lib/platform";
+import { usePlayer } from "../player/store";
+import { useAlbum } from "../spotify/queries";
+
+export default function AlbumPage() {
+	const { id } = useParams();
+	const album = useAlbum(id);
+	const playContext = usePlayer((s) => s.playContext);
+	const al = album.data;
+	useDocumentTitle(al?.name ?? "Album");
+	if (album.isError) return <Page title="Album"><ErrorState error={album.error} onRetry={() => void album.refetch()} /></Page>;
+	const total = al?.tracks.reduce((n, t) => n + t.durationMs, 0) ?? 0;
+
+	return (
+		<Page title={al?.name ?? "Album"}>
+			<header className="mb-8 flex flex-col gap-6 sm:flex-row sm:items-end">
+				{al ? <Artwork images={al.images} size={224} priority className="size-44 shadow-pop sm:size-56" alt={`Cover of ${al.name}`} /> : <Skeleton className="size-44 rounded-xl sm:size-56" />}
+				<div className="min-w-0">
+					<p className="eyebrow">{al?.albumType === "single" ? "Single" : al?.albumType === "compilation" ? "Compilation" : "Album"}</p>
+					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">
+						{al?.name ?? <Skeleton className="h-10 w-2/3" />}
+					</h1>
+					{al ? (
+						<p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+							{al.artists.map((a, i) => (
+								<span key={a.id}>
+									{i > 0 ? ", " : null}
+									<Link to={`/artist/${a.id}`} className="font-semibold text-fg hover:underline">
+										{a.name}
+									</Link>
+								</span>
+							))}
+							{al.releaseDate ? <span>· {al.releaseDate.length > 4 ? formatDate(Date.parse(al.releaseDate)) : al.releaseDate}</span> : null}
+							<span>· {al.tracks.length} tracks, {formatListening(total)}</span>
+							{al.label ? <span>· {al.label}</span> : null}
+						</p>
+					) : null}
+				</div>
+			</header>
+			<div className="mb-6 flex flex-wrap gap-3">
+				<Button size="lg" icon={<Play aria-hidden className="size-5 fill-current" />} disabled={!al} onClick={() => al && void playContext(al.uri)}>
+					Play
+				</Button>
+				{al ? (
+					<Button size="lg" variant="ghost" icon={<ExternalLink aria-hidden className="size-4" />} onClick={() => void openExternal(al.uri)}>
+						Open in Spotify
+					</Button>
+				) : null}
+			</div>
+			{album.isPending ? (
+				<SkeletonRows rows={8} />
+			) : (
+				<TrackList
+					label={`Tracks on ${al?.name}`}
+					tracks={al?.tracks ?? []}
+					showAlbum={false}
+					numbering={(i) => al?.tracks[i]?.trackNumber ?? i + 1}
+					onPlay={(t) => al && void playContext(al.uri, { offsetUri: t.uri })}
+				/>
+			)}
+		</Page>
+	);
+}

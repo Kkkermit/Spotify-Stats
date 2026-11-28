@@ -253,6 +253,14 @@ export default function SettingsPage() {
 							</div>
 							<Slider label="Preview volume" value={Math.round(s.previewVolume * 100)} showThumb valueText={`${Math.round(s.previewVolume * 100)}%`} onChange={(v) => s.set("previewVolume", v / 100)} />
 						</div>
+						{IS_DESKTOP ? (
+							<Switch
+								label="Start Spotify in the background"
+								description="When you press Play and nothing is playing on this PC, Statsify starts the Spotify app hidden in the tray and plays there. You never need to open Spotify's window. Spotify must be installed and signed in."
+								checked={s.startSpotifyHidden}
+								onChange={(v) => s.set("startSpotifyHidden", v)}
+							/>
+						) : null}
 						<Switch
 							label="Resume songs where they stopped"
 							description="If a song stops partway (you skip it, or close Spotify), it picks up from that point the next time it plays, with a Start over button. Play also continues the last song after Spotify was closed."

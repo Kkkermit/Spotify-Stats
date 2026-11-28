@@ -22,7 +22,7 @@
 - **Your own history database:** every play is saved on your PC in a documented SQLite file ([docs/DATABASE.md](docs/DATABASE.md)): your imported Spotify history plus new plays recorded while the app is open or in the tray.
 - **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap and a day-by-day listening calendar, records, skips, devices, countries, discovery, least-played and forgotten favourites, year-by-year totals, and podcasts and audiobooks per show. New plays are logged automatically while the app runs.
 - **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
-- **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts. Songs pick up where they stopped (after a skip or closing Spotify), with a Start over button.
+- **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts. Songs pick up where they stopped (after a skip or closing Spotify), with a Start over button. Spotify's window never needs to be open: press Play and the desktop app starts Spotify hidden in the tray.
 - **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, click-a-line-to-jump (on the Lyrics page and the Now Playing card) and a timing nudge. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
 - **Full screen:** a full-screen player with the album cover or the lyrics, over flowing, glossy waves in the colours of the song that's playing (<kbd>F</kbd>, then <kbd>L</kbd> / <kbd>C</kbd> to switch). The whole window can go full screen too (<kbd>F11</kbd> in the desktop app), with the same album colours behind the app; choose "Always" in Settings to keep them on.
 - **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, interface size from 75 % to 150 % (<kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>), playlists that remember your sort, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
@@ -67,6 +67,24 @@ free one. The app walks you through it:
 To get lifetime stats, request your data at
 [spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose *Extended streaming
 history*), then drop the zip onto the app's **Import history** page.
+
+## Playing music (Spotify starts hidden)
+
+Statsify is a remote control: the music itself plays in the Spotify app, the only official way to
+play Spotify's protected audio on a PC. You never need to open Spotify's window, though:
+
+- **Press Play** (player bar, Space, the tray icon or any song). If nothing is playing on this PC,
+  Statsify **starts Spotify hidden in the tray**, waits for it to come online (usually 3–10 seconds)
+  and plays there. The player bar says "Starting Spotify in the background…" meanwhile.
+- **Devices button → Start Spotify in the background** does the same without playing.
+- Already playing on your phone or a speaker? Statsify keeps controlling that; it only starts Spotify
+  when there's nothing to play on.
+
+It needs the Spotify desktop app installed (from [spotify.com/download](https://www.spotify.com/download/)
+or the Microsoft Store) and signed in once, plus Spotify Premium for playback control. Turn it off in
+**Settings → Stats & playback → Start Spotify in the background**. For the smoothest start, you can
+also let Spotify open with Windows: Spotify → Settings → *Open Spotify automatically after you log
+into the computer* → **Minimized**. More in the [user guide](docs/GUIDE.md).
 
 ## Build from source
 
@@ -134,6 +152,9 @@ docs/PLAN.md    plan, tech stack, architecture, roadmap
   Development Mode apps. The app degrades gracefully and explains anything unavailable.
 - Playback control needs Spotify Premium (a Spotify rule for every third-party app). Without it you
   still get all stats, previews and "open in Spotify".
+- The desktop app can't play Spotify audio by itself: Spotify's protected audio needs the Spotify app
+  (started hidden, see above) or a browser with Widevine, which Windows' app WebView lacks. The
+  browser version of Statsify can also play in the tab with **Devices → Play in this browser**.
 - Lyrics come from [LRCLIB](https://lrclib.net), a free, community-built lyrics database (Spotify's
   API has no lyrics). Popular songs are well covered; for less-known ones you may see plain lyrics or
   none. Lyrics follow the position Spotify reports, polled every few seconds and smoothed in between;

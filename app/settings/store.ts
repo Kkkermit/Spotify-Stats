@@ -40,6 +40,8 @@ export interface Settings {
 	uiScale: number;
 	/** Pick songs up where they stopped (see player/resume.ts). */
 	resumeSongs: boolean;
+	/** Desktop: start the Spotify app hidden when Play finds no device (see player/autostart.ts). */
+	startSpotifyHidden: boolean;
 }
 
 export const LYRICS_OFFSET_LIMIT_MS = 3_000;
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	lyricsOffsetMs: 0,
 	uiScale: 1,
 	resumeSongs: true,
+	startSpotifyHidden: true,
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -107,6 +110,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		lyricsOffsetMs: Math.round(num(r.lyricsOffsetMs, -LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS, d.lyricsOffsetMs) / 100) * 100,
 		uiScale: clampScale(num(r.uiScale, UI_SCALE.min, UI_SCALE.max, d.uiScale)),
 		resumeSongs: bool(r.resumeSongs, d.resumeSongs),
+		startSpotifyHidden: bool(r.startSpotifyHidden, d.startSpotifyHidden),
 	};
 }
 

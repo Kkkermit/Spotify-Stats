@@ -3,10 +3,12 @@
 //! The UI is the same React app as the web build, rendered by the system WebView
 //! (WebView2 on Windows 11). Rust owns everything the browser sandbox cannot do well:
 //! the OAuth loopback listener, the tray icon with playback shortcuts, single-instance
-//! handling, window state and the listening-history database (SQLite).
+//! handling, window state, the listening-history database (SQLite) and starting the
+//! Spotify app hidden when there's nothing to play on.
 
 pub mod history;
 mod oauth;
+pub mod spotify_app;
 mod tray;
 
 use tauri::Manager;
@@ -56,6 +58,7 @@ pub fn run() {
             history::history_apply,
             history::history_delete,
             history::history_info,
+            spotify_app::spotify_launch_hidden,
         ])
         .setup(|app| {
             // Listening history lives in the app's data folder (on Windows,

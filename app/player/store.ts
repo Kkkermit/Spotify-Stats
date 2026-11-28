@@ -12,8 +12,13 @@ import { SpotifyError } from "../spotify/client";
 import * as api from "../spotify/endpoints";
 import type { Device, PlaybackState, RepeatState, Track } from "../spotify/types";
 import { queryClient } from "../spotify/queries";
+import { canAutostart, isComputer, startSpotifyHidden } from "./autostart";
 
-export type PlayerIssue = "no_device" | "premium" | "restricted" | "offline" | null;
+/**
+ * no_device: nothing to play on. no_spotify: the desktop app looked for Spotify to start
+ * and it isn't installed. spotify_offline: Spotify was started but never came online.
+ */
+export type PlayerIssue = "no_device" | "no_spotify" | "spotify_offline" | "premium" | "restricted" | "offline" | null;
 
 interface PlayerStore {
 	state: PlaybackState | null;
@@ -23,6 +28,8 @@ interface PlayerStore {
 	webDeviceId: string | null;
 	webPlayerStatus: "off" | "starting" | "ready" | "unsupported";
 	webPlayerError: string | null;
+	/** The Spotify app is being started in the background (desktop). */
+	launching: boolean;
 	refresh: () => Promise<void>;
 	refreshDevices: () => Promise<Device[]>;
 	togglePlay: () => Promise<void>;
@@ -39,6 +46,8 @@ interface PlayerStore {
 	playUris: (uris: string[], label?: string) => Promise<void>;
 	addToQueue: (track: Track) => Promise<void>;
 	openSpotifyApp: () => Promise<void>;
+	/** Desktop: start Spotify hidden and make it the active device (without playing). */
+	startSpotify: () => Promise<boolean>;
 	clearIssue: () => void;
 	resetAll: () => void;
 }
@@ -94,7 +103,18 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		} catch (err) {
 			if (err instanceof SpotifyError && err.code === "no_active_device") {
 				const devices = await get().refreshDevices().catch(() => []);
-				const device = pickDevice(devices, get().webDeviceId);
+				let device = pickDevice(devices, get().webDeviceId);
+				// Nothing on this PC to play on: start Spotify hidden, then use it. A phone or
+				// speaker that happens to be online is only the fallback.
+				if (!isComputer(device) && device?.id !== get().webDeviceId && canAutostart()) {
+					const started = await launchInBackground(gen);
+					if (gen !== generation) return false;
+					if ("device" in started) device = started.device;
+					else if (!device?.id) {
+						if (started.error !== "cancelled") set({ issue: started.error === "not_installed" ? "no_spotify" : started.error === "timeout" ? "spotify_offline" : "no_device" });
+						return false;
+					}
+				}
 				if (device?.id) {
 					try {
 						await api.transferPlayback(device.id, false);
@@ -109,6 +129,18 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 				return false;
 			}
 			return handleError(err);
+		}
+	}
+
+	/** Start Spotify hidden and wait for it (shared by Play and the devices dialog). */
+	async function launchInBackground(gen: number) {
+		set({ launching: true });
+		announce("Starting Spotify in the background");
+		try {
+			return await startSpotifyHidden(() => gen !== generation);
+		} finally {
+			if (gen === generation) set({ launching: false });
+			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "devices" });
 		}
 	}
 
@@ -141,6 +173,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		webDeviceId: null,
 		webPlayerStatus: "off",
 		webPlayerError: null,
+		launching: false,
 
 		refresh: async () => {
 			const gen = generation;
@@ -300,6 +333,18 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			if (!IS_DESKTOP) toast("Open Spotify on any device, then try again.");
 		},
 
+		startSpotify: async () => {
+			const gen = generation;
+			const started = await launchInBackground(gen);
+			if (gen !== generation) return false;
+			if (!("device" in started)) {
+				if (started.error !== "cancelled") set({ issue: started.error === "not_installed" ? "no_spotify" : started.error === "timeout" ? "spotify_offline" : "no_device" });
+				return false;
+			}
+			await get().transfer(started.device.id!, false, started.device.name);
+			return true;
+		},
+
 		clearIssue: () => set({ issue: null }),
 		resetAll: () => {
 			generation++;
@@ -307,7 +352,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			pendingSeek = null;
 			refreshTimers.forEach((t) => window.clearTimeout(t));
 			refreshTimers = [];
-			set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null });
+			set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null, launching: false });
 		},
 	};
 });

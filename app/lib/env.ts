@@ -9,6 +9,7 @@ export const WEB_DEV_REDIRECT_URI = "http://127.0.0.1:5173/callback";
 
 export const SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard";
 export const SPOTIFY_DATA_REQUEST_URL = "https://www.spotify.com/account/privacy/";
+export const SPOTIFY_DOWNLOAD_URL = "https://www.spotify.com/download/";
 export const REPO_URL = "https://github.com/kkkermit/spotify-stats";
 
 export const IS_DESKTOP: boolean =

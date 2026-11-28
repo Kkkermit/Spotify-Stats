@@ -1,4 +1,5 @@
-import { AppWindow, Laptop, RefreshCw } from "lucide-react";
+import { AppWindow, Laptop, LoaderCircle, RefreshCw } from "lucide-react";
+import { useSettings } from "../../settings/store";
 import { IS_DESKTOP } from "../../lib/platform";
 import { usePlayer } from "../../player/store";
 import { startWebPlayer } from "../../player/webPlayer";
@@ -15,6 +16,9 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 	const devices = devicesQuery.data ?? [];
 	const transfer = usePlayer((s) => s.transfer);
 	const openSpotifyApp = usePlayer((s) => s.openSpotifyApp);
+	const startSpotify = usePlayer((s) => s.startSpotify);
+	const launching = usePlayer((s) => s.launching);
+	const hiddenStart = useSettings((s) => s.startSpotifyHidden);
 	const webStatus = usePlayer((s) => s.webPlayerStatus);
 	const webError = usePlayer((s) => s.webPlayerError);
 	const demo = useAuth((s) => s.status === "demo");
@@ -35,12 +39,26 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 						}}
 					/>
 				) : (
-					<Notice icon={<Laptop />}>No devices found. Open Spotify on your PC, phone or speaker, then refresh.</Notice>
+					<Notice icon={<Laptop />}>
+						{IS_DESKTOP && !demo
+							? "No devices found. Start Spotify on this PC in the background, or open it on your phone or speaker and refresh."
+							: "No devices found. Open Spotify on your PC, phone or speaker, then refresh."}
+					</Notice>
 				)}
 				<div className="flex flex-wrap gap-2">
 					<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} disabled={devicesQuery.isFetching} onClick={() => void devicesQuery.refetch()}>
 						Refresh
 					</Button>
+					{IS_DESKTOP && !demo && hiddenStart ? (
+						<Button
+							size="sm"
+							icon={launching ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <Laptop aria-hidden className="size-4" />}
+							disabled={launching}
+							onClick={() => void startSpotify().then((ok) => ok && onClose())}
+						>
+							{launching ? "Starting Spotify…" : "Start Spotify in the background"}
+						</Button>
+					) : null}
 					<Button
 						variant="outline"
 						size="sm"

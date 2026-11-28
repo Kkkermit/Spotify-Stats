@@ -1,4 +1,6 @@
-import { Crown, ListMusic, Maximize2, MicVocal, MonitorSpeaker, WifiOff, X } from "lucide-react";
+import { Crown, ListMusic, LoaderCircle, Maximize2, MicVocal, MonitorSpeaker, WifiOff, X } from "lucide-react";
+import { SPOTIFY_DOWNLOAD_URL } from "../../lib/env";
+import { openExternal } from "../../lib/platform";
 import { useState } from "react";
 import { Link } from "react-router";
 import { liveProgress, usePlayer } from "../../player/store";
@@ -13,9 +15,19 @@ import { DeviceIcon, PlayPauseButton, ProgressBar, TransportControls, VolumeCont
 
 function IssueBanner({ onDevices }: { onDevices: () => void }) {
 	const issue = usePlayer((s) => s.issue);
+	const launching = usePlayer((s) => s.launching);
 	const clear = usePlayer((s) => s.clearIssue);
 	const openApp = usePlayer((s) => s.openSpotifyApp);
+	if (launching) {
+		return (
+			<div role="status" className="flex items-center gap-2 border-b border-line px-4 py-2 text-sm text-muted">
+				<LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-accent-text" />
+				<span>Starting Spotify in the background… It stays hidden in the tray.</span>
+			</div>
+		);
+	}
 	if (!issue) return null;
+	const link = "font-semibold text-fg underline underline-offset-2";
 	const content =
 		issue === "premium" ? (
 			<>
@@ -26,6 +38,30 @@ function IssueBanner({ onDevices }: { onDevices: () => void }) {
 			<>
 				<WifiOff aria-hidden className="size-4 shrink-0 text-warning" />
 				<span>Can't reach Spotify. Check your connection.</span>
+			</>
+		) : issue === "no_spotify" ? (
+			<>
+				<MonitorSpeaker aria-hidden className="size-4 shrink-0 text-warning" />
+				<span>Spotify isn't installed on this PC, so there's nothing to play on.</span>
+				<button type="button" className={link} onClick={() => void openExternal(SPOTIFY_DOWNLOAD_URL)}>
+					Get Spotify
+				</button>
+				<span aria-hidden>·</span>
+				<button type="button" className={link} onClick={onDevices}>
+					Choose another device
+				</button>
+			</>
+		) : issue === "spotify_offline" ? (
+			<>
+				<MonitorSpeaker aria-hidden className="size-4 shrink-0 text-warning" />
+				<span>Spotify started but hasn't come online. If it's asking you to sign in, open it once.</span>
+				<button type="button" className={link} onClick={() => void openApp()}>
+					Open Spotify
+				</button>
+				<span aria-hidden>·</span>
+				<button type="button" className={link} onClick={onDevices}>
+					Choose a device
+				</button>
 			</>
 		) : issue === "no_device" ? (
 			<>

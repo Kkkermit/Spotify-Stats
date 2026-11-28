@@ -89,6 +89,11 @@ Key decisions:
 - **The app is a remote, not a player.** Music plays in the Spotify app (or any Connect device), so
   playback costs this app almost nothing. Optional in-browser playback uses Spotify's SDK; it needs
   DRM (Widevine) that desktop WebViews usually lack, so the desktop app controls the Spotify app.
+  When Play finds no device and no computer is online, the desktop app starts Spotify hidden
+  (`Spotify.exe --minimized`, the Store app's alias, `open -g -j -a Spotify` on macOS), polls the
+  device list every second for up to 25 s and moves playback to the new computer. Rapid presses
+  share one attempt, Spotify is launched at most once per 30 s, and sign-out cancels the wait. The
+  launch command takes no input from the UI.
 - **Sign-in on desktop** opens the consent page in the user's normal browser (already logged in to
   Spotify), receives the redirect on the loopback listener, and completes PKCE inside the app.
 - **Columnar history.** 200k plays take ~4 MB as typed arrays instead of ~40 MB as objects; full

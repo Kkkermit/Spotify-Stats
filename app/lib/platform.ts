@@ -132,6 +132,23 @@ export async function setWindowEffect(effect: DesktopEffect): Promise<void> {
 	}
 }
 
+export type LaunchResult = { ok: true; via: string } | { ok: false; reason: "not_installed" | "failed" | "unsupported"; message?: string };
+
+/**
+ * Desktop only: start the Spotify app hidden (minimised to the tray, no window), so there is
+ * something to play on. See src-tauri/src/spotify_app.rs.
+ */
+export async function launchSpotifyHidden(): Promise<LaunchResult> {
+	if (!IS_DESKTOP) return { ok: false, reason: "unsupported" };
+	try {
+		const via = await invoke<string>("spotify_launch_hidden");
+		return { ok: true, via };
+	} catch (err) {
+		const message = typeof err === "string" ? err : err instanceof Error ? err.message : "";
+		return message === "not_installed" ? { ok: false, reason: "not_installed" } : { ok: false, reason: "failed", message };
+	}
+}
+
 /**
  * Zoom the whole desktop webview, like browser zoom: text, images and layout all scale and
  * the layout reflows for the smaller or larger viewport. Returns false on the web.

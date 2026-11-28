@@ -53,23 +53,43 @@ export interface FileResult {
 	duplicates: number;
 	podcasts: number;
 	ignored: number;
+	error?: string;
 }
+
+const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+const TRACK_URI = /^spotify:track:[A-Za-z0-9]{22}$/;
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** Hard limits so a hostile or corrupt export can't exhaust memory. */
+export const LIMITS = {
+	/** Largest single JSON file / zip entry we will read (Spotify's files are ~10-15 MB). */
+	fileBytes: 150 * 1024 * 1024,
+	/** Total uncompressed bytes read from one import. */
+	totalBytes: 1.5 * 1024 * 1024 * 1024,
+	/** Plays accepted in one import (a heavy lifetime is ~500k). */
+	records: 3_000_000,
+};
 
 export function ingestRecords(name: string, records: unknown, builder: DatasetBuilder): FileResult {
 	const kind = detectKind(records);
 	const result: FileResult = { name, kind, added: 0, duplicates: 0, podcasts: 0, ignored: 0 };
 	if (kind === "unknown" || !Array.isArray(records)) return result;
-	const before = { added: builder.added, dup: builder.duplicates };
+	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced };
 
 	for (const r of records as Raw[]) {
+		if (builder.added >= LIMITS.records) {
+			result.ignored++;
+			continue;
+		}
 		if (!r || typeof r !== "object") {
 			result.ignored++;
 			continue;
 		}
 		if (kind === "extended") {
-			const ms = Number(r.ms_played) || 0;
-			if (!r.master_metadata_track_name) {
-				if (r.episode_name || r.audiobook_title || r.spotify_episode_uri) {
+			const ms = typeof r.ms_played === "number" ? r.ms_played : 0;
+			const track = str(r.master_metadata_track_name);
+			if (!track) {
+				if (str(r.episode_name) || str(r.audiobook_title) || str(r.spotify_episode_uri)) {
 					builder.addPodcast(ms);
 					result.podcasts++;
 				} else result.ignored++;
@@ -81,34 +101,38 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 			if (r.offline === true) flags |= FLAG.offline;
 			if (r.incognito_mode === true) flags |= FLAG.incognito;
 			if (r.reason_end === "trackdone") flags |= FLAG.completed;
+			const uri = str(r.spotify_track_uri);
+			const country = str(r.conn_country);
 			const play: RawPlay = {
-				ts: Date.parse(r.ts),
+				ts: Date.parse(str(r.ts) ?? ""),
 				ms,
-				track: String(r.master_metadata_track_name),
-				artist: String(r.master_metadata_album_artist_name ?? "Unknown artist"),
-				album: String(r.master_metadata_album_album_name ?? "Unknown album"),
-				uri: typeof r.spotify_track_uri === "string" ? r.spotify_track_uri : null,
+				track,
+				artist: str(r.master_metadata_album_artist_name) ?? "Unknown artist",
+				album: str(r.master_metadata_album_album_name) ?? "Unknown album",
+				uri: uri && TRACK_URI.test(uri) ? uri : null,
 				flags,
 				platform: normalizePlatform(r.platform),
-				country: typeof r.conn_country === "string" && r.conn_country !== "ZZ" ? r.conn_country : null,
+				country: country && COUNTRY.test(country) ? country : null,
 			};
 			builder.add(play);
 		} else {
-			const ms = Number(r.msPlayed) || 0;
-			if (r.podcastName || r.episodeName) {
+			const ms = typeof r.msPlayed === "number" ? r.msPlayed : 0;
+			if (str(r.podcastName) || str(r.episodeName)) {
 				builder.addPodcast(ms);
 				result.podcasts++;
 				continue;
 			}
-			if (!r.trackName) {
+			const track = str(r.trackName);
+			const end = str(r.endTime);
+			if (!track || !end) {
 				result.ignored++;
 				continue;
 			}
 			builder.add({
-				ts: parseAccountTime(String(r.endTime)),
+				ts: parseAccountTime(end),
 				ms,
-				track: String(r.trackName),
-				artist: String(r.artistName ?? "Unknown artist"),
+				track,
+				artist: str(r.artistName) ?? "Unknown artist",
 				album: "Unknown album",
 				uri: null,
 				flags: 0,
@@ -117,8 +141,8 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 			});
 		}
 	}
-	result.added = builder.added - before.added;
-	result.duplicates = builder.duplicates - before.dup;
+	result.added = builder.added - before.added - (builder.replaced - before.replaced);
+	result.duplicates = builder.duplicates - before.dup + (builder.replaced - before.replaced);
 	return result;
 }
 
@@ -129,21 +153,35 @@ export function isHistoryFile(name: string): boolean {
 	return /^(Streaming_History_Audio|StreamingHistory|endsong)/i.test(base) && !/video/i.test(base);
 }
 
-/** List a zip's entries without decompressing them. */
-export function zipEntries(data: Uint8Array): string[] {
-	const names: string[] = [];
+export interface ZipEntry {
+	name: string;
+	/** Uncompressed size claimed by the zip header (checked before anything is allocated). */
+	size: number;
+}
+
+/** List a zip's entries (unique names only) without decompressing them. */
+export function zipEntries(data: Uint8Array): ZipEntry[] {
+	const entries = new Map<string, ZipEntry>();
 	unzipSync(data, {
 		filter: (file) => {
-			names.push(file.name);
+			if (!entries.has(file.name)) entries.set(file.name, { name: file.name, size: file.originalSize });
 			return false;
 		},
 	});
-	return names;
+	return [...entries.values()];
 }
 
-/** Decompress a single entry (keeps peak memory to one file at a time). */
+/** Decompress a single entry (keeps peak memory to one file at a time). Refuses oversized entries. */
 export function readZipEntry(data: Uint8Array, name: string): Uint8Array | undefined {
-	return unzipSync(data, { filter: (file) => file.name === name })[name];
+	let seen = false;
+	const out = unzipSync(data, {
+		filter: (file) => {
+			if (file.name !== name || seen || file.originalSize > LIMITS.fileBytes) return false;
+			seen = true;
+			return true;
+		},
+	});
+	return out[name];
 }
 
 export function kindLabel(kind: SourceKind | ExportKind): string {

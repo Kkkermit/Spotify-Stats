@@ -10,7 +10,7 @@ import { datasetBytes } from "../history/db";
 import { FLAG, type Dataset } from "../history/dataset";
 import type { FileResult } from "../history/parse";
 import { kindLabel } from "../history/parse";
-import { importFiles, useHistory, type ImportProgress } from "../history/store";
+import { cancelImport, importFiles, useHistory, type ImportProgress } from "../history/store";
 import { cn } from "../lib/cn";
 import { SPOTIFY_DATA_REQUEST_URL } from "../lib/env";
 import { formatDate, formatListening, formatNumber, formatRelative } from "../lib/format";
@@ -20,7 +20,11 @@ import { useAuth } from "../spotify/auth";
 import { useMe } from "../spotify/queries";
 
 function toCsv(ds: Dataset): string {
-	const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+	// Neutralise spreadsheet formulas (CSV injection) and quote fields that need it.
+	const esc = (raw: string) => {
+		const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+		return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+	};
 	const lines = ["played_at,track,artist,album,ms_played,spotify_uri,skipped,shuffle,platform,country"];
 	for (let i = 0; i < ds.ts.length; i++) {
 		const t = ds.tracks[ds.track[i]];
@@ -31,11 +35,11 @@ function toCsv(ds: Dataset): string {
 				esc(ds.artists[t.a]),
 				esc(ds.albums[t.al]),
 				ds.ms[i],
-				t.u ?? "",
+				esc(t.u ?? ""),
 				ds.flags[i] & FLAG.skipped ? 1 : 0,
 				ds.flags[i] & FLAG.shuffle ? 1 : 0,
 				esc(ds.platforms[ds.platform[i]] ?? ""),
-				ds.countries[ds.country[i]] ?? "",
+				esc(ds.countries[ds.country[i]] ?? ""),
 			].join(","),
 		);
 	}
@@ -65,8 +69,11 @@ export default function ImportPage() {
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 
+	const busyRef = useRef(false);
 	const run = async (files: File[]) => {
-		if (!owner || !files.length) return;
+		// One import at a time: a second drop while busy is ignored.
+		if (!owner || !files.length || busyRef.current) return;
+		busyRef.current = true;
 		setBusy(true);
 		setError(null);
 		setResults(null);
@@ -76,8 +83,11 @@ export default function ImportPage() {
 			const added = res.reduce((n, r) => n + r.added, 0);
 			toast(added ? `Imported ${formatNumber(added)} plays` : "No new plays found", { tone: added ? "success" : "info", description: `${formatNumber(ds.ts.length)} plays in your history` });
 		} catch (err) {
-			setError((err as Error).message);
+			const message = (err as Error).message;
+			if (message === "Import cancelled.") toast("Import cancelled", { description: "Your history wasn't changed." });
+			else setError(message);
 		} finally {
+			busyRef.current = false;
 			setBusy(false);
 			setProgress(null);
 		}
@@ -86,6 +96,7 @@ export default function ImportPage() {
 	const onDrop = (e: DragEvent) => {
 		e.preventDefault();
 		setDragging(false);
+		if (busy) return;
 		void run(Array.from(e.dataTransfer.files));
 	};
 
@@ -129,6 +140,9 @@ export default function ImportPage() {
 								<div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-3">
 									<div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${progress ? ((progress.index + 1) / progress.count) * 100 : 5}%` }} />
 								</div>
+								<Button variant="ghost" size="sm" className="mt-4" onClick={cancelImport}>
+									Cancel import
+								</Button>
 							</div>
 						) : (
 							<>
@@ -180,7 +194,7 @@ export default function ImportPage() {
 										{results.map((r) => (
 											<tr key={r.name} className="border-t border-line">
 												<td className="max-w-48 truncate py-2 pr-4 font-medium">{r.name}</td>
-												<td className="py-2 pr-4 text-muted">{kindLabel(r.kind)}</td>
+												<td className="py-2 pr-4 text-muted">{r.error ?? kindLabel(r.kind)}</td>
 												<td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.added)}</td>
 												<td className="py-2 text-right text-muted tabular-nums">{formatNumber(r.duplicates)}</td>
 											</tr>

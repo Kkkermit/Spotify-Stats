@@ -13,7 +13,7 @@ const extended = (ts: string, track: string, artist: string, ms: number, extra: 
 	master_metadata_track_name: track,
 	master_metadata_album_artist_name: artist,
 	master_metadata_album_album_name: `${artist} LP`,
-	spotify_track_uri: `spotify:track:${track.replace(/\W/g, "")}`,
+	spotify_track_uri: `spotify:track:${track.replace(/\W/g, "").padEnd(22, "0").slice(0, 22)}`,
 	platform: "Windows 10 (10.0.19045; x64)",
 	conn_country: "GB",
 	reason_end: "trackdone",
@@ -82,7 +82,7 @@ describe("export parsing", () => {
 		expect(second).toMatchObject({ added: 0, duplicates: 1 });
 		const ds = b.finish();
 		expect(ds.ts.length).toBe(1);
-		expect(ds.tracks[0].u).toBe("spotify:track:SongA");
+		expect(ds.tracks[0].u).toBe("spotify:track:SongA00000000000000000");
 	});
 
 	it("streams files out of a zip one entry at a time", () => {
@@ -90,7 +90,9 @@ describe("export parsing", () => {
 			"Spotify Extended Streaming History/Streaming_History_Audio_2024.json": strToU8(JSON.stringify([extended("2024-01-01T10:00:00Z", "A", "B", 1000)])),
 			"Spotify Extended Streaming History/ReadMeFirst.pdf": strToU8("pdf"),
 		});
-		const names = zipEntries(zip).filter(isHistoryFile);
+		const names = zipEntries(zip)
+			.filter((e) => isHistoryFile(e.name))
+			.map((e) => e.name);
 		expect(names).toEqual(["Spotify Extended Streaming History/Streaming_History_Audio_2024.json"]);
 		const text = new TextDecoder().decode(readZipEntry(zip, names[0]));
 		expect(JSON.parse(text)).toHaveLength(1);
@@ -111,7 +113,7 @@ describe("dataset", () => {
 
 	it("merges recently played without double counting exported plays", () => {
 		const base = build([extended("2024-05-01T12:03:20Z", "Song A", "Band", 200_000)]);
-		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
+		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
 		const plays: RecentPlay[] = [
 			{ playedAt: "2024-05-01T12:00:00Z", track, context: null }, // same play, reported at start time
 			{ playedAt: "2024-05-01T13:00:00Z", track, context: null }, // a new play

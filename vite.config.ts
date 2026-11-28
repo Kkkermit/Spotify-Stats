@@ -1,11 +1,44 @@
-import { defineConfig } from "vite";
+import { createHash } from "node:crypto";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+
+/**
+ * Content Security Policy for hosted web builds (the desktop app gets its CSP from Tauri).
+ * The inline theme-bootstrap script is allowed by hash, never by 'unsafe-inline'.
+ */
+function webCsp(): Plugin {
+	return {
+		name: "spotify-stats-web-csp",
+		apply: "build",
+		transformIndexHtml(html) {
+			if (process.env.TAURI_ENV_PLATFORM) return html;
+			const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+				(m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
+			);
+			const policy = [
+				"default-src 'self'",
+				`script-src 'self' ${hashes.join(" ")} https://sdk.scdn.co`,
+				"style-src 'self' 'unsafe-inline'",
+				"img-src 'self' data: blob: https://*.scdn.co https://*.spotifycdn.com https://*.fbsbx.com https://*.fbcdn.net",
+				"font-src 'self' data:",
+				"connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com",
+				"media-src 'self' blob: https://*.scdn.co https://*.spotifycdn.com",
+				"frame-src https://open.spotify.com https://sdk.scdn.co",
+				"worker-src 'self' blob:",
+				"object-src 'none'",
+				"base-uri 'none'",
+				"form-action 'none'",
+			].join("; ");
+			return html.replace("<head>", `<head>\n\t\t<meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+		},
+	};
+}
 
 // Spotify no longer accepts "localhost" redirect URIs, so the dev server is pinned to the
 // loopback IP literal. Register http://127.0.0.1:5173/callback in the Spotify dashboard.
 export default defineConfig({
-	plugins: [react(), tailwindcss()],
+	plugins: [react(), tailwindcss(), webCsp()],
 	clearScreen: false,
 	server: {
 		host: "127.0.0.1",

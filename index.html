@@ -15,13 +15,13 @@
 			// Apply the saved theme before first paint so there is no flash of the wrong colours.
 			try {
 				var s = JSON.parse(localStorage.getItem("ss.settings") || "{}").state || {};
-				var t = s.theme || "midnight";
+				var t = /^(midnight|oled|forest|light|contrast|system)$/.test(s.theme) ? s.theme : "midnight";
 				if (t === "system") t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "midnight";
 				var r = document.documentElement;
 				r.dataset.theme = t;
 				r.dataset.scheme = t === "light" ? "light" : "dark";
-				r.dataset.accent = s.accent || "lime";
-				r.dataset.transparent = String(!!s.transparency);
+				r.dataset.accent = /^(lime|emerald|mint|white)$/.test(s.accent) ? s.accent : "lime";
+				r.dataset.transparent = String(s.transparency === true);
 			} catch (e) {}
 		</script>
 	</head>

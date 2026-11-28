@@ -64,8 +64,18 @@ export function formatAgo(t: number, now = Date.now()): string {
 	return rtf.format(-Math.floor(months / 12), "year");
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDate(date: Date | number, opts: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
-	return new Intl.DateTimeFormat(undefined, opts).format(date);
+	// Building a formatter is slow next to using one; lists and calendars format hundreds of dates.
+	const key = JSON.stringify(opts);
+	let f = dateFormats.get(key);
+	if (!f) {
+		f = new Intl.DateTimeFormat(undefined, opts);
+		if (dateFormats.size > 64) dateFormats.clear();
+		dateFormats.set(key, f);
+	}
+	return f.format(date);
 }
 
 /** Spotify release dates are calendar dates ("1999", "1999-03", "1999-03-04"), not instants. */

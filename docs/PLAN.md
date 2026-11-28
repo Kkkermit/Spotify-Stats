@@ -1,0 +1,192 @@
+# Spotify Stats: plan, tech stack and architecture
+
+This document is the blueprint for the app: what it does, why it is built this way, how the
+pieces fit together, and where it goes next.
+
+## 1. Goals
+
+| Goal | How it is met |
+| --- | --- |
+| Installable **Rust desktop app** (a `.exe` on Windows 11) | Tauri 2: Rust shell + the system WebView (WebView2). NSIS/MSI installers. |
+| Sign in with Spotify | OAuth 2.0 Authorization Code + **PKCE** (no client secret anywhere). |
+| Full stats: minutes listened, top songs/artists, recent plays, most/least played | Spotify top lists + recently played + **imported data export** for lifetime stats. |
+| Playlists: read, search, browse | Every playlist + liked songs, filter, sort, in-playlist search, per-playlist stats. |
+| Control Spotify: play, skip, whole playlists, shuffle, repeat, snippets | Spotify Connect via the Web API, optional in-app Web Playback SDK, 30-second previews. |
+| Artwork everywhere | Right-sized Spotify images (64/300/640 px) with lazy loading. |
+| Import the whole account history | Drag-and-drop the Spotify privacy export (zip/json), parsed in a Web Worker. |
+| Good styling, animation, accessibility, all screen sizes | Design tokens, 5 themes, 4 green accents, motion that respects reduced-motion, WCAG 2.1 AA checks in CI, phone → 4K layouts. |
+| Themeable transparency | Transparent background on/off + 0–90 % slider; Windows 11 Mica/Acrylic behind the window. |
+| Low RAM / CPU / GPU | WebView2 instead of Electron, code-splitting, virtual lists, columnar history, gentle polling, performance mode. |
+| Safe for a public GitHub repo | No secrets in code, `.env*` ignored, CI with read-only permissions, synthetic demo data. |
+
+## 2. Spotify platform constraints (as of late 2026)
+
+These shape the design, so they are worth stating up front.
+
+- **No "total minutes listened" endpoint.** The Web API only gives top items (3 time ranges) and the
+  last 50 plays. Lifetime minutes therefore come from Spotify's **privacy data export**, which the app
+  imports. The app also logs new plays from "recently played" while it runs, so history builds up
+  automatically.
+- **February 2026 Development Mode changes.** For apps in Development Mode (every self-created app):
+  the app owner needs Premium, at most **5 users** can be added, and several fields and endpoints were
+  removed: `popularity` (tracks/artists/albums), `followers`, user `country`/`product`/`email`, batch
+  lookups, artist top tracks, other users' profiles and playlists. Playlist objects now use
+  `items`/`item` instead of `tracks`/`track`, and library writes moved to `/me/library`. The app's
+  normalisers accept both old and new shapes, and every removed field is optional in the UI
+  (e.g. "mainstream score" explains why it is unavailable).
+- **Redirect URIs** must be HTTPS or a loopback IP literal. `localhost` is rejected, so the dev server
+  runs on `127.0.0.1` and the desktop app listens on `127.0.0.1:43821`.
+- **Playback control requires Premium** (a rule for all third-party apps). Without Premium, the app
+  still shows all stats, previews tracks and opens them in Spotify.
+- **Preview MP3s** were deprecated for new apps (Nov 2024), so snippets use Spotify's official embed
+  player, falling back from `preview_url` when present.
+- Because of the 5-user limit, the app is **bring-your-own Client ID**: each person creates a free
+  Spotify developer app and pastes its (public) Client ID on first run.
+
+## 3. Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Desktop shell | **Tauri 2 (Rust)** | Native `.exe`, ~5 MB binary, uses WebView2 already on Windows 11 (no bundled Chromium like Electron), Mica/Acrylic, tray, single-instance. |
+| Rust crates | `tauri`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, `tauri-plugin-window-state`, `tiny_http`, `serde` | Minimal: OAuth loopback listener, tray, window state. Release profile uses LTO, `opt-level = "s"`, stripped symbols. |
+| UI | **React 19 + TypeScript 6** | Mature, accessible component model; strict types end to end. |
+| Build | **Vite 8** (Rolldown) | Fast builds, per-route code splitting, vendor chunks for caching. |
+| Styling | **Tailwind CSS 4** + CSS variables | Design tokens per theme/accent; transparency via `color-mix()`; container queries for list layouts. |
+| Routing | React Router 7 | Lazy routes, `aria-current` nav links. |
+| Server state | TanStack Query 5 | Caching (5 min stale / 15 min GC), retries, no refetch-on-focus storms. |
+| Client state | Zustand 5 | Tiny stores for auth, player, settings (persisted), history, toasts. |
+| Lists | TanStack Virtual | 10,000-track playlists render ~20 rows. |
+| Motion | Framer Motion (LazyMotion `domAnimation`) + CSS keyframes | Entrance/exit transitions; globally disabled for reduced motion. |
+| Storage | IndexedDB (`idb`) | Listening history stored as typed arrays. |
+| Zip | `fflate` | Small, fast, decompresses one file at a time. |
+| Icons / font | Lucide (tree-shaken), Figtree (bundled, offline) | Consistent icons; no network font loads in the desktop app. |
+| Charts | Hand-built SVG | Tiny, accessible (table view for every chart, keyboard crosshair), validated colour palette. |
+| Tests | Vitest + Testing Library, Playwright + axe-core | Unit, component, end-to-end on 3 screen sizes with accessibility scans. |
+| CI | GitHub Actions | Lint/type/test/build/E2E; Rust fmt + clippy; Windows/macOS/Linux installers. |
+
+## 4. Architecture
+
+```
+┌──────────────────────── Spotify Stats.exe (Rust, Tauri 2) ─────────────────────────┐
+│  main window (frameless, transparent, Mica)   tray icon (play/pause/next/prev)      │
+│  OAuth loopback listener 127.0.0.1:43821      single instance · window state       │
+│                       │ events / commands (IPC)                                     │
+│  ┌──────────────────── WebView2 ─────────────────────────────────────────────────┐ │
+│  │ React UI (pages, player bar, charts)                                         │ │
+│  │   ├─ spotify/  auth (PKCE) · client (401 refresh, 429 backoff) · normalisers   │ │
+│  │   ├─ player/   Connect controls · Web Playback SDK (optional) · previews       │ │
+│  │   ├─ history/  IndexedDB columnar store · import Web Worker · recent sync      │ │
+│  │   └─ analytics/ pure functions over typed arrays                              │ │
+│  └──────────────────────────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────┬──────────────────────────────────────────────┘
+                                       │ HTTPS (only)
+                     accounts.spotify.com · api.spotify.com · i.scdn.co
+```
+
+Key decisions:
+
+- **The app is a remote, not a player.** Music plays in the Spotify app (or any Connect device), so
+  playback costs this app almost nothing. Optional in-browser playback uses Spotify's SDK; it needs
+  DRM (Widevine) that desktop WebViews usually lack, so the desktop app controls the Spotify app.
+- **Sign-in on desktop** opens the consent page in the user's normal browser (already logged in to
+  Spotify), receives the redirect on the loopback listener, and completes PKCE inside the app.
+- **Columnar history.** 200k plays take ~4 MB as typed arrays instead of ~40 MB as objects; full
+  lifetime analytics run as tight loops in milliseconds. Imports run in a Web Worker, reading a zip one
+  entry at a time to keep peak memory low.
+- **Demo mode** is a complete mock of the Spotify API (fictional catalogue, generated artwork, a
+  simulated player and ~3 years of synthetic history). It powers the "Explore the demo" journey and all
+  end-to-end tests.
+
+## 5. User journeys
+
+1. **First run** → Landing → *Connect Spotify* → Setup (create Spotify app, copy the redirect URI,
+   paste Client ID, validated) → browser consent → back in the app on **Overview**.
+2. **Just looking** → Landing → *Explore the demo* → the whole app with sample data; *Use my Spotify*
+   is always one click away.
+3. **Daily check-in** → Overview: now playing (with controls), 30-day minutes and plays with deltas,
+   top artist, streak, top tracks, recent plays, listening clock.
+4. **Charts** → Top charts → Tracks / Artists / Albums / Genres & eras × 4 weeks / 6 months / 1 year,
+   with rank movement, play all, shuffle.
+5. **Deep dive** → Import history → drop the Spotify zip → Insights: lifetime totals, listening over
+   time, heatmap, top lists by time or plays, records, habits, devices, countries, discovery, least
+   played, forgotten favourites, year by year.
+6. **Library** → Library → filter/sort playlists → playlist → search inside, sort by any column, stats
+   panel, play from any track, shuffle the whole playlist.
+7. **Listening** → player bar or Now playing: play/pause, previous/next, shuffle, repeat
+   (off/all/one), seek, volume, device switching, queue, 30-second previews, tray controls.
+8. **Make it yours** → Settings: theme, accent, transparency + slider, blur, album-art glow, window
+   material (Mica/Acrylic), animations, performance mode, default range, preview volume, tray.
+
+## 6. Analytics catalogue
+
+From Spotify's top lists (no import needed): top tracks/artists per range, rank movement, albums ranked
+from top tracks, genre breakdown, release decades, average release year, track length, explicit share,
+artist variety, rising/loyal/fading tracks and artists, most/least globally popular (when Spotify still
+provides popularity), recent-plays listening time and clock.
+
+From listening history (import + auto-logged plays): total time (minutes/hours/days), plays (30 s+),
+unique tracks/artists/albums, active days, average per active day, longest and current streak, skip
+rate, shuffle and offline share, listening over time (auto day/week/month/year buckets), weekday × hour
+heatmap, top tracks/artists/albums by time or plays, records (biggest day, longest session, obsession),
+sessions, devices, countries, discovery (new artists/tracks per month), played-once tracks, one-play
+artists, forgotten favourites, most skipped tracks, per-artist history (first listen, rank, monthly
+chart), year by year, podcast minutes, CSV export.
+
+## 7. Performance budget (measured)
+
+| Metric | Result |
+| --- | --- |
+| Initial JS (gzip) | ~178 KB: React 68, router 31, motion 33, query 20, app 26. Each page loads on demand (1–6 KB). |
+| JS heap after visiting every page | 43–54 MB (Playwright, Chromium). |
+| History storage | ≤ 19 bytes per play in memory (checked in tests). |
+| Full-history analytics (24k plays, 6 analyses) | well under the 1.5 s test budget; typically tens of ms. |
+| Network while idle | One small player poll every 5 s while visible, 30 s when hidden; recently-played sync every 15 min. |
+| GPU | Blur and glow only when transparency is on; performance mode removes them; reduced motion stops animation. |
+| Desktop binary | 5.3 MB release executable (LTO, size-optimised, stripped); 2.5 MB Linux package. |
+| Desktop shell memory | ~48 MB private for the Rust process. |
+| Idle CPU | 0.0 % across all app processes after the UI settles. |
+
+The desktop numbers were measured on Linux (WebKitGTK) in a container without a GPU, where the web
+content process also holds software-rendering buffers (~240–385 MB private depending on the page). On
+Windows 11, WebView2 renders on the GPU instead, so check Task Manager for your own figures; on a
+Ryzen 5 7600X / 32 GB / RTX 4070 the load is negligible either way.
+
+## 8. Accessibility
+
+WCAG 2.1 AA is checked automatically with axe on every page at three screen sizes. Built in: skip
+link, landmarks, focus moved to each page's heading on navigation with a screen-reader announcement,
+visible focus rings, accessible menus/dialogs/switches/radio groups, keyboard shortcuts (`?` lists
+them), every chart has a data-table twin and keyboard exploration, label-in-name compliance, reduced
+motion (system or manual), a high-contrast theme, and contrast-checked colour tokens (muted text ≥ 7:1,
+subtle ≥ 4.5:1).
+
+## 9. Security & privacy
+
+PKCE only, with no client secret. `state` is validated on every callback. Tokens stay in the app's
+local storage on the device. The loopback listener binds `127.0.0.1` only, handles one request and
+times out after five minutes. A strict Content Security Policy allows only Spotify hosts. There's no
+backend, analytics or telemetry. Imports never leave the machine. The repo contains no secrets: `.env*`
+is ignored and CI needs none.
+
+## 10. Testing strategy
+
+- **Unit (Vitest):** PKCE (RFC 7636 vector), token exchange/refresh (single-flight, revoked refresh →
+  sign-out), API client (401 refresh, 429 Retry-After, error mapping, paging), 2026 normaliser shapes,
+  export parsing (both formats, zips, de-duplication), recently-played merge, analytics maths, top-list
+  insights, formatting, transparency maths.
+- **Component:** landing, demo dashboard, theme application.
+- **End-to-end (Playwright, demo mode, desktop/tablet/phone):** every route renders with no errors, no
+  horizontal scroll, axe clean; player controls; device switching; previews; virtualised playlist,
+  search and stats; playlist filtering; history import; settings persistence; keyboard shortcuts; skip
+  link; memory budget.
+- **Rust:** `cargo fmt`, `clippy -D warnings`, release builds for Windows, macOS and Linux in CI.
+
+## 11. Roadmap
+
+| Phase | Items |
+| --- | --- |
+| **1.0 (this release)** | Everything above. |
+| 1.1 | Auto-updates (`tauri-plugin-updater` with signed releases), tokens in Windows Credential Manager (`keyring`), code-signed installer (removes the SmartScreen prompt). |
+| 1.2 | Like/unlike via `/me/library`, add to playlist, global media hotkeys, compact always-on-top mini player window, start with Windows (optional). |
+| 1.3 | Shareable "year in review" cards (export PNG), compare two periods side by side, playlist tools (find duplicates, sort and save). |
+| Later | Apply for Spotify Extended Quota (removes the 5-user limit; needs an organisation), localisation. |

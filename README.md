@@ -1,0 +1,132 @@
+<p align="center">
+  <img src="public/logo.svg" alt="" width="112" height="112" />
+</p>
+
+<h1 align="center">Spotify Stats</h1>
+
+<p align="center">
+  Your Spotify, by the numbers. A fast, private desktop app for Windows, macOS and Linux that
+  shows every stat Spotify shares, turns your full listening history into insights, and controls
+  playback.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.webp" alt="Overview: now playing, 30-day listening time, plays, top artist, streak, top tracks and recent plays" width="900" />
+</p>
+
+## Features
+
+- **Stats:** top tracks, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes, release decades, explicit share and artist variety.
+- **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap, records, skips, devices, countries, discovery, least-played and forgotten favourites, and year-by-year totals. New plays are logged automatically while the app runs.
+- **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
+- **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts.
+- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, and a transparent background with a 0–90 % slider (Windows 11 Mica/Acrylic on desktop).
+- **Accessible and light:** WCAG 2.1 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
+- **Private:** no servers and no tracking. Your data stays on your computer.
+
+<p align="center">
+  <img src="docs/screenshots/insights.webp" alt="Insights: lifetime listening time, plays, streaks, skip rate and listening-over-time chart" width="440" />
+  <img src="docs/screenshots/playlist.webp" alt="Playlist page with search, sort and track list" width="440" />
+</p>
+
+## Install (Windows 11)
+
+1. Open the **Actions** tab → **Desktop app** workflow → latest run → download `spotify-stats-Windows`.
+   (Tagged releases also appear under **Releases**.)
+2. Run `Spotify Stats_<version>_x64-setup.exe`. It installs per-user (no admin needed) and offers a
+   desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may show
+   *More info → Run anyway*.
+3. Launch **Spotify Stats** and follow the one-time setup below, or click **Explore the demo**.
+
+## One-time Spotify setup (about 2 minutes)
+
+Spotify requires each app to have its own Client ID, and because this app has no server you create a
+free one. The app walks you through it:
+
+1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → **Create app**.
+2. Add the Redirect URI shown in the app:
+   - Desktop app: `http://127.0.0.1:43821/callback`
+   - Browser dev mode: `http://127.0.0.1:5173/callback`
+
+   Tick **Web API** and **Web Playback SDK**.
+3. Under **User Management**, add the Spotify account(s) that will use it (Development Mode allows up
+   to 5; the app owner needs Premium).
+4. Paste the **Client ID** into the app. It's a public identifier; there is **no client secret**
+   (the app uses the PKCE flow).
+
+To get lifetime stats, request your data at
+[spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose *Extended streaming
+history*), then drop the zip onto the app's **Import history** page.
+
+## Build from source
+
+Prerequisites on Windows 11:
+
+- [Node.js 22 LTS](https://nodejs.org/)
+- [Rust](https://rustup.rs/) (default MSVC toolchain)
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**
+- WebView2 (already part of Windows 11)
+
+```powershell
+git clone https://github.com/kkkermit/spotify-stats.git
+cd spotify-stats
+npm ci
+
+npm run desktop:dev     # run the desktop app with hot reload
+npm run desktop:build   # build the installer
+```
+
+The build produces:
+
+- `src-tauri\target\release\spotify-stats.exe` (portable app)
+- `src-tauri\target\release\bundle\nsis\Spotify Stats_1.0.0_x64-setup.exe` (installer)
+- `src-tauri\target\release\bundle\msi\Spotify Stats_1.0.0_x64_en-US.msi`
+
+macOS and Linux work the same way; see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+### Browser mode (development)
+
+```bash
+npm run dev    # http://127.0.0.1:5173 (use 127.0.0.1; Spotify rejects "localhost")
+```
+
+Optionally copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID` to skip the setup screen.
+
+### Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Web dev server |
+| `npm run desktop:dev` / `desktop:build` | Desktop app dev / installers |
+| `npm run typecheck` · `lint` · `test` | TypeScript, ESLint, Vitest |
+| `npm run e2e` | Playwright end-to-end + axe accessibility (demo mode, 3 screen sizes) |
+| `npm run check` | Everything except E2E |
+
+## Project structure
+
+```
+app/
+  analytics/    pure stats functions (history + top lists)
+  components/   UI kit, charts, media, player, layout
+  history/      IndexedDB store, export parsers, import worker, recently-played sync
+  pages/        one file per route (lazy-loaded)
+  player/       playback store, Web Playback SDK, previews
+  settings/     preferences + theme application
+  spotify/      PKCE auth, API client, normalisers, React Query hooks, demo-mode mock API
+src-tauri/      Rust desktop shell (window, tray, OAuth loopback listener)
+e2e/            Playwright tests
+docs/PLAN.md    plan, tech stack, architecture, roadmap
+```
+
+## Good to know
+
+- Spotify's February 2026 rules removed popularity scores, follower counts and some endpoints for
+  Development Mode apps. The app degrades gracefully and explains anything unavailable.
+- Playback control needs Spotify Premium (a Spotify rule for every third-party app). Without it you
+  still get all stats, previews and "open in Spotify".
+
+## License & disclaimer
+
+Apache-2.0. Spotify Stats is an independent project and is **not affiliated with, endorsed by or
+sponsored by Spotify AB**. Spotify is a trademark of Spotify AB. Demo-mode artists, tracks and artwork
+are fictional and generated.

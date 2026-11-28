@@ -1,5 +1,22 @@
-import { Award, CalendarDays, Clock3, Compass, Disc3, Flame, Headphones, Mic2, Music2, Repeat, SkipForward, Sparkles, Timer, TrendingDown, TrendingUp, Upload } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import {
+	Award,
+	CalendarDays,
+	Clock3,
+	Compass,
+	Disc3,
+	Flame,
+	Headphones,
+	Mic2,
+	Music2,
+	Repeat,
+	SkipForward,
+	Sparkles,
+	Timer,
+	TrendingDown,
+	TrendingUp,
+	Upload,
+} from "lucide-react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import * as H from "../analytics/history";
 import { popularityExtremes, tasteShift } from "../analytics/topLists";
 import { ChartFrame } from "../components/charts/ChartFrame";
@@ -7,14 +24,24 @@ import { AreaChart, BarList, ColumnChart, Heatmap, SplitBar, StatTile } from "..
 import { Artwork } from "../components/media/Artwork";
 import { ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { EmptyState, Notice, SkeletonRows, Spinner } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Notice, SkeletonRows, Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
-import { FLAG, rangeIndices, type Dataset } from "../history/dataset";
+import { FLAG, rangeIndices, UNKNOWN, type Dataset } from "../history/dataset";
 import { useHistory } from "../history/store";
-import { formatCompact, formatDate, formatListening, formatNumber, formatPercent, hourLabel, pluralize, WEEKDAYS_SHORT } from "../lib/format";
+import {
+	formatCompact,
+	formatDate,
+	formatListening,
+	formatNumber,
+	formatPercent,
+	hourLabel,
+	pluralize,
+	WEEKDAYS_SHORT,
+} from "../lib/format";
 import { useTopArtists, useTopTracks } from "../spotify/queries";
 import type { Track } from "../spotify/types";
 import { Link } from "react-router";
+import { cn } from "../lib/cn";
 
 type Tab = "history" | "taste";
 
@@ -30,7 +57,11 @@ export default function Insights() {
 			<PageHeader
 				eyebrow="Analytics"
 				title="Insights"
-				description={has ? "Deep stats from your listening history and Spotify's top lists." : "Stats from Spotify's top lists. Import your history for lifetime minutes and much more."}
+				description={
+					has
+						? "Deep stats from your listening history and Spotify's top lists."
+						: "Stats from Spotify's top lists. Import your history for lifetime minutes and much more."
+				}
 				actions={
 					has ? (
 						<Segmented
@@ -55,11 +86,16 @@ export default function Insights() {
 				<>
 					{!has ? (
 						<div className="card mb-8 flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
-							<span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+							<span
+								aria-hidden
+								className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text"
+							>
 								<Upload className="size-5" />
 							</span>
 							<p className="flex-1 text-sm leading-relaxed text-muted">
-								<strong className="text-fg">Unlock the full picture.</strong> Your Spotify data export adds lifetime listening time, a listening heatmap, streaks, skips, devices, countries, discovery and year-by-year stats.
+								<strong className="text-fg">Unlock the full picture.</strong> Your Spotify data export adds lifetime
+								listening time, a listening heatmap, streaks, skips, devices, countries, discovery and year-by-year
+								stats.
 							</p>
 							<ButtonLink to="/import" size="sm">
 								Import history
@@ -80,7 +116,11 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 	const [presetId, setPresetId] = useState("all");
 	const [rankBy, setRankBy] = useState<H.RankBy>("ms");
 	const [now] = useState(() => Date.now());
-	const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+	// Controls update instantly; the heavy figures follow in a deferred render.
+	const deferredPresetId = useDeferredValue(presetId);
+	const deferredRankBy = useDeferredValue(rankBy);
+	const stale = deferredPresetId !== presetId || deferredRankBy !== rankBy;
+	const preset = presets.find((p) => p.id === deferredPresetId) ?? presets[0];
 	const range = preset.range;
 
 	const data = useMemo(() => {
@@ -93,7 +133,8 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 		let detailed = 0;
 		let offline = 0;
 		for (let i = s; i < e; i++) {
-			if (ds.flags[i] & FLAG.estimated) continue;
+			// Only extended-history plays carry skip/shuffle/offline data (same rule as summary()).
+			if (ds.flags[i] & FLAG.estimated || ds.platform[i] === UNKNOWN) continue;
 			detailed++;
 			if (ds.flags[i] & FLAG.skipped) skipped++;
 			else completed++;
@@ -105,9 +146,9 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 			series: H.timeSeries(ds, range, bucket),
 			bucket,
 			heat: H.heatmap(ds, range),
-			artists: H.topArtists(ds, range, rankBy, 10),
-			tracks: H.topTracks(ds, range, rankBy, 10),
-			albums: H.topAlbums(ds, range, rankBy, 10),
+			artists: H.topArtists(ds, range, deferredRankBy, 10),
+			tracks: H.topTracks(ds, range, deferredRankBy, 10),
+			albums: H.topAlbums(ds, range, deferredRankBy, 10),
 			least: H.leastPlayed(ds, range, 12),
 			oneHitArtists: H.oneHitArtistsCount(ds, range),
 			forgotten: H.forgottenFavourites(ds, now, 120, 10),
@@ -120,7 +161,7 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 			habits: { completed, skipped, shuffle, detailed, offline },
 			weekdays: H.weekdays(ds, range),
 		};
-	}, [ds, range, rankBy, now]);
+	}, [ds, range, deferredRankBy, now]);
 
 	const s = data.summary;
 	if (!s.plays) {
@@ -146,7 +187,8 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 		month: (t) => formatDate(t, { month: "short", year: "2-digit" }),
 		year: (t) => String(new Date(t).getFullYear()),
 	};
-	const metric = (r: { ms: number; plays: number }) => (rankBy === "ms" ? formatListening(r.ms) : pluralize(r.plays, "play"));
+	const metric = (r: { ms: number; plays: number }) =>
+		deferredRankBy === "ms" ? formatListening(r.ms) : pluralize(r.plays, "play");
 	const r = data.records;
 	const hasDetail = data.habits.detailed > 0;
 
@@ -154,150 +196,413 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 		<>
 			<RangeRow presets={presets} value={presetId} onChange={setPresetId} />
 
-			<section aria-label="Summary" className="grid grid-cols-1 gap-4 xs:grid-cols-2 lg:grid-cols-4">
-				<StatTile className="xs:col-span-2" label="Total listening time" icon={<Clock3 />} value={formatListening(s.totalMs)} sub={`${formatNumber(Math.round(s.totalMs / 60000))} minutes · ${formatNumber(Math.round(s.totalMs / 3_600_000))} hours`} />
-				<StatTile label="Plays" icon={<Music2 />} value={formatCompact(s.streams)} sub="Played for 30 s or more" />
-				<StatTile label="Active days" icon={<CalendarDays />} value={formatNumber(s.activeDays)} sub={`${formatListening(s.avgMsPerActiveDay)} per active day`} />
-				<StatTile label="Different tracks" icon={<Disc3 />} value={formatCompact(s.uniqueTracks)} />
-				<StatTile label="Different artists" icon={<Mic2 />} value={formatCompact(s.uniqueArtists)} />
-				<StatTile label="Longest streak" icon={<Flame />} value={pluralize(s.longestStreak.days, "day")} sub={s.longestStreak.start ? `From ${formatDate(s.longestStreak.start)}` : undefined} />
-				<StatTile label="Skip rate" icon={<SkipForward />} value={s.skipRate != null ? formatPercent(s.skipRate) : "–"} sub={s.skipRate != null ? "Of detailed plays" : "Needs extended history"} />
-			</section>
-
-			{s.estimatedShare > 0.5 ? (
-				<Notice className="mt-4">Most plays in this range were logged by the app from “recently played”, so listening time assumes each track was played in full.</Notice>
-			) : null}
-
-			<div className="mt-8 grid gap-6">
-				<ChartFrame
-					title="Listening over time"
-					description={`Listening time per ${data.bucket}`}
-					table={{ columns: [data.bucket[0].toUpperCase() + data.bucket.slice(1), "Minutes", "Plays"], rows: data.series.map((p) => [bucketFmt[data.bucket](p.t), Math.round(p.ms / 60000), p.plays]) }}
-				>
-					<AreaChart
-						label="Listening time over time"
-						points={data.series.map((p) => ({ t: p.t, v: p.ms / 3_600_000 }))}
-						formatX={bucketFmt[data.bucket]}
-						formatTick={tickFmt[data.bucket]}
-						formatValue={(v) => (v === 0 ? "0" : v < 10 ? `${v.toFixed(1)} h` : `${Math.round(v)} h`)}
+			<div aria-busy={stale} className={cn("transition-opacity duration-200", stale && "opacity-60")}>
+				<section aria-label="Summary" className="grid grid-cols-1 gap-4 xs:grid-cols-2 lg:grid-cols-4">
+					<StatTile
+						className="xs:col-span-2"
+						label="Total listening time"
+						icon={<Clock3 />}
+						value={formatListening(s.totalMs)}
+						sub={`${formatNumber(Math.round(s.totalMs / 60000))} minutes · ${formatNumber(Math.round(s.totalMs / 3_600_000))} hours`}
 					/>
-				</ChartFrame>
+					<StatTile label="Plays" icon={<Music2 />} value={formatCompact(s.streams)} sub="Played for 30 s or more" />
+					<StatTile
+						label="Active days"
+						icon={<CalendarDays />}
+						value={formatNumber(s.activeDays)}
+						sub={`${formatListening(s.avgMsPerActiveDay)} per active day`}
+					/>
+					<StatTile label="Different tracks" icon={<Disc3 />} value={formatCompact(s.uniqueTracks)} />
+					<StatTile label="Different artists" icon={<Mic2 />} value={formatCompact(s.uniqueArtists)} />
+					<StatTile
+						label="Longest streak"
+						icon={<Flame />}
+						value={pluralize(s.longestStreak.days, "day")}
+						sub={s.longestStreak.start ? `From ${formatDate(s.longestStreak.start)}` : undefined}
+					/>
+					<StatTile
+						label="Skip rate"
+						icon={<SkipForward />}
+						value={s.skipRate != null ? formatPercent(s.skipRate) : "–"}
+						sub={s.skipRate != null ? "Of detailed plays" : "Needs extended history"}
+					/>
+				</section>
 
-				<ChartFrame
-					title="Listening heatmap"
-					description="Day of week and hour of day, in your local time"
-					table={{ columns: ["Day", ...Array.from({ length: 24 }, (_, h) => hourLabel(h))], rows: data.heat.map((row, d) => [WEEKDAYS_SHORT[d], ...row.map((ms) => Math.round(ms / 60000))]) }}
-				>
-					<Heatmap grid={data.heat} rowLabels={WEEKDAYS_SHORT} colLabel={hourLabel} formatValue={formatListening} label="Listening heatmap" />
-				</ChartFrame>
-			</div>
+				{s.estimatedShare > 0.5 ? (
+					<Notice className="mt-4">
+						Most plays in this range were logged by the app from “recently played”, so listening time assumes each track
+						was played in full.
+					</Notice>
+				) : null}
 
-			<Section
-				id="top"
-				title="Your top lists"
-				description={preset.label}
-				action={<Segmented size="sm" label="Rank by" value={rankBy} onChange={setRankBy} options={[{ value: "ms", label: "Time" }, { value: "plays", label: "Plays" }]} />}
-			>
-				<div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
-					<ChartFrame title="Top artists" table={{ columns: ["Artist", "Minutes", "Plays"], rows: data.artists.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]) }}>
-						<BarList label="Top artists" items={data.artists.map((a) => ({ key: a.name, label: a.name, sublabel: `${a.tracks} tracks`, value: rankBy === "ms" ? a.ms : a.plays, display: metric(a) }))} />
-					</ChartFrame>
-					<ChartFrame title="Top tracks" table={{ columns: ["Track", "Artist", "Minutes", "Plays"], rows: data.tracks.map((t) => [t.name, t.artist, Math.round(t.ms / 60000), t.plays]) }}>
-						<BarList label="Top tracks" items={data.tracks.map((t) => ({ key: `${t.name}-${t.artist}`, label: t.name, sublabel: t.artist, value: rankBy === "ms" ? t.ms : t.plays, display: metric(t) }))} />
-					</ChartFrame>
-					<ChartFrame title="Top albums" table={{ columns: ["Album", "Minutes", "Plays"], rows: data.albums.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]) }}>
-						{data.albums.length ? (
-							<BarList label="Top albums" items={data.albums.map((a) => ({ key: a.name, label: a.name, sublabel: `${a.tracks} tracks`, value: rankBy === "ms" ? a.ms : a.plays, display: metric(a) }))} />
-						) : (
-							<p className="text-sm text-muted">Album names come with the extended streaming history.</p>
-						)}
-					</ChartFrame>
-				</div>
-			</Section>
-
-			<Section id="records" title="Records" description="Your personal bests in this period">
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-					<RecordCard icon={<Award />} label="Biggest day" value={r.biggestDay ? formatListening(r.biggestDay.ms) : "–"} sub={r.biggestDay ? formatDate(r.biggestDay.date, { dateStyle: "full" }) : ""} />
-					<RecordCard icon={<Timer />} label="Longest session" value={r.longestSession ? formatListening(r.longestSession.ms) : "–"} sub={r.longestSession ? `${r.longestSession.plays} tracks on ${formatDate(r.longestSession.start)}` : ""} />
-					<RecordCard icon={<Repeat />} label="Biggest obsession" value={r.obsession ? `${r.obsession.plays}× in a day` : "–"} sub={r.obsession ? `${r.obsession.name} · ${r.obsession.artist}` : ""} />
-					<RecordCard icon={<Headphones />} label="Sessions" value={formatNumber(r.sessions)} sub={`Average ${formatListening(r.avgSessionMs)}`} />
-				</div>
-			</Section>
-
-			<Section id="habits" title="Listening habits">
-				<div className="grid gap-6 lg:grid-cols-2">
-					<ChartFrame title="How you listen" description={hasDetail ? "From plays with full details" : undefined}>
-						{hasDetail ? (
-							<div className="space-y-6">
-								<SplitBar label="Completed vs skipped" parts={[{ label: "Completed", value: data.habits.completed, tone: "accent" }, { label: "Skipped", value: data.habits.skipped, tone: "muted" }]} />
-								<SplitBar label="Shuffle vs in order" parts={[{ label: "Shuffle", value: data.habits.shuffle, tone: "accent" }, { label: "In order", value: data.habits.detailed - data.habits.shuffle, tone: "muted" }]} />
-								<SplitBar label="Online vs offline" parts={[{ label: "Online", value: data.habits.detailed - data.habits.offline, tone: "accent" }, { label: "Offline", value: data.habits.offline, tone: "muted" }]} />
-							</div>
-						) : (
-							<p className="text-sm text-muted">Skip, shuffle and offline data come with the extended streaming history export.</p>
-						)}
-					</ChartFrame>
-					<ChartFrame title="By day of week" table={{ columns: ["Day", "Minutes"], rows: data.weekdays.map((ms, d) => [WEEKDAYS_SHORT[d], Math.round(ms / 60000)]) }}>
-						<ColumnChart label="Listening by day of week" formatValue={formatListening} columns={data.weekdays.map((ms, d) => ({ key: WEEKDAYS_SHORT[d], label: WEEKDAYS_SHORT[d], value: ms, tooltip: WEEKDAYS_SHORT[d] }))} />
-					</ChartFrame>
-					{data.platforms.length ? (
-						<ChartFrame title="Devices" table={{ columns: ["Device", "Minutes", "Plays"], rows: data.platforms.map((p) => [p.name, Math.round(p.ms / 60000), p.plays]) }}>
-							<BarList label="Listening by device" items={data.platforms.map((p) => ({ key: p.name, label: p.name, value: p.ms, display: formatListening(p.ms) }))} />
-						</ChartFrame>
-					) : null}
-					{data.countries.length ? (
-						<ChartFrame title="Countries" table={{ columns: ["Country", "Minutes", "Plays"], rows: data.countries.map((c) => [countryName(c.name), Math.round(c.ms / 60000), c.plays]) }}>
-							<BarList label="Listening by country" items={data.countries.slice(0, 8).map((c) => ({ key: c.name, label: countryName(c.name), value: c.ms, display: formatListening(c.ms) }))} />
-						</ChartFrame>
-					) : null}
-				</div>
-			</Section>
-
-			<Section id="discovery" title="Discovery" description="New artists you heard for the first time each month">
-				<ChartFrame title="New artists per month" table={{ columns: ["Month", "New artists", "New tracks"], rows: data.discovery.map((d) => [formatDate(d.t, { month: "short", year: "numeric" }), d.newArtists, d.newTracks]) }}>
-					{data.discovery.length ? (
-						<ColumnChart
-							label="New artists per month"
-							formatValue={(v) => pluralize(v, "new artist")}
-							labelEvery={Math.max(1, Math.ceil(data.discovery.length / 8))}
-							columns={data.discovery.map((d) => ({ key: String(d.t), label: formatDate(d.t, { month: "short" }), value: d.newArtists, tooltip: formatDate(d.t, { month: "long", year: "numeric" }) }))}
+				<div className="mt-8 grid gap-6">
+					<ChartFrame
+						title="Listening over time"
+						description={`Listening time per ${data.bucket}`}
+						table={{
+							columns: [data.bucket[0].toUpperCase() + data.bucket.slice(1), "Minutes", "Plays"],
+							rows: data.series.map((p) => [bucketFmt[data.bucket](p.t), Math.round(p.ms / 60000), p.plays]),
+						}}
+					>
+						<AreaChart
+							label="Listening time over time"
+							points={data.series.map((p) => ({ t: p.t, v: p.ms / 3_600_000 }))}
+							formatX={bucketFmt[data.bucket]}
+							formatTick={tickFmt[data.bucket]}
+							formatValue={(v) => (v === 0 ? "0" : v < 10 ? `${v.toFixed(1)} h` : `${Math.round(v)} h`)}
 						/>
-					) : (
-						<p className="text-sm text-muted">No discoveries in this period.</p>
-					)}
-				</ChartFrame>
-			</Section>
+					</ChartFrame>
 
-			<Section id="long-tail" title="Least played & forgotten" description="The other end of the charts">
-				<div className="grid gap-6 lg:grid-cols-2">
-					<ChartFrame title="Played just once" description={`${formatNumber(data.oneHitArtists)} artists you only played once in this period`}>
-						<SimpleList rows={data.least.map((t) => ({ key: `${t.name}${t.artist}`, title: t.name, sub: t.artist, meta: formatDate(t.lastTs) }))} empty="Everything here got more than one play." />
+					<ChartFrame
+						title="Listening heatmap"
+						description="Day of week and hour of day, in your local time"
+						table={{
+							columns: ["Day", ...Array.from({ length: 24 }, (_, h) => hourLabel(h))],
+							rows: data.heat.map((row, d) => [WEEKDAYS_SHORT[d], ...row.map((ms) => Math.round(ms / 60000))]),
+						}}
+					>
+						<Heatmap
+							grid={data.heat}
+							rowLabels={WEEKDAYS_SHORT}
+							colLabel={hourLabel}
+							formatValue={formatListening}
+							label="Listening heatmap"
+						/>
 					</ChartFrame>
-					<ChartFrame title="Forgotten favourites" description="Played a lot, but not in the last 4 months">
-						<SimpleList rows={data.forgotten.map((t) => ({ key: `${t.name}${t.artist}`, title: t.name, sub: t.artist, meta: `${t.plays} plays · last ${formatDate(t.lastTs)}` }))} empty="No forgotten favourites. You're loyal!" />
-					</ChartFrame>
-					{data.skips.length ? (
-						<ChartFrame title="Most skipped" description="Tracks you skip most often (4+ plays)" className="lg:col-span-2">
-							<BarList label="Most skipped tracks" items={data.skips.slice(0, 8).map((t) => ({ key: `${t.name}${t.artist}`, label: t.name, sublabel: t.artist, value: t.rate, display: `${formatPercent(t.rate)} of ${t.plays}` }))} max={1} />
-						</ChartFrame>
-					) : null}
 				</div>
-			</Section>
 
-			<Section id="years" title="Year by year">
-				<ChartFrame title="Listening per year" table={{ columns: ["Year", "Hours", "Plays"], rows: data.years.map((y) => [y.year, Math.round(y.ms / 3_600_000), y.plays]) }}>
-					<BarList label="Listening per year" items={[...data.years].reverse().map((y) => ({ key: String(y.year), label: String(y.year), sublabel: `${formatCompact(y.plays)} plays`, value: y.ms, display: formatListening(y.ms) }))} />
-				</ChartFrame>
-				{ds.podcastMs > 0 ? <p className="mt-3 text-sm text-subtle">Plus {formatListening(ds.podcastMs)} of podcasts and audiobooks (not counted above).</p> : null}
-			</Section>
+				<Section
+					id="top"
+					title="Your top lists"
+					description={preset.label}
+					action={
+						<Segmented
+							size="sm"
+							label="Rank by"
+							value={rankBy}
+							onChange={setRankBy}
+							options={[
+								{ value: "ms", label: "Time" },
+								{ value: "plays", label: "Plays" },
+							]}
+						/>
+					}
+				>
+					<div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+						<ChartFrame
+							title="Top artists"
+							table={{
+								columns: ["Artist", "Minutes", "Plays"],
+								rows: data.artists.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]),
+							}}
+						>
+							<BarList
+								label="Top artists"
+								items={data.artists.map((a) => ({
+									key: a.name,
+									label: a.name,
+									sublabel: `${a.tracks} tracks`,
+									value: deferredRankBy === "ms" ? a.ms : a.plays,
+									display: metric(a),
+								}))}
+							/>
+						</ChartFrame>
+						<ChartFrame
+							title="Top tracks"
+							table={{
+								columns: ["Track", "Artist", "Minutes", "Plays"],
+								rows: data.tracks.map((t) => [t.name, t.artist, Math.round(t.ms / 60000), t.plays]),
+							}}
+						>
+							<BarList
+								label="Top tracks"
+								items={data.tracks.map((t) => ({
+									key: `${t.name}-${t.artist}`,
+									label: t.name,
+									sublabel: t.artist,
+									value: deferredRankBy === "ms" ? t.ms : t.plays,
+									display: metric(t),
+								}))}
+							/>
+						</ChartFrame>
+						<ChartFrame
+							title="Top albums"
+							table={{
+								columns: ["Album", "Minutes", "Plays"],
+								rows: data.albums.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]),
+							}}
+						>
+							{data.albums.length ? (
+								<BarList
+									label="Top albums"
+									items={data.albums.map((a) => ({
+										key: a.name,
+										label: a.name,
+										sublabel: `${a.tracks} tracks`,
+										value: deferredRankBy === "ms" ? a.ms : a.plays,
+										display: metric(a),
+									}))}
+								/>
+							) : (
+								<p className="text-sm text-muted">Album names come with the extended streaming history.</p>
+							)}
+						</ChartFrame>
+					</div>
+				</Section>
+
+				<Section id="records" title="Records" description="Your personal bests in this period">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+						<RecordCard
+							icon={<Award />}
+							label="Biggest day"
+							value={r.biggestDay ? formatListening(r.biggestDay.ms) : "–"}
+							sub={r.biggestDay ? formatDate(r.biggestDay.date, { dateStyle: "full" }) : ""}
+						/>
+						<RecordCard
+							icon={<Timer />}
+							label="Longest session"
+							value={r.longestSession ? formatListening(r.longestSession.ms) : "–"}
+							sub={r.longestSession ? `${r.longestSession.plays} tracks on ${formatDate(r.longestSession.start)}` : ""}
+						/>
+						<RecordCard
+							icon={<Repeat />}
+							label="Biggest obsession"
+							value={r.obsession ? `${r.obsession.plays}× in a day` : "–"}
+							sub={r.obsession ? `${r.obsession.name} · ${r.obsession.artist}` : ""}
+						/>
+						<RecordCard
+							icon={<Headphones />}
+							label="Sessions"
+							value={formatNumber(r.sessions)}
+							sub={`Average ${formatListening(r.avgSessionMs)}`}
+						/>
+					</div>
+				</Section>
+
+				<Section id="habits" title="Listening habits">
+					<div className="grid gap-6 lg:grid-cols-2">
+						<ChartFrame title="How you listen" description={hasDetail ? "From plays with full details" : undefined}>
+							{hasDetail ? (
+								<div className="space-y-6">
+									<SplitBar
+										label="Completed vs skipped"
+										parts={[
+											{ label: "Completed", value: data.habits.completed, tone: "accent" },
+											{ label: "Skipped", value: data.habits.skipped, tone: "muted" },
+										]}
+									/>
+									<SplitBar
+										label="Shuffle vs in order"
+										parts={[
+											{ label: "Shuffle", value: data.habits.shuffle, tone: "accent" },
+											{ label: "In order", value: data.habits.detailed - data.habits.shuffle, tone: "muted" },
+										]}
+									/>
+									<SplitBar
+										label="Online vs offline"
+										parts={[
+											{ label: "Online", value: data.habits.detailed - data.habits.offline, tone: "accent" },
+											{ label: "Offline", value: data.habits.offline, tone: "muted" },
+										]}
+									/>
+								</div>
+							) : (
+								<p className="text-sm text-muted">
+									Skip, shuffle and offline data come with the extended streaming history export.
+								</p>
+							)}
+						</ChartFrame>
+						<ChartFrame
+							title="By day of week"
+							table={{
+								columns: ["Day", "Minutes"],
+								rows: data.weekdays.map((ms, d) => [WEEKDAYS_SHORT[d], Math.round(ms / 60000)]),
+							}}
+						>
+							<ColumnChart
+								label="Listening by day of week"
+								formatValue={formatListening}
+								columns={data.weekdays.map((ms, d) => ({
+									key: WEEKDAYS_SHORT[d],
+									label: WEEKDAYS_SHORT[d],
+									value: ms,
+									tooltip: WEEKDAYS_SHORT[d],
+								}))}
+							/>
+						</ChartFrame>
+						{data.platforms.length ? (
+							<ChartFrame
+								title="Devices"
+								table={{
+									columns: ["Device", "Minutes", "Plays"],
+									rows: data.platforms.map((p) => [p.name, Math.round(p.ms / 60000), p.plays]),
+								}}
+							>
+								<BarList
+									label="Listening by device"
+									items={data.platforms.map((p) => ({
+										key: p.name,
+										label: p.name,
+										value: p.ms,
+										display: formatListening(p.ms),
+									}))}
+								/>
+							</ChartFrame>
+						) : null}
+						{data.countries.length ? (
+							<ChartFrame
+								title="Countries"
+								table={{
+									columns: ["Country", "Minutes", "Plays"],
+									rows: data.countries.map((c) => [countryName(c.name), Math.round(c.ms / 60000), c.plays]),
+								}}
+							>
+								<BarList
+									label="Listening by country"
+									items={data.countries
+										.slice(0, 8)
+										.map((c) => ({
+											key: c.name,
+											label: countryName(c.name),
+											value: c.ms,
+											display: formatListening(c.ms),
+										}))}
+								/>
+							</ChartFrame>
+						) : null}
+					</div>
+				</Section>
+
+				<Section id="discovery" title="Discovery" description="New artists you heard for the first time each month">
+					<ChartFrame
+						title="New artists per month"
+						table={{
+							columns: ["Month", "New artists", "New tracks"],
+							rows: data.discovery.map((d) => [
+								formatDate(d.t, { month: "short", year: "numeric" }),
+								d.newArtists,
+								d.newTracks,
+							]),
+						}}
+					>
+						{data.discovery.length ? (
+							<ColumnChart
+								label="New artists per month"
+								formatValue={(v) => pluralize(v, "new artist")}
+								labelEvery={Math.max(1, Math.ceil(data.discovery.length / 8))}
+								columns={data.discovery.map((d) => ({
+									key: String(d.t),
+									label: formatDate(d.t, { month: "short" }),
+									value: d.newArtists,
+									tooltip: formatDate(d.t, { month: "long", year: "numeric" }),
+								}))}
+							/>
+						) : (
+							<p className="text-sm text-muted">No discoveries in this period.</p>
+						)}
+					</ChartFrame>
+				</Section>
+
+				<Section id="long-tail" title="Least played & forgotten" description="The other end of the charts">
+					<div className="grid gap-6 lg:grid-cols-2">
+						<ChartFrame
+							title="Played just once"
+							description={`${formatNumber(data.oneHitArtists)} artists you only played once in this period`}
+						>
+							<SimpleList
+								rows={data.least.map((t) => ({
+									key: `${t.name}${t.artist}`,
+									title: t.name,
+									sub: t.artist,
+									meta: formatDate(t.lastTs),
+								}))}
+								empty="Everything here got more than one play."
+							/>
+						</ChartFrame>
+						<ChartFrame title="Forgotten favourites" description="Played a lot, but not in the last 4 months">
+							<SimpleList
+								rows={data.forgotten.map((t) => ({
+									key: `${t.name}${t.artist}`,
+									title: t.name,
+									sub: t.artist,
+									meta: `${t.plays} plays · last ${formatDate(t.lastTs)}`,
+								}))}
+								empty="No forgotten favourites. You're loyal!"
+							/>
+						</ChartFrame>
+						{data.skips.length ? (
+							<ChartFrame
+								title="Most skipped"
+								description="Tracks you skip most often (4+ plays)"
+								className="lg:col-span-2"
+							>
+								<BarList
+									label="Most skipped tracks"
+									items={data.skips
+										.slice(0, 8)
+										.map((t) => ({
+											key: `${t.name}${t.artist}`,
+											label: t.name,
+											sublabel: t.artist,
+											value: t.rate,
+											display: `${formatPercent(t.rate)} of ${t.plays}`,
+										}))}
+									max={1}
+								/>
+							</ChartFrame>
+						) : null}
+					</div>
+				</Section>
+
+				<Section id="years" title="Year by year">
+					<ChartFrame
+						title="Listening per year"
+						table={{
+							columns: ["Year", "Hours", "Plays"],
+							rows: data.years.map((y) => [y.year, Math.round(y.ms / 3_600_000), y.plays]),
+						}}
+					>
+						<BarList
+							label="Listening per year"
+							items={[...data.years]
+								.reverse()
+								.map((y) => ({
+									key: String(y.year),
+									label: String(y.year),
+									sublabel: `${formatCompact(y.plays)} plays`,
+									value: y.ms,
+									display: formatListening(y.ms),
+								}))}
+						/>
+					</ChartFrame>
+					{ds.podcastMs > 0 ? (
+						<p className="mt-3 text-sm text-subtle">
+							Plus {formatListening(ds.podcastMs)} of podcasts and audiobooks (not counted above).
+						</p>
+					) : null}
+				</Section>
+			</div>
 		</>
 	);
 }
 
-function RangeRow({ presets, value, onChange }: { presets: H.RangePreset[]; value: string; onChange: (id: string) => void }) {
+function RangeRow({
+	presets,
+	value,
+	onChange,
+}: {
+	presets: H.RangePreset[];
+	value: string;
+	onChange: (id: string) => void;
+}) {
 	return (
 		<div className="mb-6">
-			<Segmented label="Date range" value={value} onChange={onChange} options={presets.map((p) => ({ value: p.id, label: p.label }))} />
+			<Segmented
+				label="Date range"
+				value={value}
+				onChange={onChange}
+				options={presets.map((p) => ({ value: p.id, label: p.label }))}
+			/>
 		</div>
 	);
 }
@@ -305,7 +610,10 @@ function RangeRow({ presets, value, onChange }: { presets: H.RangePreset[]; valu
 function RecordCard({ icon, label, value, sub }: { icon: ReactNode; label: string; value: string; sub: string }) {
 	return (
 		<div className="card card-interactive p-5">
-			<span aria-hidden className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-text [&_svg]:size-5">
+			<span
+				aria-hidden
+				className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-text [&_svg]:size-5"
+			>
 				{icon}
 			</span>
 			<p className="mt-4 text-sm text-muted">{label}</p>
@@ -315,7 +623,13 @@ function RecordCard({ icon, label, value, sub }: { icon: ReactNode; label: strin
 	);
 }
 
-function SimpleList({ rows, empty }: { rows: { key: string; title: string; sub: string; meta: string }[]; empty: string }) {
+function SimpleList({
+	rows,
+	empty,
+}: {
+	rows: { key: string; title: string; sub: string; meta: string }[];
+	empty: string;
+}) {
 	if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
 	return (
 		<ul className="divide-y divide-line">
@@ -332,7 +646,8 @@ function SimpleList({ rows, empty }: { rows: { key: string; title: string; sub: 
 	);
 }
 
-const regionNames = typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(undefined, { type: "region" }) : null;
+const regionNames =
+	typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(undefined, { type: "region" }) : null;
 function countryName(code: string): string {
 	try {
 		return regionNames?.of(code) ?? code;
@@ -351,19 +666,69 @@ function TasteInsights() {
 	const aMedium = useTopArtists("medium_term");
 	const aLong = useTopArtists("long_term");
 
-	const shift = useMemo(() => (short.data && medium.data && long.data ? tasteShift(short.data, medium.data, long.data) : null), [short.data, medium.data, long.data]);
-	const artistShift = useMemo(() => (aShort.data && aMedium.data && aLong.data ? tasteShift(aShort.data, aMedium.data, aLong.data) : null), [aShort.data, aMedium.data, aLong.data]);
-	const extremes = useMemo(() => (long.data ? popularityExtremes([...(short.data ?? []), ...(medium.data ?? []), ...long.data].filter((t, i, arr) => arr.findIndex((x) => x.id === t.id) === i)) : null), [short.data, medium.data, long.data]);
+	const shift = useMemo(
+		() => (short.data && medium.data && long.data ? tasteShift(short.data, medium.data, long.data) : null),
+		[short.data, medium.data, long.data],
+	);
+	const artistShift = useMemo(
+		() => (aShort.data && aMedium.data && aLong.data ? tasteShift(aShort.data, aMedium.data, aLong.data) : null),
+		[aShort.data, aMedium.data, aLong.data],
+	);
+	const extremes = useMemo(
+		() =>
+			long.data
+				? popularityExtremes(
+						[...(short.data ?? []), ...(medium.data ?? []), ...long.data].filter(
+							(t, i, arr) => arr.findIndex((x) => x.id === t.id) === i,
+						),
+					)
+				: null,
+		[short.data, medium.data, long.data],
+	);
 
+	const queries = [short, medium, long, aShort, aMedium, aLong];
+	const failed = queries.find((q) => q.isError);
+	if (failed)
+		return <ErrorState error={failed.error} onRetry={() => queries.forEach((q) => q.isError && void q.refetch())} />;
 	if (!shift || !artistShift) return <SkeletonRows rows={8} />;
+	if (![short, medium, long, aShort, aMedium, aLong].some((q) => q.data?.length)) {
+		return (
+			<EmptyState icon={<Music2 />} title="Not enough listening yet">
+				Your taste profile is built from Spotify's top tracks and artists, which need a few days of listening. Check
+				back soon, or import your history.
+			</EmptyState>
+		);
+	}
 
 	return (
 		<>
-			<Section id="shift" title="How your taste is shifting" description="Comparing your last 4 weeks, 6 months and year">
+			<Section
+				id="shift"
+				title="How your taste is shifting"
+				description="Comparing your last 4 weeks, 6 months and year"
+			>
 				<div className="grid gap-6 lg:grid-cols-3">
-					<ShiftCard icon={<TrendingUp />} title="On the rise" description="New in your last 4 weeks" tracks={shift.rising} empty="No brand-new favourites this month." />
-					<ShiftCard icon={<Sparkles />} title="All-time loyal" description="Top tracks in every time range" tracks={shift.loyal} empty="No track made all three charts." />
-					<ShiftCard icon={<TrendingDown />} title="Fading out" description="Big last year, quiet lately" tracks={shift.fading} empty="Nothing fading. Consistent!" />
+					<ShiftCard
+						icon={<TrendingUp />}
+						title="On the rise"
+						description="New in your last 4 weeks"
+						tracks={shift.rising}
+						empty="No brand-new favourites this month."
+					/>
+					<ShiftCard
+						icon={<Sparkles />}
+						title="All-time loyal"
+						description="Top tracks in every time range"
+						tracks={shift.loyal}
+						empty="No track made all three charts."
+					/>
+					<ShiftCard
+						icon={<TrendingDown />}
+						title="Fading out"
+						description="Big last year, quiet lately"
+						tracks={shift.fading}
+						empty="Nothing fading. Consistent!"
+					/>
 				</div>
 			</Section>
 
@@ -385,7 +750,10 @@ function TasteInsights() {
 								<ul className="mt-4 space-y-1">
 									{g.list.slice(0, 6).map((a) => (
 										<li key={a.id}>
-											<Link to={`/artist/${a.id}`} className="flex items-center gap-3 rounded-lg p-1.5 hover:bg-surface-2">
+											<Link
+												to={`/artist/${a.id}`}
+												className="flex items-center gap-3 rounded-lg p-1.5 hover:bg-surface-2"
+											>
 												<Artwork images={a.images} size={40} round className="size-10" />
 												<span className="min-w-0">
 													<span className="block truncate text-sm font-semibold">{a.name}</span>
@@ -403,15 +771,34 @@ function TasteInsights() {
 				</div>
 			</Section>
 
-			<Section id="popularity" title="Most & least popular" description="Global popularity of the tracks in your charts">
+			<Section
+				id="popularity"
+				title="Most & least popular"
+				description="Global popularity of the tracks in your charts"
+			>
 				{extremes ? (
 					<div className="grid gap-6 lg:grid-cols-2">
-						<ShiftCard icon={<TrendingUp />} title="Most mainstream" description="Highest Spotify popularity" tracks={extremes.most} empty="" meta={(t) => `${t.popularity}/100`} />
-						<ShiftCard icon={<Compass />} title="Deepest cuts" description="Lowest Spotify popularity" tracks={extremes.least} empty="" meta={(t) => `${t.popularity}/100`} />
+						<ShiftCard
+							icon={<TrendingUp />}
+							title="Most mainstream"
+							description="Highest Spotify popularity"
+							tracks={extremes.most}
+							empty=""
+							meta={(t) => `${t.popularity}/100`}
+						/>
+						<ShiftCard
+							icon={<Compass />}
+							title="Deepest cuts"
+							description="Lowest Spotify popularity"
+							tracks={extremes.least}
+							empty=""
+							meta={(t) => `${t.popularity}/100`}
+						/>
 					</div>
 				) : (
 					<Notice>
-						Spotify stopped sending global popularity scores to development-mode apps in February 2026. Import your history to see your personally most and least played tracks on the Listening history tab.
+						Spotify stopped sending global popularity scores to development-mode apps in February 2026. Import your
+						history to see your personally most and least played tracks on the Listening history tab.
 					</Notice>
 				)}
 			</Section>
@@ -419,7 +806,21 @@ function TasteInsights() {
 	);
 }
 
-function ShiftCard({ icon, title, description, tracks, empty, meta }: { icon: ReactNode; title: string; description: string; tracks: Track[]; empty: string; meta?: (t: Track) => string }) {
+function ShiftCard({
+	icon,
+	title,
+	description,
+	tracks,
+	empty,
+	meta,
+}: {
+	icon: ReactNode;
+	title: string;
+	description: string;
+	tracks: Track[];
+	empty: string;
+	meta?: (t: Track) => string;
+}) {
 	return (
 		<div className="card p-5 sm:p-6">
 			<h3 className="flex items-center gap-2 font-bold">

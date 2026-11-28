@@ -15,13 +15,65 @@ export const STREAM_MS = 30_000;
 
 const DAY = 86_400_000;
 
-export function dayKey(t: number): number {
-	const d = new Date(t);
-	return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const SLOT = 15 * 60_000; // every time zone offset is a multiple of 15 minutes
+
+/** Local calendar day number (days since 1970-01-01 in the user's time zone), DST-correct. */
+export function localDay(t: number): number {
+	return Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / DAY);
 }
 
-function dayKeyToDate(key: number): Date {
-	return new Date(Math.floor(key / 10000), Math.floor((key % 10000) / 100) - 1, key % 100);
+const dayStartCache = new Map<number, number>();
+/** Local midnight (epoch ms) of a local day number. */
+export function dayStart(day: number): number {
+	let v = dayStartCache.get(day);
+	if (v === undefined) {
+		const d = new Date(day * DAY);
+		v = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
+		if (dayStartCache.size > 50_000) dayStartCache.clear();
+		dayStartCache.set(day, v);
+	}
+	return v;
+}
+
+interface LocalColumns {
+	day: Int32Array;
+	hour: Uint8Array;
+	/** Monday = 0 */
+	weekday: Uint8Array;
+}
+
+const columnCache = new WeakMap<Dataset, LocalColumns>();
+
+/**
+ * Local day/hour/weekday of every play, computed once per dataset. The time zone offset is
+ * looked up once per 15-minute slot, so this is one cheap pass even for 300k+ plays, and
+ * every analysis after it avoids creating Date objects entirely.
+ */
+function localColumns(ds: Dataset): LocalColumns {
+	const cached = columnCache.get(ds);
+	if (cached) return cached;
+	const n = ds.ts.length;
+	const day = new Int32Array(n);
+	const hour = new Uint8Array(n);
+	const weekday = new Uint8Array(n);
+	let lastSlot = Number.NaN;
+	let offset = 0;
+	for (let i = 0; i < n; i++) {
+		const t = ds.ts[i];
+		const slot = Math.floor(t / SLOT);
+		if (slot !== lastSlot) {
+			offset = new Date(t).getTimezoneOffset() * 60_000;
+			lastSlot = slot;
+		}
+		const local = t - offset;
+		const d = Math.floor(local / DAY);
+		day[i] = d;
+		hour[i] = Math.floor((local - d * DAY) / 3_600_000);
+		weekday[i] = (((d + 3) % 7) + 7) % 7; // 1970-01-01 was a Thursday
+	}
+	const cols = { day, hour, weekday };
+	columnCache.set(ds, cols);
+	return cols;
 }
 
 export interface Summary {
@@ -45,10 +97,15 @@ export interface Summary {
 
 export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summary {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
-	const tracks = new Set<number>();
-	const artists = new Set<number>();
-	const albums = new Set<number>();
-	const days = new Set<number>();
+	const cols = localColumns(ds);
+	// Typed-array marks are far cheaper than Sets for 100k+ plays.
+	const seenTrack = new Uint8Array(ds.tracks.length);
+	const seenArtist = new Uint8Array(ds.artists.length);
+	const seenAlbum = new Uint8Array(ds.albums.length);
+	let uniqueTracks = 0;
+	let uniqueArtists = 0;
+	let uniqueAlbums = 0;
+	const dayList: number[] = [];
 	let totalMs = 0;
 	let streams = 0;
 	let skips = 0;
@@ -62,11 +119,22 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		const f = ds.flags[i];
 		totalMs += ms;
 		if (ms >= STREAM_MS) streams++;
-		tracks.add(t);
-		const meta = ds.tracks[t];
-		artists.add(meta.a);
-		albums.add(meta.al);
-		days.add(dayKey(ds.ts[i]));
+		if (!seenTrack[t]) {
+			seenTrack[t] = 1;
+			uniqueTracks++;
+			const meta = ds.tracks[t];
+			if (!seenArtist[meta.a]) {
+				seenArtist[meta.a] = 1;
+				uniqueArtists++;
+			}
+			if (!seenAlbum[meta.al]) {
+				seenAlbum[meta.al] = 1;
+				uniqueAlbums++;
+			}
+		}
+		// Plays are time-sorted, so local days arrive in order: collect each once.
+		const day = cols.day[i];
+		if (dayList.length === 0 || dayList[dayList.length - 1] !== day) dayList.push(day);
 		if (f & FLAG.estimated) estimated++;
 		else if (ds.platform[i] !== UNKNOWN) {
 			detailed++;
@@ -76,26 +144,26 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		}
 	}
 	const plays = e - s;
-	const sortedDays = [...days].sort((a, b) => a - b).map((k) => dayKeyToDate(k).getTime());
+	const sortedDays = dayList;
 	let longest = { days: 0, start: null as number | null, end: null as number | null };
 	let run = 0;
 	let runStart = 0;
 	for (let i = 0; i < sortedDays.length; i++) {
-		if (i > 0 && Math.round((sortedDays[i] - sortedDays[i - 1]) / DAY) === 1) run++;
+		if (i > 0 && sortedDays[i] - sortedDays[i - 1] === 1) run++;
 		else {
 			run = 1;
 			runStart = sortedDays[i];
 		}
-		if (run > longest.days) longest = { days: run, start: runStart, end: sortedDays[i] };
+		if (run > longest.days) longest = { days: run, start: dayStart(runStart), end: dayStart(sortedDays[i]) };
 	}
 	let current = 0;
 	if (sortedDays.length) {
-		const today = dayKeyToDate(dayKey(now)).getTime();
+		const today = localDay(now);
 		const last = sortedDays[sortedDays.length - 1];
-		if (Math.round((today - last) / DAY) <= 1) {
+		if (today - last <= 1) {
 			current = 1;
 			for (let i = sortedDays.length - 1; i > 0; i--) {
-				if (Math.round((sortedDays[i] - sortedDays[i - 1]) / DAY) === 1) current++;
+				if (sortedDays[i] - sortedDays[i - 1] === 1) current++;
 				else break;
 			}
 		}
@@ -104,11 +172,11 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		totalMs,
 		plays,
 		streams,
-		uniqueTracks: tracks.size,
-		uniqueArtists: artists.size,
-		uniqueAlbums: albums.size,
-		activeDays: days.size,
-		avgMsPerActiveDay: days.size ? totalMs / days.size : 0,
+		uniqueTracks,
+		uniqueArtists,
+		uniqueAlbums,
+		activeDays: sortedDays.length,
+		avgMsPerActiveDay: sortedDays.length ? totalMs / sortedDays.length : 0,
 		firstTs: plays ? ds.ts[s] : null,
 		lastTs: plays ? ds.ts[e - 1] : null,
 		skipRate: detailed ? skips / detailed : null,
@@ -149,30 +217,25 @@ function sortBy<T extends { ms: number; plays: number }>(items: T[], by: RankBy)
 
 export function trackTotals(ds: Dataset, range: Range = {}): RankedTrack[] {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
-	const ms = new Map<number, RankedTrack>();
+	const n = ds.tracks.length;
+	const ms = new Float64Array(n);
+	const plays = new Uint32Array(n);
+	const first = new Float64Array(n);
+	const last = new Float64Array(n);
 	for (let i = s; i < e; i++) {
 		const t = ds.track[i];
-		let row = ms.get(t);
-		if (!row) {
-			const meta = ds.tracks[t];
-			row = {
-				index: t,
-				name: meta.n,
-				artist: ds.artists[meta.a],
-				album: ds.albums[meta.al],
-				uri: meta.u,
-				ms: 0,
-				plays: 0,
-				firstTs: ds.ts[i],
-				lastTs: ds.ts[i],
-			};
-			ms.set(t, row);
-		}
-		row.ms += ds.ms[i];
-		if (ds.ms[i] >= STREAM_MS) row.plays++;
-		row.lastTs = ds.ts[i];
+		if (ms[t] === 0 && plays[t] === 0 && first[t] === 0) first[t] = ds.ts[i];
+		ms[t] += ds.ms[i];
+		if (ds.ms[i] >= STREAM_MS) plays[t]++;
+		last[t] = ds.ts[i];
 	}
-	return [...ms.values()];
+	const out: RankedTrack[] = [];
+	for (let t = 0; t < n; t++) {
+		if (!last[t]) continue;
+		const meta = ds.tracks[t];
+		out.push({ index: t, name: meta.n, artist: ds.artists[meta.a], album: ds.albums[meta.al], uri: meta.u, ms: ms[t], plays: plays[t], firstTs: first[t], lastTs: last[t] });
+	}
+	return out;
 }
 
 export function topTracks(ds: Dataset, range: Range = {}, by: RankBy = "ms", limit = 50): RankedTrack[] {
@@ -181,22 +244,31 @@ export function topTracks(ds: Dataset, range: Range = {}, by: RankBy = "ms", lim
 
 function groupNames(ds: Dataset, range: Range, key: "a" | "al"): RankedName[] {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
-	const map = new Map<number, RankedName & { trackSet: Set<number> }>();
 	const names = key === "a" ? ds.artists : ds.albums;
+	const n = names.length;
+	const ms = new Float64Array(n);
+	const plays = new Uint32Array(n);
+	const tracks = new Uint32Array(n);
+	const first = new Float64Array(n);
+	const last = new Float64Array(n);
+	const trackSeen = new Uint8Array(ds.tracks.length);
 	for (let i = s; i < e; i++) {
 		const t = ds.track[i];
 		const k = ds.tracks[t][key];
-		let row = map.get(k);
-		if (!row) {
-			row = { name: names[k], ms: 0, plays: 0, tracks: 0, firstTs: ds.ts[i], lastTs: ds.ts[i], trackSet: new Set() };
-			map.set(k, row);
+		if (!last[k]) first[k] = ds.ts[i];
+		ms[k] += ds.ms[i];
+		if (ds.ms[i] >= STREAM_MS) plays[k]++;
+		if (!trackSeen[t]) {
+			trackSeen[t] = 1;
+			tracks[k]++;
 		}
-		row.ms += ds.ms[i];
-		if (ds.ms[i] >= STREAM_MS) row.plays++;
-		row.trackSet.add(t);
-		row.lastTs = ds.ts[i];
+		last[k] = ds.ts[i];
 	}
-	return [...map.values()].map(({ trackSet, ...rest }) => ({ ...rest, tracks: trackSet.size }));
+	const out: RankedName[] = [];
+	for (let k = 0; k < n; k++) {
+		if (last[k]) out.push({ name: names[k], ms: ms[k], plays: plays[k], tracks: tracks[k], firstTs: first[k], lastTs: last[k] });
+	}
+	return out;
 }
 
 export function topArtists(ds: Dataset, range: Range = {}, by: RankBy = "ms", limit = 50): RankedName[] {
@@ -212,16 +284,16 @@ export function topAlbums(ds: Dataset, range: Range = {}, by: RankBy = "ms", lim
 
 export type Bucket = "day" | "week" | "month" | "year";
 
+/** Start (local midnight) of the bucket containing local day `day`. */
+function bucketOfDay(day: number, bucket: Bucket): number {
+	if (bucket === "day") return dayStart(day);
+	if (bucket === "week") return dayStart(day - ((((day + 3) % 7) + 7) % 7));
+	const d = new Date(dayStart(day));
+	return bucket === "month" ? new Date(d.getFullYear(), d.getMonth(), 1).getTime() : new Date(d.getFullYear(), 0, 1).getTime();
+}
+
 function bucketStart(t: number, bucket: Bucket): number {
-	const d = new Date(t);
-	if (bucket === "year") return new Date(d.getFullYear(), 0, 1).getTime();
-	if (bucket === "month") return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-	const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-	if (bucket === "week") {
-		const offset = (day.getDay() + 6) % 7; // Monday start
-		day.setDate(day.getDate() - offset);
-	}
-	return day.getTime();
+	return bucketOfDay(localDay(t), bucket);
 }
 
 function nextBucket(t: number, bucket: Bucket): number {
@@ -242,8 +314,14 @@ export function timeSeries(ds: Dataset, range: Range = {}, bucket: Bucket = "mon
 	const [s, e] = rangeIndices(ds, range.from, range.to);
 	if (e <= s) return [];
 	const totals = new Map<number, SeriesPoint>();
+	const cols = localColumns(ds);
+	let lastDay = Number.NaN;
+	let b = 0;
 	for (let i = s; i < e; i++) {
-		const b = bucketStart(ds.ts[i], bucket);
+		if (cols.day[i] !== lastDay) {
+			lastDay = cols.day[i];
+			b = bucketOfDay(lastDay, bucket);
+		}
 		let p = totals.get(b);
 		if (!p) {
 			p = { t: b, ms: 0, plays: 0 };
@@ -273,10 +351,8 @@ export function autoBucket(spanMs: number): Bucket {
 export function heatmap(ds: Dataset, range: Range = {}): number[][] {
 	const grid = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
 	const [s, e] = rangeIndices(ds, range.from, range.to);
-	for (let i = s; i < e; i++) {
-		const d = new Date(ds.ts[i] - ds.ms[i] / 2);
-		grid[(d.getDay() + 6) % 7][d.getHours()] += ds.ms[i];
-	}
+	const cols = localColumns(ds);
+	for (let i = s; i < e; i++) grid[cols.weekday[i]][cols.hour[i]] += ds.ms[i];
 	return grid;
 }
 
@@ -370,25 +446,31 @@ export interface DiscoveryPoint {
 
 /** New artists and tracks heard for the first time, per month. */
 export function discovery(ds: Dataset, range: Range = {}): DiscoveryPoint[] {
-	const firstArtist = new Map<number, number>();
-	const firstTrack = new Map<number, number>();
+	const cols = localColumns(ds);
+	const trackSeen = new Uint8Array(ds.tracks.length);
+	const artistSeen = new Uint8Array(ds.artists.length);
+	const months = new Map<number, DiscoveryPoint>();
+	let lastDay = Number.NaN;
+	let point: DiscoveryPoint | null = null;
 	for (let i = 0; i < ds.ts.length; i++) {
 		const t = ds.track[i];
-		if (!firstTrack.has(t)) firstTrack.set(t, ds.ts[i]);
+		const newTrack = !trackSeen[t];
 		const a = ds.tracks[t].a;
-		if (!firstArtist.has(a)) firstArtist.set(a, ds.ts[i]);
+		const newArtist = !artistSeen[a];
+		if (!newTrack && !newArtist) continue;
+		trackSeen[t] = 1;
+		artistSeen[a] = 1;
+		const ts = ds.ts[i];
+		if ((range.from !== undefined && ts < range.from) || (range.to !== undefined && ts >= range.to)) continue;
+		if (cols.day[i] !== lastDay || !point) {
+			lastDay = cols.day[i];
+			const b = bucketOfDay(lastDay, "month");
+			point = months.get(b) ?? { t: b, newArtists: 0, newTracks: 0 };
+			months.set(b, point);
+		}
+		if (newTrack) point.newTracks++;
+		if (newArtist) point.newArtists++;
 	}
-	const months = new Map<number, DiscoveryPoint>();
-	const inRange = (ts: number) => (range.from === undefined || ts >= range.from) && (range.to === undefined || ts < range.to);
-	const bump = (ts: number, key: "newArtists" | "newTracks") => {
-		if (!inRange(ts)) return;
-		const b = bucketStart(ts, "month");
-		const p = months.get(b) ?? { t: b, newArtists: 0, newTracks: 0 };
-		p[key]++;
-		months.set(b, p);
-	};
-	firstArtist.forEach((ts) => bump(ts, "newArtists"));
-	firstTrack.forEach((ts) => bump(ts, "newTracks"));
 	return [...months.values()].sort((a, b) => a.t - b.t);
 }
 
@@ -404,8 +486,7 @@ export interface Records {
 export function records(ds: Dataset, range: Range = {}): Records {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
 	if (e <= s) return { biggestDay: null, longestSession: null, obsession: null, sessions: 0, avgSessionMs: 0 };
-	const dayMs = new Map<number, number>();
-	const dayTrack = new Map<string, number>();
+	const cols = localColumns(ds);
 	let longest: Records["longestSession"] = null;
 	let sessionStart = ds.ts[s] - ds.ms[s];
 	let sessionMs = 0;
@@ -417,6 +498,19 @@ export function records(ds: Dataset, range: Range = {}): Records {
 		sessions++;
 		sessionTotal += sessionMs;
 		if (!longest || sessionMs > longest.ms) longest = { start: sessionStart, end, ms: sessionMs, plays: sessionPlays };
+	};
+	// Plays are time-sorted, so each local day is one contiguous run: total it, and count
+	// per-track plays in a small map that is reset every day.
+	let biggest: Records["biggestDay"] = null;
+	let obsession: Records["obsession"] = null;
+	let day = cols.day[s];
+	let dayTotal = 0;
+	let perTrack = new Map<number, number>();
+	const closeDay = () => {
+		if (!biggest || dayTotal > biggest.ms) biggest = { date: dayStart(day), ms: dayTotal };
+		perTrack.forEach((plays, t) => {
+			if (!obsession || plays > obsession.plays) obsession = { name: ds.tracks[t].n, artist: ds.artists[ds.tracks[t].a], date: dayStart(day), plays };
+		});
 	};
 	for (let i = s; i < e; i++) {
 		const ts = ds.ts[i];
@@ -431,25 +525,17 @@ export function records(ds: Dataset, range: Range = {}): Records {
 		sessionMs += ms;
 		sessionPlays++;
 		prevEnd = ts;
-		const dk = dayKey(ts);
-		dayMs.set(dk, (dayMs.get(dk) ?? 0) + ms);
-		if (ms >= STREAM_MS) {
-			const key = `${dk}:${ds.track[i]}`;
-			dayTrack.set(key, (dayTrack.get(key) ?? 0) + 1);
+		if (cols.day[i] !== day) {
+			closeDay();
+			day = cols.day[i];
+			dayTotal = 0;
+			perTrack = new Map();
 		}
+		dayTotal += ms;
+		if (ms >= STREAM_MS) perTrack.set(ds.track[i], (perTrack.get(ds.track[i]) ?? 0) + 1);
 	}
 	closeSession(prevEnd);
-	let biggest: Records["biggestDay"] = null;
-	dayMs.forEach((ms, dk) => {
-		if (!biggest || ms > biggest.ms) biggest = { date: dayKeyToDate(dk).getTime(), ms };
-	});
-	let obsession: Records["obsession"] = null;
-	dayTrack.forEach((plays, key) => {
-		if (!obsession || plays > obsession.plays) {
-			const [dk, t] = key.split(":").map(Number);
-			obsession = { name: ds.tracks[t].n, artist: ds.artists[ds.tracks[t].a], date: dayKeyToDate(dk).getTime(), plays };
-		}
-	});
+	closeDay();
 	return { biggestDay: biggest, longestSession: longest, obsession, sessions, avgSessionMs: sessions ? sessionTotal / sessions : 0 };
 }
 
@@ -484,7 +570,7 @@ export function artistHistory(ds: Dataset, artistName: string): ArtistHistory | 
 	const monthly = new Map<number, SeriesPoint>();
 	for (let i = 0; i < ds.ts.length; i++) {
 		if (ds.tracks[ds.track[i]].a !== artistIdx) continue;
-		const b = bucketStart(ds.ts[i], "month");
+		const b = bucketOfDay(localColumns(ds).day[i], "month");
 		const p = monthly.get(b) ?? { t: b, ms: 0, plays: 0 };
 		p.ms += ds.ms[i];
 		if (ds.ms[i] >= STREAM_MS) p.plays++;

@@ -1,61 +1,495 @@
-@import "tailwindcss/base";
-@import "tailwindcss/components";
-@import "tailwindcss/utilities";
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
 
-body {
-	background-color: #121212;
-	color: #ffffff;
+/*
+ * Design tokens
+ * -------------
+ * Every colour is a role, defined per theme on <html data-theme> and per accent on
+ * <html data-accent>. Contrast pairs were measured (WCAG): muted text >= 7:1,
+ * subtle text >= 4.5:1 on every surface, ink-on-accent >= 10:1.
+ * Chart greens were validated with the dataviz palette checker for each surface.
+ */
+
+@custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
+
+@theme inline {
+	--font-sans: "Figtree Variable", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+	--color-canvas: var(--bg);
+	--color-surface: var(--surface-1);
+	--color-surface-2: var(--surface-2);
+	--color-surface-3: var(--surface-3);
+	--color-line: var(--border);
+	--color-line-strong: var(--border-strong);
+	--color-fg: var(--text);
+	--color-muted: var(--text-muted);
+	--color-subtle: var(--text-subtle);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-ink: var(--accent-ink);
+	--color-accent-text: var(--accent-text);
+	--color-accent-soft: var(--accent-soft);
+	--color-danger: var(--danger);
+	--color-warning: var(--warning);
+	--color-chart: var(--chart-1);
+	--color-chart-muted: var(--chart-muted);
+	--color-grid: var(--chart-grid);
+
+	--radius-card: 1rem;
+	--radius-tile: 0.75rem;
+
+	--shadow-card: 0 1px 0 0 var(--border), 0 12px 32px -12px rgb(0 0 0 / 0.45);
+	--shadow-pop: 0 18px 48px -12px rgb(0 0 0 / 0.6);
+	--shadow-glow: 0 0 0 1px var(--accent-glow), 0 8px 28px -6px var(--accent-glow);
+
+	--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+	--animate-fade-in: fade-in 240ms var(--ease-out-expo) both;
+	--animate-rise: rise 420ms var(--ease-out-expo) both;
+	--animate-pop: pop 260ms var(--ease-spring) both;
+	--animate-eq: eq 1.1s ease-in-out infinite;
+	--animate-eq-soft: eq-soft 1.6s ease-in-out infinite;
+	--animate-shimmer: shimmer 1.6s linear infinite;
+
+	--breakpoint-xs: 26rem;
+	--breakpoint-3xl: 120rem;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-	font-family: "Inter", sans-serif;
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
+@keyframes eq {
+	0%,
+	100% {
+		transform: scaleY(0.35);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+@keyframes eq-soft {
+	0%,
+	100% {
+		transform: scaleY(1);
+	}
+	50% {
+		transform: scaleY(0.78);
+	}
+}
+@keyframes shimmer {
+	from {
+		background-position: -200% 0;
+	}
+	to {
+		background-position: 200% 0;
+	}
 }
 
-.flex {
-	display: flex;
+/* ---------- Themes ---------- */
+
+:root,
+[data-theme="midnight"] {
+	--bg: #070707;
+	--surface-1: #121212;
+	--surface-2: #1c1c1c;
+	--surface-3: #262626;
+	--border: rgb(255 255 255 / 0.08);
+	--border-strong: rgb(255 255 255 / 0.16);
+	--text: #ffffff;
+	--text-muted: #b3b3b3;
+	--text-subtle: #8f8f8f;
+	--danger: #ff6b6b;
+	--warning: #fbb315;
+	--chart-1: #58b23f;
+	--chart-muted: #3a3a3a;
+	--chart-grid: #2a2a2a;
+	--heat-0: #17211a;
+	--heat-1: #1d4a22;
+	--heat-2: #2b6b2b;
+	--heat-3: #3f8f35;
+	--heat-4: #58b23f;
+	--heat-5: #7ed957;
+	--scrim: 7 7 7;
+	color-scheme: dark;
 }
 
-.flex-col {
-	flex-direction: column;
+[data-theme="oled"] {
+	--bg: #000000;
+	--surface-1: #0b0b0b;
+	--surface-2: #151515;
+	--surface-3: #1f1f1f;
+	--border: rgb(255 255 255 / 0.09);
+	--border-strong: rgb(255 255 255 / 0.18);
+	--chart-grid: #222222;
+	--heat-0: #101710;
+	--scrim: 0 0 0;
 }
 
-.items-center {
-	align-items: center;
+[data-theme="forest"] {
+	--bg: #08120b;
+	--surface-1: #0f1c13;
+	--surface-2: #162619;
+	--surface-3: #1e3222;
+	--border: rgb(196 255 200 / 0.09);
+	--border-strong: rgb(196 255 200 / 0.18);
+	--text-muted: #b5c4b8;
+	--text-subtle: #8fa394;
+	--chart-muted: #2c4031;
+	--chart-grid: #1f3324;
+	--heat-0: #142619;
+	--scrim: 8 18 11;
 }
 
-.justify-center {
-	justify-content: center;
+[data-theme="light"] {
+	--bg: #f3f5f1;
+	--surface-1: #ffffff;
+	--surface-2: #f3f5f1;
+	--surface-3: #e7ebe4;
+	--border: rgb(11 11 11 / 0.09);
+	--border-strong: rgb(11 11 11 / 0.18);
+	--text: #0b0b0b;
+	--text-muted: #4b5249;
+	--text-subtle: #646b62;
+	--danger: #c62828;
+	--warning: #9a6700;
+	--chart-1: #3f9a2a;
+	--chart-muted: #d5dbd1;
+	--chart-grid: #e7ebe4;
+	--heat-0: #eef4ea;
+	--heat-1: #c9ebb5;
+	--heat-2: #9ad97a;
+	--heat-3: #6fbf4f;
+	--heat-4: #3f9a2a;
+	--heat-5: #276c18;
+	--scrim: 243 245 241;
+	color-scheme: light;
 }
 
-.h-screen {
-	height: 100vh;
+[data-theme="contrast"] {
+	--bg: #000000;
+	--surface-1: #000000;
+	--surface-2: #0d0d0d;
+	--surface-3: #1a1a1a;
+	--border: rgb(255 255 255 / 0.7);
+	--border-strong: #ffffff;
+	--text: #ffffff;
+	--text-muted: #e6e6e6;
+	--text-subtle: #d0d0d0;
+	--chart-1: #9dff70;
+	--chart-muted: #5a5a5a;
+	--chart-grid: #444444;
+	--scrim: 0 0 0;
 }
 
-.bg-green-500 {
-	background-color: #1db954;
+/* ---------- Accents (all from the logo's green family) ---------- */
+
+:root,
+[data-accent="lime"] {
+	--accent: #7ed957;
+	--accent-hover: #95e672;
+	--accent-ink: #0a0a0a;
+	--accent-text: #7ed957;
+	--accent-glow: rgb(126 217 87 / 0.35);
+	--accent-soft: rgb(126 217 87 / 0.14);
+}
+[data-accent="emerald"] {
+	--accent: #34d399;
+	--accent-hover: #5ee0ad;
+	--accent-text: #34d399;
+	--accent-glow: rgb(52 211 153 / 0.35);
+	--accent-soft: rgb(52 211 153 / 0.14);
+}
+[data-accent="mint"] {
+	--accent: #6ee7b7;
+	--accent-hover: #93efca;
+	--accent-text: #6ee7b7;
+	--accent-glow: rgb(110 231 183 / 0.32);
+	--accent-soft: rgb(110 231 183 / 0.14);
+}
+[data-accent="white"] {
+	--accent: #f5f5f5;
+	--accent-hover: #ffffff;
+	--accent-text: #ffffff;
+	--accent-glow: rgb(255 255 255 / 0.28);
+	--accent-soft: rgb(255 255 255 / 0.1);
+}
+[data-theme="light"][data-accent="lime"],
+[data-theme="light"]:not([data-accent]) {
+	--accent-text: #2b6e14;
+}
+[data-theme="light"][data-accent="emerald"] {
+	--accent-text: #047857;
+}
+[data-theme="light"][data-accent="mint"] {
+	--accent-text: #0f766e;
+}
+[data-theme="light"][data-accent="white"] {
+	--accent: #0b0b0b;
+	--accent-hover: #262626;
+	--accent-ink: #ffffff;
+	--accent-text: #0b0b0b;
+	--accent-glow: rgb(0 0 0 / 0.2);
+	--accent-soft: rgb(0 0 0 / 0.06);
+}
+[data-theme="contrast"] {
+	--accent: #9dff70;
+	--accent-hover: #c0ff9f;
+	--accent-text: #9dff70;
 }
 
-.text-white {
-	color: #ffffff;
+/*
+ * Transparency
+ * ------------
+ * --bg-alpha / --surface-alpha are written by the settings store (0..1).
+ * The ambient backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the
+ * desktop app) shows through the canvas. Surfaces stay more opaque than the canvas so text
+ * keeps its contrast.
+ */
+:root {
+	--bg-alpha: 1;
+	--surface-alpha: 1;
+	--glass-blur: 0px;
+	--canvas: color-mix(in srgb, var(--bg) calc(var(--bg-alpha) * 100%), transparent);
+	--card: color-mix(in srgb, var(--surface-1) calc(var(--surface-alpha) * 100%), transparent);
+	--card-2: color-mix(in srgb, var(--surface-2) calc(var(--surface-alpha) * 100%), transparent);
+	--chrome: color-mix(in srgb, var(--surface-1) calc(min(1, var(--surface-alpha) + 0.08) * 100%), transparent);
 }
 
-.text-center {
-	text-align: center;
+@layer base {
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-rendering: optimizeLegibility;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		scrollbar-gutter: stable;
+	}
+
+	html,
+	body {
+		background: transparent;
+	}
+
+	html:not([data-transparent="true"]) body {
+		background: var(--bg);
+	}
+
+	body {
+		@apply font-sans text-fg antialiased;
+		min-height: 100dvh;
+		overscroll-behavior: none;
+	}
+
+	::selection {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+
+	[data-theme="contrast"] :focus-visible {
+		outline-width: 3px;
+	}
+
+	button,
+	[role="button"] {
+		cursor: pointer;
+	}
+
+	button:disabled {
+		cursor: not-allowed;
+	}
+
+	img {
+		user-select: none;
+	}
+
+	/* Thin, theme-aware scrollbars */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--surface-3) transparent;
+	}
+	*::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	*::-webkit-scrollbar-thumb {
+		background: var(--surface-3);
+		border-radius: 999px;
+		border: 3px solid transparent;
+		background-clip: content-box;
+	}
+	*::-webkit-scrollbar-thumb:hover {
+		background-color: var(--border-strong);
+	}
 }
 
-.text-6xl {
-	font-size: 4rem;
+@layer components {
+	.card {
+		background: var(--card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		backdrop-filter: blur(var(--glass-blur));
+		-webkit-backdrop-filter: blur(var(--glass-blur));
+	}
+
+	.card-interactive {
+		transition:
+			background-color 180ms ease,
+			border-color 180ms ease,
+			transform 220ms var(--ease-out-expo),
+			box-shadow 220ms ease;
+	}
+	.card-interactive:hover {
+		background: var(--card-2);
+		border-color: var(--border-strong);
+	}
+	@media (hover: hover) {
+		.card-interactive:hover {
+			transform: translateY(-2px);
+		}
+	}
+
+	.chrome {
+		background: var(--chrome);
+		backdrop-filter: blur(var(--glass-blur));
+		-webkit-backdrop-filter: blur(var(--glass-blur));
+	}
+
+	.skeleton {
+		background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+		background-size: 200% 100%;
+		animation: var(--animate-shimmer);
+		border-radius: 0.5rem;
+	}
+
+	.eyebrow {
+		@apply text-xs font-semibold tracking-[0.08em] text-subtle uppercase;
+	}
+
+	.num {
+		font-variant-numeric: tabular-nums;
+	}
+
+	.text-balance {
+		text-wrap: balance;
+	}
+
+	.sr-only-focusable:not(:focus):not(:focus-within) {
+		@apply sr-only;
+	}
+
+	.range {
+		-webkit-appearance: none;
+		appearance: none;
+		height: 1.25rem;
+		background: transparent;
+		cursor: pointer;
+		--fill: 0%;
+	}
+	.range::-webkit-slider-runnable-track {
+		height: 4px;
+		border-radius: 999px;
+		background: linear-gradient(to right, var(--text) var(--fill), var(--surface-3) var(--fill));
+	}
+	.range:hover::-webkit-slider-runnable-track,
+	.range:focus-visible::-webkit-slider-runnable-track {
+		background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+	}
+	.range::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		appearance: none;
+		width: 14px;
+		height: 14px;
+		margin-top: -5px;
+		border-radius: 999px;
+		background: var(--text);
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+		opacity: 0;
+		transition:
+			opacity 120ms ease,
+			transform 120ms ease;
+	}
+	.range:hover::-webkit-slider-thumb,
+	.range:focus-visible::-webkit-slider-thumb,
+	.range[data-always-thumb="true"]::-webkit-slider-thumb {
+		opacity: 1;
+	}
+	.range:active::-webkit-slider-thumb {
+		transform: scale(1.15);
+	}
+	.range::-moz-range-track {
+		height: 4px;
+		border-radius: 999px;
+		background: var(--surface-3);
+	}
+	.range::-moz-range-progress {
+		height: 4px;
+		border-radius: 999px;
+		background: var(--accent);
+	}
+	.range::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border: none;
+		border-radius: 999px;
+		background: var(--text);
+	}
 }
 
-.mb-4 {
-	margin-bottom: 1rem;
+/* Performance mode and reduced motion: no blur, no ambient animation, minimal transitions. */
+[data-perf="true"] {
+	--glass-blur: 0px !important;
+}
+[data-perf="true"] .ambient-layer {
+	display: none;
 }
 
-.text-2xl {
-	font-size: 1.5rem;
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 1ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 1ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+	animation-duration: 1ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 1ms !important;
+}
+
+@media (forced-colors: active) {
+	.card,
+	.chrome {
+		border: 1px solid CanvasText;
+	}
+}
+
+/* Desktop shell: draggable custom title bar */
+[data-tauri-drag-region] {
+	-webkit-user-select: none;
+	user-select: none;
 }

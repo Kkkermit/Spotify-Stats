@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="150 150 724 724" role="img" aria-label="Spotify Stats">
+  <defs><clipPath id="ss-clip"><circle cx="512" cy="512" r="250"/></clipPath></defs>
+  <circle cx="512" cy="512" r="354" fill="#000"/>
+  <circle cx="512" cy="512" r="328" fill="none" stroke="#fff" stroke-width="52"/>
+  <g fill="#7ED957">
+    <g clip-path="url(#ss-clip)">
+      <rect x="291" y="447" width="43" height="420" rx="21.5"/>
+      <rect x="366" y="474" width="43" height="420" rx="21.5"/>
+      <rect x="441" y="382" width="43" height="500" rx="21.5"/>
+      <rect x="516" y="301" width="43" height="600" rx="21.5"/>
+      <rect x="595" y="473" width="43" height="420" rx="21.5"/>
+      <rect x="674" y="427" width="44" height="420" rx="22"/>
+    </g>
+    <circle cx="312.5" cy="404.5" r="21"/>
+    <circle cx="387.5" cy="404.5" r="21"/>
+    <circle cx="462.5" cy="278.5" r="21"/>
+    <circle cx="462.5" cy="338.5" r="21"/>
+    <circle cx="695.5" cy="381.5" r="21"/>
+  </g>
+</svg>

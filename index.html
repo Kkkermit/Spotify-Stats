@@ -1,31 +1,33 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="midnight" data-scheme="dark" data-accent="lime">
 	<head>
 		<meta charset="UTF-8" />
-		<link rel="icon" type="image/svg+xml" href="/spotify-stats-favicon.png" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title><script>updateTitle()</script></title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<meta name="description" content="Your Spotify listening stats: minutes listened, top tracks and artists, playlists, full history import and playback control." />
+		<meta name="theme-color" content="#070707" />
+		<meta name="color-scheme" content="dark light" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<title>Spotify Stats</title>
+		<script>
+			// Apply the saved theme before first paint so there is no flash of the wrong colours.
+			try {
+				var s = JSON.parse(localStorage.getItem("ss.settings") || "{}").state || {};
+				var t = s.theme || "midnight";
+				if (t === "system") t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "midnight";
+				var r = document.documentElement;
+				r.dataset.theme = t;
+				r.dataset.scheme = t === "light" ? "light" : "dark";
+				r.dataset.accent = s.accent || "lime";
+				r.dataset.transparent = String(!!s.transparency);
+			} catch (e) {}
+		</script>
 	</head>
 	<body>
 		<div id="root"></div>
+		<noscript>Spotify Stats needs JavaScript to run.</noscript>
 		<script type="module" src="/app/main.tsx"></script>
-		<script>
-			const titleText = "Made By Kkermit | @online";
-			let index = 0;
-			let direction = 1;
-
-			function updateTitle() {
-				document.title = titleText.substring(0, index);
-				index += direction;
-				if (index > titleText.length) {
-					direction = -1;
-				} else if (index < 2) {
-					direction = 1;
-				}
-				setTimeout(updateTitle, 200);
-			}
-
-			updateTitle();
-		</script>
 	</body>
 </html>

@@ -17,14 +17,15 @@
 ## Features
 
 - **Stats:** top tracks, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes, release decades, explicit share and artist variety.
-- **Streams over any period:** how many streams, minutes, songs and artists in the last 24 hours, week, month, 6 months, year or any custom dates, with a chart, top songs/artists/albums, every play listed and CSV export.
+- **Streams over any period:** how many streams, minutes, songs and artists in the last 24 hours, week, month, 6 months, year or any custom dates, with a chart, every play listed and CSV export. Rank your songs, artists or albums by most or fewest streams or minutes, first or last listened, or name, and filter by name.
+- **Details for everything you've played:** select any song, artist or album for its streams, time listened, rank, first and last listen, days played, skip rate, streams over time, top songs and albums, and recent plays, with its cover or artist photo.
 - **Your own history database:** every play is saved on your PC in a documented SQLite file ([docs/DATABASE.md](docs/DATABASE.md)): your imported Spotify history plus new plays recorded while the app is open or in the tray.
-- **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap, records, skips, devices, countries, discovery, least-played and forgotten favourites, and year-by-year totals. New plays are logged automatically while the app runs.
+- **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap and a day-by-day listening calendar, records, skips, devices, countries, discovery, least-played and forgotten favourites, year-by-year totals, and podcasts and audiobooks per show. New plays are logged automatically while the app runs.
 - **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
-- **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts.
-- **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, tap-a-line-to-jump and a timing nudge. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
+- **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts. Songs pick up where they stopped (after a skip or closing Spotify), with a Start over button.
+- **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, click-a-line-to-jump (on the Lyrics page and the Now Playing card) and a timing nudge. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
 - **Full screen:** a full-screen player with the album cover or the lyrics, over flowing, glossy waves in the colours of the song that's playing (<kbd>F</kbd>, then <kbd>L</kbd> / <kbd>C</kbd> to switch). The whole window can go full screen too (<kbd>F11</kbd> in the desktop app), with the same album colours behind the app; choose "Always" in Settings to keep them on.
-- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
+- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, interface size from 75 % to 150 % (<kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>), playlists that remember your sort, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
 - **Accessible and light:** WCAG 2.1 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
 - **Private:** no servers and no tracking. Your data stays on your computer. (Lyrics are looked up on LRCLIB by song title, artist, album and length; turn them off in Settings.)
 
@@ -41,6 +42,11 @@
    desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may show
    *More info → Run anyway*.
 3. Launch **Statsify** and follow the one-time setup below, or click **Explore the demo**.
+
+**Upgrading from "Spotify Stats"** (the app's old name): install Statsify, then remove *Spotify
+Stats* in Windows Settings → Apps. Your history, settings and sign-in carry over, because both use
+the same data folder, so **leave "Delete the application data" unticked** when uninstalling the
+old one.
 
 ## One-time Spotify setup (about 2 minutes)
 

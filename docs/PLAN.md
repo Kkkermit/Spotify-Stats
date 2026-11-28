@@ -109,6 +109,15 @@ Key decisions:
   reduced motion or performance mode), paused when hidden; colours glide between songs. CSS
   gradients stand in without WebGL. Full screen uses the Tauri window API on desktop and the
   Fullscreen API in browsers; the immersive player is a modal overlay with focus kept inside.
+- **Pictures for history items.** Imported history has track links but no artwork, and batch
+  lookups are gone for Development Mode apps. Covers and artist photos are therefore fetched one
+  track at a time (`/tracks/{id}`, then `/artists/{id}` for a photo), only for rows on screen,
+  three requests at a time, and cached on the device (`ss.art`, capped, misses retried after a week).
+- **Resume where songs stopped.** The player store's polls are watched: when a song changes partway,
+  its position is kept (two weeks, songs only, 20 s from either end); when it next starts from the
+  top it is seeked back, with a Start over toast. Play with nothing loaded continues the last song
+  in its playlist or album at its position. After a seek, polls that still report the old position
+  are ignored for 3 s, so lyrics and the progress bar don't jump back.
 - **Demo mode** is a complete mock of the Spotify API (fictional catalogue, generated artwork, a
   simulated player and ~3 years of synthetic history). It powers the "Explore the demo" journey and all
   end-to-end tests.
@@ -143,10 +152,12 @@ provides popularity), recent-plays listening time and clock.
 From listening history (import + auto-logged plays): total time (minutes/hours/days), plays (30 s+),
 unique tracks/artists/albums, active days, average per active day, longest and current streak, skip
 rate, shuffle and offline share, listening over time (auto day/week/month/year buckets), weekday × hour
-heatmap, top tracks/artists/albums by time or plays, records (biggest day, longest session, obsession),
+heatmap with day/hour totals, a day-by-day listening calendar, top tracks/artists/albums by time or
+plays, rankings sortable by streams, minutes, first or last listen and name, per-song/artist/album
+detail (rank, first/last listen, days played, skip rate, streams over time, top songs and albums), records (biggest day, longest session, obsession),
 sessions, devices, countries, discovery (new artists/tracks per month), played-once tracks, one-play
 artists, forgotten favourites, most skipped tracks, per-artist history (first listen, rank, monthly
-chart), year by year, podcast minutes, CSV export.
+chart), year by year, podcasts and audiobooks per show, CSV export.
 
 ## 7. Performance budget (measured)
 
@@ -190,8 +201,8 @@ Reviewed with an independent white-box penetration test; no critical or high iss
 - **Desktop listener:** binds `127.0.0.1` only and accepts only `GET /callback` with the matching
   `state` and a loopback `Host` header (blocks DNS rebinding). Anything else gets an error and the
   listener keeps waiting. It is single-use and times out after five minutes.
-- **Desktop permissions:** least-privilege Tauri capabilities (only the window, event and https/spotify:
-  link-opening calls the UI uses) and a strict CSP limited to Spotify hosts, with no remote scripts.
+- **Desktop permissions:** least-privilege Tauri capabilities (only the window, webview zoom, event
+  and https/spotify: link-opening calls the UI uses) and a strict CSP limited to Spotify hosts, with no remote scripts.
 - **Web build:** a build-time CSP with a hash for the one inline script; `object-src`/`base-uri`/
   `form-action` locked down.
 - **Untrusted data:** API and import data render as text only (no HTML sinks). External links must be

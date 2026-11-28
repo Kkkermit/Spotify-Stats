@@ -23,7 +23,8 @@
 - **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
 - **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts.
 - **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, tap-a-line-to-jump and a timing nudge. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
-- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, and a transparent background with a 0–90 % slider (Windows 11 Mica/Acrylic on desktop).
+- **Full screen:** a full-screen player with the album cover or the lyrics, over flowing, glossy waves in the colours of the song that's playing (<kbd>F</kbd>, then <kbd>L</kbd> / <kbd>C</kbd> to switch). The whole window can go full screen too (<kbd>F11</kbd> in the desktop app), with the same album colours behind the app; choose "Always" in Settings to keep them on.
+- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
 - **Accessible and light:** WCAG 2.1 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
 - **Private:** no servers and no tracking. Your data stays on your computer. (Lyrics are looked up on LRCLIB by song title, artist, album and length; turn them off in Settings.)
 

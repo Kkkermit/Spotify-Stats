@@ -102,6 +102,13 @@ Key decisions:
   seeks. Only the word being sung is touched per frame (a CSS variable and a data attribute). Spotify's
   own lyrics aren't in its public API, and using its private endpoint would mean handling users'
   Spotify cookies, so it isn't used.
+- **Album colours** come from the artwork: drawn into a 32×32 canvas, binned, and the most
+  prominent distinct colours picked, then toned so text stays readable (luminance ≤ 0.11 behind
+  white text, ≥ 0.62 behind dark text). A WebGL shader draws a domain-warped, lit wave field at
+  1/6 resolution (≤ 360 px wide), at most 24 fps (12 fps drifting when see-through, one frame with
+  reduced motion or performance mode), paused when hidden; colours glide between songs. CSS
+  gradients stand in without WebGL. Full screen uses the Tauri window API on desktop and the
+  Fullscreen API in browsers; the immersive player is a modal overlay with focus kept inside.
 - **Demo mode** is a complete mock of the Spotify API (fictional catalogue, generated artwork, a
   simulated player and ~3 years of synthetic history). It powers the "Explore the demo" journey and all
   end-to-end tests.
@@ -224,6 +231,17 @@ Reviewed with an independent white-box penetration test; no critical or high iss
   player: exact word highlighting, sync within 250 ms of the true position while playing, seeking by
   line, scroll-away and back, every state (plain, instrumental, missing, error with retry, busy,
   off, nothing playing), hostile lyrics, privacy of the request, and caching.
+- **Streams and the history database:** time-zone-safe range maths (tested in five zones), chart
+  buckets, totals and paging; the diff between saves; decoding the database's binary format;
+  chunked first saves and recovery after a failed save; moving old history into the database;
+  refusing writes when storage can't be read. Rust tests for the schema, incremental writes,
+  validation, a 200k-play history and the commands through Tauri's IPC (including rejecting other
+  origins). End-to-end: every range at three screen sizes, custom dates, CSV export, plays saved
+  on start-up surviving a reload without duplicates.
+- **Full screen and album colours:** palette extraction and contrast of toned colours; end-to-end:
+  opening and closing (Esc, F), view switching (L, C), focus kept inside, axe checks, idle
+  controls, reduced motion, nothing playing, palette following a track change, the backdrop's
+  three settings, transparent mode at the chosen level, and High contrast.
 - **Concurrency regressions:** startup load + sync, sign-out during sync, delete during sync,
   overlapping writes, repeat plays, exported-vs-synced de-duplication, stale token refreshes and stale
   playback polls.

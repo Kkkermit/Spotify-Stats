@@ -379,17 +379,26 @@ mod tests {
     fn running_check_looks_at_the_program_not_the_name() {
         let dir = std::env::temp_dir().join(format!("ss-running-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        // A real program, from no system tool (some systems' coreutils pick their tool from the
+        // file name): this test binary itself, copied as `spotify`, running the helper below.
         let fake = dir.join("spotify");
-        std::fs::copy("/bin/sleep", &fake).unwrap();
+        std::fs::copy(std::env::current_exe().unwrap(), &fake).unwrap();
         assert!(
             !spotify_running(),
             "no real Spotify should be running during tests"
         );
-        // Called "sleep" so a multi-call coreutils (one binary, picks its tool by name) still
-        // sleeps; the program file is still the one named spotify.
-        use std::os::unix::process::CommandExt;
-        let mut child = Command::new(&fake).arg0("sleep").arg("5").spawn().unwrap();
-        let seen = (0..50).any(|_| {
+        let mut child = Command::new(&fake)
+            .args([
+                "--exact",
+                "spotify_app::tests::sleep_helper",
+                "--test-threads=1",
+            ])
+            .env("SS_SLEEP_HELPER", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let seen = (0..100).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(20));
             spotify_running()
         });
@@ -400,7 +409,7 @@ mod tests {
         let script = dir.join("script").join("spotify");
         std::fs::create_dir_all(script.parent().unwrap()).unwrap();
         std::fs::write(&script, "#!/bin/sh\nsleep 5\n").unwrap();
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut child = Command::new(&script).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -409,6 +418,15 @@ mod tests {
         child.wait().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!fooled, "a script named spotify isn't");
+    }
+
+    /// Does nothing in a normal run; the running-check test starts a copy of this binary with
+    /// SS_SLEEP_HELPER set, so it stays alive for a while as a program called spotify.
+    #[test]
+    fn sleep_helper() {
+        if std::env::var_os("SS_SLEEP_HELPER").is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+        }
     }
 
     #[test]

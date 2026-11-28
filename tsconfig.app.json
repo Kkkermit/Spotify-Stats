@@ -1,32 +1,26 @@
 {
 	"compilerOptions": {
-		"composite": true,
 		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-		"target": "ES2020",
-		"useDefineForClassFields": true,
-		"lib": ["ES2020", "DOM", "DOM.Iterable", "ES6", "ES2016.Array.Include", "ScriptHost"],
+		"target": "ES2022",
+		"lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker.ImportScripts"],
 		"module": "ESNext",
-		"skipLibCheck": true,
-		"allowJs": true,
-		"allowSyntheticDefaultImports": true,
-		"esModuleInterop": true,
-		"sourceMap": true,
-		"types": ["node", "@testing-library/jest-dom"],
-
-		/* Bundler mode */
 		"moduleResolution": "bundler",
+		"types": ["vite/client", "spotify-web-playback-sdk"],
+		"jsx": "react-jsx",
+		"skipLibCheck": true,
 		"allowImportingTsExtensions": true,
 		"resolveJsonModule": true,
 		"isolatedModules": true,
 		"moduleDetection": "force",
+		"verbatimModuleSyntax": true,
 		"noEmit": true,
-		"jsx": "react-jsx",
 
-		/* Linting */
 		"strict": true,
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,
-		"noFallthroughCasesInSwitch": true
+		"noFallthroughCasesInSwitch": true,
+		"noUncheckedSideEffectImports": true,
+		"noImplicitOverride": true
 	},
-	"include": ["app", "scripts", "__mocks__/emptyMock.ts"]
+	"include": ["app", "scripts"]
 }

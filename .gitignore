@@ -128,3 +128,14 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Spotify Stats
+.env.*
+!.env.example
+/test-results/
+/playwright-report/
+/blob-report/
+/.tmp-shots/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.local

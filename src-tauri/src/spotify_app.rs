@@ -385,7 +385,10 @@ mod tests {
             !spotify_running(),
             "no real Spotify should be running during tests"
         );
-        let mut child = Command::new(&fake).arg("5").spawn().unwrap();
+        // Called "sleep" so a multi-call coreutils (one binary, picks its tool by name) still
+        // sleeps; the program file is still the one named spotify.
+        use std::os::unix::process::CommandExt;
+        let mut child = Command::new(&fake).arg0("sleep").arg("5").spawn().unwrap();
         let seen = (0..50).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(20));
             spotify_running()
@@ -397,7 +400,7 @@ mod tests {
         let script = dir.join("script").join("spotify");
         std::fs::create_dir_all(script.parent().unwrap()).unwrap();
         std::fs::write(&script, "#!/bin/sh\nsleep 5\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut child = Command::new(&script).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));

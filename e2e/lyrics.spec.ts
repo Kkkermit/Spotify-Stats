@@ -1,0 +1,259 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { mockSpotify } from "./mock-spotify";
+
+/**
+ * Lyrics against a fake LRCLIB and a fake Spotify player. The player starts paused at 0:30,
+ * where the test lyrics are on "one two three" (word-synced) or "Sing it from the top".
+ */
+
+// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
+test.beforeEach(({}, info) => {
+	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
+});
+
+const FULL_MOTION = { motion: "full" };
+const activeLine = (page: Page) => page.locator('.lyric-line[data-status="active"]');
+/** Word states on the current line: 0 not yet, 1 being sung, 2 sung. */
+const wordStates = (page: Page) => activeLine(page).locator("[data-w]").evaluateAll((els) => els.map((e) => e.getAttribute("data-s") ?? "0").join(""));
+
+function trackErrors(page: Page) {
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	page.on("console", (m) => {
+		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
+	});
+	return errors;
+}
+
+async function noSeriousA11y(page: Page, label: string) {
+	await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
+	const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
+	expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+}
+
+test.describe("lyrics", () => {
+	test("word-synced lyrics light up the exact word being sung", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page, { lyrics: "word", settings: FULL_MOTION });
+		await page.goto("/lyrics");
+		await expect(page.locator("header").getByText("Word-synced")).toBeVisible();
+		await expect(activeLine(page)).toHaveText("one two three");
+		// Paused at exactly 0:30.000: "one" is about to start.
+		await expect.poll(() => wordStates(page)).toBe("000");
+		await expect(page.locator('.lyric-line[data-status="past"]').last()).toHaveText("Warm up the room");
+
+		// Timing nudges move the lyrics clock, which makes the check exact while paused.
+		const sooner = page.getByRole("button", { name: "Show lyrics sooner" });
+		for (let i = 0; i < 5; i++) await sooner.click();
+		await expect(page.getByRole("group", { name: "Lyrics timing" })).toContainText("0.5 s sooner");
+		await expect.poll(() => wordStates(page)).toBe("100");
+		const fill = () => activeLine(page).locator("[data-w]").first().evaluate((e) => getComputedStyle(e).getPropertyValue("--p").trim());
+		expect(await fill()).toBe("0.500");
+
+		for (let i = 0; i < 10; i++) await sooner.click();
+		await expect.poll(() => wordStates(page)).toBe("210");
+
+		// Later by 2 s (net -0.5 s): back on the line before.
+		const later = page.getByRole("button", { name: "Show lyrics later" });
+		for (let i = 0; i < 20; i++) await later.click();
+		await expect(page.getByRole("group", { name: "Lyrics timing" })).toContainText("0.5 s later");
+		await expect(activeLine(page)).toHaveText("Warm up the room");
+
+		await page.getByRole("button", { name: /^Lyrics timing: .* Reset$/ }).click();
+		await expect(activeLine(page)).toHaveText("one two three");
+		await expect.poll(() => wordStates(page)).toBe("000");
+		expect(errors).toEqual([]);
+	});
+
+	test("stays in time with the song while it plays", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "word", clocked: true, settings: FULL_MOTION });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("one two three");
+		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Play", exact: true }).click();
+
+		// Catch the frame where each change happens and compare with where the song really is.
+		const when = async (fn: () => boolean) => {
+			await page.waitForFunction(fn, undefined, { polling: "raf", timeout: 10_000 });
+			return log.position();
+		};
+		const twoStarts = await when(() => document.querySelectorAll('.lyric-line[data-status="active"] [data-w]')[1]?.getAttribute("data-s") === "1");
+		const lineTwo = await when(() => document.querySelector('.lyric-line[data-status="active"]')?.textContent === "four five six");
+		const sixStarts = await when(() => document.querySelectorAll('.lyric-line[data-status="active"] [data-w]')[2]?.getAttribute("data-s") === "1");
+		// Within a quarter of a second of the real position (the app leads by ~0.1 s on purpose).
+		for (const [label, at, expected] of [
+			["two", twoStarts, 31_000],
+			["line 2", lineTwo, 34_000],
+			["six", sixStarts, 36_000],
+		] as const) {
+			expect(Math.abs(at - expected), `${label} lit at ${at}`).toBeLessThan(250);
+		}
+		// Words only ever move forward while playing.
+		await expect.poll(() => wordStates(page)).toBe("222");
+	});
+
+	test("selecting a line plays from there", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		await page.getByRole("button", { name: "And a third to follow" }).click();
+		await expect(activeLine(page)).toHaveText("And a third to follow");
+		await expect.poll(() => log.requests.some((r) => r.method === "PUT" && r.path === "/me/player/seek?position_ms=38000")).toBe(true);
+		await expect(page.locator("header").getByText("Synced", { exact: true })).toBeVisible();
+	});
+
+	test("scrolling away stops following until you come back", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		const region = page.getByRole("region", { name: "Lyrics" });
+		await region.hover();
+		await page.mouse.wheel(0, 900);
+		const back = page.getByRole("button", { name: "Back to current line" });
+		await expect(back).toBeVisible();
+		await back.click();
+		await expect(back).toBeHidden();
+		await expect(activeLine(page)).toBeInViewport();
+	});
+
+	test("asks LRCLIB once per song, with only the song's details, then uses the cache", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		expect(log.lyricsRequests).toHaveLength(1);
+		const [req] = log.lyricsRequests;
+		expect(req.path).toBe("/api/get");
+		expect(Object.keys(req.params).sort()).toEqual(["album_name", "artist_name", "duration", "track_name"]);
+		expect(req.params).toMatchObject({ track_name: "Track 1", artist_name: "Artist 1", duration: "120" });
+		expect(req.client).toMatch(/^Spotify Stats \d+\.\d+\.\d+ \(https:\/\/github\.com\//);
+		expect(req.auth).toBeNull();
+		expect(req.cookie).toBeNull();
+
+		await page.reload();
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		expect(log.lyricsRequests).toHaveLength(1);
+	});
+
+	test("shows the next song's lyrics after a skip", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Track 1");
+		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Next", exact: true }).click();
+		await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Track 1");
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		expect(new Set(log.lyricsRequests.map((r) => r.params.track_name)).size).toBe(2);
+	});
+
+	test("plain, instrumental and missing lyrics each get their own screen", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page, { lyrics: "plain" });
+		await page.goto("/lyrics");
+		await expect(page.getByText("These lyrics aren't synced to the song.")).toBeVisible();
+		await expect(page.getByText("And a third to follow")).toBeVisible();
+		await expect(page.locator("header").getByText("Not synced")).toBeVisible();
+		await expect(page.getByRole("group", { name: "Lyrics timing" })).toHaveCount(0);
+		expect(errors).toEqual([]);
+	});
+
+	test("instrumental tracks say so", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "instrumental" });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { name: "Instrumental" })).toBeVisible();
+	});
+
+	test("songs without lyrics explain why and link to LRCLIB", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "missing" });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { name: "No lyrics for this song yet" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Add them on LRCLIB" })).toBeVisible();
+		// /get, /get with a cleaned title, then /search.
+		expect(log.lyricsRequests.map((r) => r.path)).toEqual(["/api/get", "/api/get", "/api/search"]);
+		await noSeriousA11y(page, "lyrics missing");
+	});
+
+	test("a failed lookup can be retried", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "line", lyricsFailures: 1 });
+		await page.goto("/lyrics");
+		const alert = page.getByRole("alert").filter({ hasText: "Couldn't load the lyrics" });
+		await expect(alert).toBeVisible();
+		await expect(alert).toContainText("The lyrics service isn't working right now.");
+		await alert.getByRole("button", { name: "Try again" }).click();
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+	});
+
+	test("a busy lyrics service is retried automatically", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line", lyricsBusy: 1 });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("status", { name: "Loading lyrics" })).toBeVisible();
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		expect(log.lyricsRequests.length).toBe(2);
+	});
+
+	test("lyrics can be turned off, and nothing is looked up while they are", async ({ page }) => {
+		const log = await mockSpotify(page, { lyrics: "line", settings: { lyrics: false } });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { name: "Lyrics are turned off" })).toBeVisible();
+		await expect(page.getByText(/sends the song's title, artist, album and length/)).toBeVisible();
+		expect(log.lyricsRequests).toHaveLength(0);
+		await page.getByRole("button", { name: "Turn on lyrics" }).click();
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+
+		await page.goto("/settings");
+		const toggle = page.getByRole("switch", { name: "Show lyrics" });
+		await expect(toggle).toBeChecked();
+		await toggle.click();
+		await expect(toggle).not.toBeChecked();
+	});
+
+	test("nothing playing", async ({ page }) => {
+		await mockSpotify(page, { empty: true });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { name: "Nothing is playing" })).toBeVisible();
+	});
+
+	test("hostile lyrics are shown as plain text", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page, { lyrics: "hostile" });
+		await page.goto("/lyrics");
+		await expect(page.locator(".lyric-line").first()).toBeVisible();
+		await expect(page.getByText(`<img src=x onerror="window.__xss=1">`)).toBeVisible();
+		expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+		expect(await page.locator(".lyrics img, .lyrics script").count()).toBe(0);
+		expect(errors).toEqual([]);
+	});
+
+	test("the player bar button and the L key open and close lyrics", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		const button = page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Lyrics" }).last();
+		await button.click();
+		await expect(page).toHaveURL(/\/lyrics$/);
+		await expect(button).toHaveAttribute("aria-pressed", "true");
+		await button.click();
+		await expect(page).toHaveURL(/\/$/);
+		await page.locator("body").press("l");
+		await expect(page).toHaveURL(/\/lyrics$/);
+		await page.locator("body").press("l");
+		await expect(page).toHaveURL(/\/$/);
+	});
+
+	test("Now Playing shows the current lines and links to full lyrics [all sizes]", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/now-playing");
+		const card = page.getByRole("region", { name: "Lyrics" });
+		await expect(card.locator('.lyric-line[data-status="active"]')).toHaveText("Sing it from the top");
+		// On phones the card sits below the player; the current line must be visible inside it.
+		await card.scrollIntoViewIfNeeded();
+		await expect(card.locator('.lyric-line[data-status="active"]')).toBeInViewport({ ratio: 0.9 });
+		await noSeriousA11y(page, "now playing with lyrics");
+		await card.getByRole("link", { name: "Full lyrics" }).click();
+		await expect(page).toHaveURL(/\/lyrics$/);
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		await noSeriousA11y(page, "lyrics");
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+		expect(overflow).toBeLessThanOrEqual(1);
+		expect(errors).toEqual([]);
+	});
+});

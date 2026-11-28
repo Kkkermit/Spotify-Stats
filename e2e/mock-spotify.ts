@@ -36,13 +36,75 @@ export interface Scenario {
 	expired?: boolean;
 	/** Extra latency for API responses (ms). */
 	latency?: number;
+	/** What LRCLIB returns for every track. */
+	lyrics?: "word" | "line" | "plain" | "instrumental" | "missing" | "error" | "hostile";
+	/** LRCLIB answers 500 this many times before answering normally. */
+	lyricsFailures?: number;
+	/** LRCLIB answers 503 (busy) this many times before answering normally. */
+	lyricsBusy?: number;
+	/** The playback position advances in real time while playing. */
+	clocked?: boolean;
+	/** Extra persisted settings (merged over the defaults the harness seeds). */
+	settings?: Record<string, unknown>;
 }
 
 export interface MockLog {
 	requests: { method: string; path: string; auth: string | null }[];
 	tokenRequests: URLSearchParams[];
 	playBodies: Raw[];
+	lyricsRequests: { path: string; params: Record<string, string>; client: string | null; auth: string | null; cookie: string | null }[];
+	/** The fake player's position right now (ms). */
+	position: () => number;
 }
+
+/** Line-synced test lyrics. The fake player starts paused at 0:30, on "Sing it from the top". */
+export const LINE_LRC = [
+	"[00:20.00]Earlier line",
+	"[00:26.00]Warm up the room",
+	"[00:30.00]Sing it from the top",
+	"[00:34.00]Then the second line",
+	"[00:38.00]And a third to follow",
+	"[01:10.00]After a long break",
+	"[01:14.00]The final line",
+].join("\n");
+
+/** Word-synced test lyrics (LRCLIB Lyricsfile): one word per second from 0:30. */
+export const WORD_LYRICSFILE = `version: '1.0'
+metadata:
+  title: Track 1
+  artist: Artist 1
+  instrumental: false
+lines:
+  - text: Warm up the room
+    start_ms: 26000
+  - text: one two three
+    start_ms: 30000
+    end_ms: 33000
+    words:
+      - text: 'one '
+        start_ms: 30000
+      - text: 'two '
+        start_ms: 31000
+      - text: three
+        start_ms: 32000
+  - text: four five six
+    start_ms: 34000
+    end_ms: 37000
+    words:
+      - text: 'four '
+        start_ms: 34000
+      - text: 'five '
+        start_ms: 35000
+      - text: six
+        start_ms: 36000
+  - text: seven eight
+    start_ms: 38000
+    words:
+      - text: 'seven '
+        start_ms: 38000
+      - text: eight
+        start_ms: 39000
+`;
 
 const HOSTILE = [
 	`<img src=x onerror="window.__xss=1">`,
@@ -140,24 +202,60 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<MockLog> {
 	const s: Scenario = { premium: true, refresh: "ok", ...scenario };
 	const cat = makeCatalog(s);
-	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [] };
+	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [], lyricsRequests: [], position: () => position() };
 	const remaining429 = new Map(Object.entries(s.rateLimit ?? {}));
 	let tokenCounter = 1;
-	const player = { playing: false, progress: 30_000, index: 0, shuffle: false, repeat: "off", volume: 50, device: "d1", uris: cat.playlists[0]?.trackIds.map((i) => cat.tracks[i].uri) ?? [] };
+	const player = { playing: false, progress: 30_000, at: Date.now(), index: 0, shuffle: false, repeat: "off", volume: 50, device: "d1", uris: cat.playlists[0]?.trackIds.map((i) => cat.tracks[i].uri) ?? [] };
+	const position = () => (s.clocked && player.playing ? player.progress + (Date.now() - player.at) : player.progress);
+	const setPosition = (ms: number) => {
+		player.progress = ms;
+		player.at = Date.now();
+	};
 	const devices = s.devices ?? [{ id: "d1", name: "Test PC", type: "Computer", is_active: true }];
 
 	await page.addInitScript(
-		({ clientId, expired }) => {
+		({ clientId, expired, settings }) => {
 			if (sessionStorage.getItem("mock-seeded")) return;
 			sessionStorage.setItem("mock-seeded", "1");
-			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced" }, version: 1 }));
+			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced", ...settings }, version: 1 }));
 			localStorage.setItem(
 				"ss.auth",
 				JSON.stringify({ accessToken: "access-0", refreshToken: "refresh-0", expiresAt: Date.now() + (expired ? -1000 : 3_600_000), scope: "" }),
 			);
 		},
-		{ clientId: CLIENT_ID, expired: Boolean(s.expired) },
+		{ clientId: CLIENT_ID, expired: Boolean(s.expired), settings: s.settings ?? {} },
 	);
+
+	let lyricsFailures = s.lyricsFailures ?? 0;
+	let lyricsBusy = s.lyricsBusy ?? 0;
+	await page.route("https://lrclib.net/**", (route) => {
+		const req = route.request();
+		const url = new URL(req.url());
+		const headers = req.headers();
+		log.lyricsRequests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams), client: headers["lrclib-client"] ?? null, auth: headers["authorization"] ?? null, cookie: headers["cookie"] ?? null });
+		if (s.lyrics === "error" || lyricsFailures > 0) {
+			lyricsFailures -= 1;
+			return json(route, { message: "Internal error", name: "UnknownError", statusCode: 500 }, 500);
+		}
+		if (lyricsBusy > 0) {
+			lyricsBusy -= 1;
+			return json(route, { message: "Busy", name: "Overloaded", statusCode: 503 }, 503, { "retry-after": "1" });
+		}
+		const kind = s.lyrics ?? "line";
+		const notFound = () => json(route, { message: "Failed to find specified track", name: "TrackNotFound", statusCode: 404 }, 404);
+		if (url.pathname === "/api/search") return json(route, []);
+		if (url.pathname !== "/api/get" || kind === "missing") return notFound();
+		const base = { id: 4242, trackName: url.searchParams.get("track_name"), artistName: url.searchParams.get("artist_name"), albumName: url.searchParams.get("album_name"), duration: Number(url.searchParams.get("duration")), instrumental: false, plainLyrics: null as string | null, syncedLyrics: null as string | null, lyricsfile: null as string | null, hasWordSync: false };
+		const plain = LINE_LRC.replace(/\[[^\]]*\]/g, "");
+		if (kind === "instrumental") return json(route, { ...base, instrumental: true });
+		if (kind === "plain") return json(route, { ...base, plainLyrics: plain });
+		if (kind === "word") return json(route, { ...base, plainLyrics: plain, syncedLyrics: LINE_LRC, lyricsfile: WORD_LYRICSFILE, hasWordSync: true });
+		if (kind === "hostile") {
+			const lrc = HOSTILE.map((h, i) => `[00:${String(28 + i * 2).padStart(2, "0")}.00]${h}`).join("\n");
+			return json(route, { ...base, plainLyrics: HOSTILE.join("\n"), syncedLyrics: lrc });
+		}
+		return json(route, { ...base, plainLyrics: plain, syncedLyrics: LINE_LRC });
+	});
 
 	await page.route("https://i.scdn.co/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
 	await page.route("https://sdk.scdn.co/**", (route) => route.abort());
@@ -248,7 +346,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				return json(route, {
 					device: { ...devices.find((d) => d.id === player.device), is_restricted: false, volume_percent: player.volume, supports_volume: true },
 					is_playing: player.playing,
-					progress_ms: player.progress,
+					progress_ms: Math.min(position(), t?.duration_ms ?? Number.POSITIVE_INFINITY),
 					shuffle_state: player.shuffle,
 					repeat_state: player.repeat,
 					item: t,
@@ -278,14 +376,22 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				player.uris = body.uris;
 				player.index = Math.max(0, body.uris.indexOf(body.offset?.uri));
 			}
+			setPosition(position());
 			player.playing = true;
-		} else if (path === "/me/player/pause") player.playing = false;
-		else if (path === "/me/player/next") player.index = (player.index + 1) % Math.max(1, player.uris.length);
-		else if (path === "/me/player/previous") player.index = Math.max(0, player.index - 1);
+		} else if (path === "/me/player/pause") {
+			setPosition(position());
+			player.playing = false;
+		} else if (path === "/me/player/next") {
+			player.index = (player.index + 1) % Math.max(1, player.uris.length);
+			if (s.clocked) setPosition(0);
+		} else if (path === "/me/player/previous") {
+			player.index = Math.max(0, player.index - 1);
+			if (s.clocked) setPosition(0);
+		}
 		else if (path === "/me/player/shuffle") player.shuffle = url.searchParams.get("state") === "true";
 		else if (path === "/me/player/repeat") player.repeat = url.searchParams.get("state") ?? "off";
 		else if (path === "/me/player/volume") player.volume = Number(url.searchParams.get("volume_percent"));
-		else if (path === "/me/player/seek") player.progress = Number(url.searchParams.get("position_ms"));
+		else if (path === "/me/player/seek") setPosition(Number(url.searchParams.get("position_ms")));
 		return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
 	});
 

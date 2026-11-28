@@ -145,6 +145,37 @@ test.describe("full-screen player", () => {
 	});
 });
 
+test.describe("when WebGL can't help", () => {
+	test("uses CSS colours if WebGL draws nothing (some drivers)", async ({ page }) => {
+		await page.addInitScript(() => {
+			// A context that "works" but leaves every pixel black.
+			WebGLRenderingContext.prototype.readPixels = function (...args: unknown[]) {
+				(args[6] as Uint8Array).fill(0);
+			} as typeof WebGLRenderingContext.prototype.readPixels;
+		});
+		await demo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await page.locator("body").press("f");
+		await expect(waves(page)).toHaveAttribute("data-renderer", "css");
+		await expect(waves(page).locator("div").first()).toBeVisible();
+	});
+
+	test("uses CSS colours without WebGL at all", async ({ page }) => {
+		await page.addInitScript(() => {
+			const original = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+				return type === "webgl" ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+			} as typeof HTMLCanvasElement.prototype.getContext;
+		});
+		await demo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await page.locator("body").press("f");
+		await expect(waves(page)).toHaveAttribute("data-renderer", "css");
+	});
+});
+
 test.describe("album colour background", () => {
 	const backdrop = (page: Page) => page.getByTestId("album-backdrop");
 

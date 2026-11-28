@@ -182,6 +182,7 @@ export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors
 		let raf = 0;
 		let blending = 0;
 		let stopped = false;
+		let verified = false;
 
 		const resize = () => {
 			const w = Math.max(32, Math.min(MAX_WIDTH, Math.round(canvas.clientWidth / SCALE)));
@@ -221,6 +222,20 @@ export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors
 				resize();
 				draw();
 				blending = Math.max(0, blending - 1);
+				if (!verified) {
+					verified = true;
+					// Some drivers hand out a WebGL context that draws nothing. Check one pixel
+					// after the first frame; if colour was expected and none arrived, use CSS.
+					const px = new Uint8Array(4);
+					gl.readPixels(canvas.width >> 1, canvas.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+					const expected = Math.max(...shown.flat()) * 255;
+					if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR || (expected > 24 && Math.max(px[0], px[1], px[2]) < 3)) {
+						stopped = true;
+						webglSupport = false;
+						void Promise.resolve().then(() => setRenderer("css"));
+						return;
+					}
+				}
 			}
 			if ((m !== "still" || moving) && !document.hidden) raf = requestAnimationFrame(frame);
 		};

@@ -641,6 +641,12 @@ html:has(#main) {
 .immersive .lyrics ol {
 	font-size: clamp(2rem, 4.6cqi, 4.25rem);
 }
+.immersive .lyrics-scroller {
+	scrollbar-width: none;
+}
+.immersive .lyrics-scroller::-webkit-scrollbar {
+	display: none;
+}
 [data-transparent="true"][data-scheme="dark"] .immersive {
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }

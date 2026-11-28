@@ -6,6 +6,9 @@ test.beforeEach(({}, info) => {
 	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
 });
 
+/** The figures update just after the controls (a deferred render): wait for them to catch up. */
+const settled = (page: Page) => expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
 const tile = (page: Page, label: string) => page.getByRole("region", { name: "Totals" }).locator("div.card").filter({ hasText: label }).locator("p.text-3xl");
 
 function trackErrors(page: Page) {
@@ -30,16 +33,17 @@ test.describe("streams (demo history)", () => {
 		await expect(range.getByRole("radio", { name: "1 week" })).toHaveAttribute("aria-checked", "true");
 
 		const counts: Record<string, number> = {};
-		for (const [label, rows] of [
-			["24 hours", [24, 25]],
-			["1 week", [8, 8]],
-			["1 month", [29, 32]],
-			["6 months", [26, 28]],
-			["1 year", [13, 13]],
+		for (const [label, rows, title] of [
+			["24 hours", [24, 25], "Last 24 hours"],
+			["1 week", [8, 8], "Last week"],
+			["1 month", [29, 32], "Last month"],
+			["6 months", [26, 28], "Last 6 months"],
+			["1 year", [13, 13], "Last year"],
 		] as const) {
 			await range.getByRole("radio", { name: label }).click();
 			await expect(page).toHaveURL(new RegExp(`range=${{ "24 hours": "24h", "1 week": "1w", "1 month": "1m", "6 months": "6m", "1 year": "1y" }[label]}`));
-			await expect(page.getByRole("region", { name: /^Streams · / })).toBeVisible();
+			await expect(page.getByRole("region", { name: `Streams · ${title}` })).toBeVisible();
+			await settled(page);
 			counts[label] = Number((await tile(page, "Streams").textContent())!.replace(/\D/g, ""));
 			// The table view lists one row per bucket.
 			await page.getByRole("region", { name: /^Streams · / }).getByRole("button", { name: "Table" }).click();
@@ -70,6 +74,7 @@ test.describe("streams (demo history)", () => {
 		await page.getByLabel("to", { exact: true }).fill(iso(today));
 		await expect(page).toHaveURL(new RegExp(`from=${iso(from)}&to=${iso(today)}`));
 		await expect(page.getByRole("region", { name: /^Streams · / })).toBeVisible();
+		await settled(page);
 		const total = Number((await page.getByText(/^[\d,]+ plays, newest first$/).textContent())!.replace(/\D/g, ""));
 		expect(total).toBeGreaterThan(50);
 

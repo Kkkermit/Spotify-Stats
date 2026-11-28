@@ -93,8 +93,11 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	}, [ds, deferred]);
 	const plays = useMemo(() => playsInWindow(ds, deferred, shown), [ds, deferred, shown]);
 
+	// Build on the address as it is now, not as of the last render: two quick changes (From,
+	// then To) must not overwrite each other.
+	const current = () => new URLSearchParams(window.location.search);
 	const setRange = (id: StreamRangeId) => {
-		const next = new URLSearchParams(params);
+		const next = current();
 		next.set("range", id);
 		if (id === "custom" && (!customFrom || !customTo)) {
 			const fallback = resolveWindow("custom", now);
@@ -105,7 +108,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	};
 	const setCustom = (key: "from" | "to", value: string) => {
 		if (!fromDateInput(value)) return;
-		const next = new URLSearchParams(params);
+		const next = current();
 		next.set("range", "custom");
 		next.set(key, value);
 		setParams(next, { replace: true });

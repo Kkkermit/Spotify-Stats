@@ -144,11 +144,13 @@ export default function Landing() {
 								</li>
 							))}
 						</ol>
-						<div className="mt-10 flex justify-center">
-							<Button variant="outline" onClick={connect} icon={<Upload aria-hidden className="size-4 rotate-90" />}>
-								Get started
-							</Button>
-						</div>
+						{!signingIn ? (
+							<div className="mt-10 flex justify-center">
+								<Button variant="outline" onClick={connect} icon={<Upload aria-hidden className="size-4 rotate-90" />}>
+									Get started
+								</Button>
+							</div>
+						) : null}
 					</section>
 				</main>
 

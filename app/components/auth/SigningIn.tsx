@@ -1,14 +1,15 @@
 import { Check, Copy, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { cancelLogin, useAuth } from "../../spotify/auth";
+import { cn } from "../../lib/cn";
 import { Button } from "../ui/Button";
 
 /** Desktop sign-in in progress: what to do next, with a copy-link fallback. */
-export function SigningIn() {
+export function SigningIn({ className }: { className?: string }) {
 	const manualUrl = useAuth((s) => s.manualUrl);
 	const [copied, setCopied] = useState(false);
 	return (
-		<div role="status" className="card w-full max-w-lg p-5 text-left">
+		<div role="status" className={cn("card w-full max-w-lg p-5 text-left", className)}>
 			<p className="flex items-center gap-2 font-bold">
 				<LoaderCircle aria-hidden className="size-5 animate-spin text-accent-text" />
 				Finish signing in with Spotify in your browser

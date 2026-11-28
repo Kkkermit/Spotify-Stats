@@ -2,10 +2,16 @@
 
 const CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 
-export function randomString(length = 64): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(length));
+/** Cryptographically random string. Rejection sampling keeps every character equally likely. */
+export function randomString(length = 64, alphabet = CHARSET): string {
+	const limit = 256 - (256 % alphabet.length);
 	let out = "";
-	for (const b of bytes) out += CHARSET[b % CHARSET.length];
+	while (out.length < length) {
+		for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+			if (b < limit) out += alphabet[b % alphabet.length];
+			if (out.length === length) break;
+		}
+	}
 	return out;
 }
 

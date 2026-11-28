@@ -3,20 +3,43 @@
  * and the Tauri modules are imported lazily so the web bundle never pays for them.
  */
 import { IS_DESKTOP } from "./env";
+import { toast } from "./notify";
 
 export { IS_DESKTOP };
 
-export async function openExternal(url: string): Promise<void> {
-	if (IS_DESKTOP) {
-		const { openUrl } = await import("@tauri-apps/plugin-opener");
-		await openUrl(url);
-		return;
+/**
+ * Only real web links and Spotify app URIs may be opened. URLs can come from API responses,
+ * so anything else (javascript:, data:, file:, custom schemes) is refused.
+ */
+export function isSafeExternalUrl(url: string): boolean {
+	if (/^spotify:[a-z]*(:[A-Za-z0-9._-]+)*$/i.test(url)) return true;
+	try {
+		const parsed = new URL(url);
+		return parsed.protocol === "https:";
+	} catch {
+		return false;
 	}
-	if (url.startsWith("spotify:")) {
-		window.location.href = url;
-		return;
+}
+
+/** Open a link in the browser / Spotify app. Never throws; resolves false if it couldn't. */
+export async function openExternal(url: string): Promise<boolean> {
+	if (!isSafeExternalUrl(url)) {
+		toast("That link can't be opened", { tone: "error" });
+		return false;
 	}
-	window.open(url, "_blank", "noopener,noreferrer");
+	try {
+		if (IS_DESKTOP) {
+			const { openUrl } = await import("@tauri-apps/plugin-opener");
+			await openUrl(url);
+		} else if (url.startsWith("spotify:")) {
+			window.location.href = url;
+		} else {
+			window.open(url, "_blank", "noopener,noreferrer");
+		}
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -24,28 +47,49 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 	return core.invoke<T>(cmd, args);
 }
 
-/** Desktop only: start the loopback listener and resolve with the redirect URL Spotify sends. */
-export async function desktopOAuthListen(port: number): Promise<{ port: number; waitForCallback: Promise<string>; cancel: () => void }> {
+/**
+ * Desktop only: start (or reuse) the loopback listener for `expectedState` and resolve with the
+ * redirect URL Spotify sends. Rejects with "Sign-in cancelled" or after a five-minute timeout.
+ */
+export async function desktopOAuthListen(
+	port: number,
+	expectedState: string,
+): Promise<{ port: number; waitForCallback: Promise<string>; cancel: () => void }> {
 	const { listen } = await import("@tauri-apps/api/event");
-	const boundPort = await invoke<number>("oauth_listen", { port });
 	let unlisten: (() => void) | undefined;
-	let rejectWait: ((err: Error) => void) | undefined;
+	let settle: { resolve: (url: string) => void; reject: (err: Error) => void } | undefined;
 	const waitForCallback = new Promise<string>((resolve, reject) => {
-		rejectWait = reject;
-		void listen<{ url: string }>("oauth-callback", (event) => {
-			unlisten?.();
-			resolve(event.payload.url);
-		}).then((fn) => {
-			unlisten = fn;
-		});
+		settle = { resolve, reject };
 	});
+	// Subscribe before the listener exists so no callback can be missed.
+	unlisten = await listen<{ url: string }>("oauth-callback", (event) => {
+		cleanup();
+		settle?.resolve(event.payload.url);
+	});
+	const timer = window.setTimeout(() => {
+		cleanup();
+		void invoke("oauth_cancel").catch(() => undefined);
+		settle?.reject(new Error("Sign-in timed out. Please try again."));
+	}, 5 * 60_000);
+	const cleanup = () => {
+		window.clearTimeout(timer);
+		unlisten?.();
+		unlisten = undefined;
+	};
+	let boundPort: number;
+	try {
+		boundPort = await invoke<number>("oauth_listen", { port, expectedState });
+	} catch (err) {
+		cleanup();
+		throw err instanceof Error ? err : new Error(String(err));
+	}
 	return {
 		port: boundPort,
 		waitForCallback,
 		cancel: () => {
-			unlisten?.();
-			void invoke("oauth_cancel");
-			rejectWait?.(new Error("Sign-in cancelled"));
+			cleanup();
+			void invoke("oauth_cancel").catch(() => undefined);
+			settle?.reject(new Error("Sign-in cancelled"));
 		},
 	};
 }

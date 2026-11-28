@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
-import { completeLogin, getAccessToken, signOut, useAuth } from "./auth";
+import { completeLogin, enterDemo, getAccessToken, signOut, useAuth } from "./auth";
 import { buildPath, collectPages, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
@@ -50,8 +50,65 @@ describe("auth", () => {
 		await expect(completeLogin("http://127.0.0.1:5173/callback?code=abc&state=forged")).rejects.toMatchObject({ code: "state_mismatch" });
 	});
 
-	it("explains a denied consent", async () => {
-		await expect(completeLogin("http://127.0.0.1:5173/callback?error=access_denied")).rejects.toThrow(/cancelled/);
+	const pend = (state: string, createdAt = Date.now()) =>
+		localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v", state, redirectUri: "http://127.0.0.1:5173/callback", createdAt }));
+
+	it("explains a denied consent once state matches", async () => {
+		pend("s1");
+		await expect(completeLogin("http://127.0.0.1:5173/callback?error=access_denied&state=s1")).rejects.toThrow(/cancelled/);
+	});
+
+	it("never shows attacker-supplied error text", async () => {
+		pend("s1");
+		const err = (await completeLogin("http://127.0.0.1:5173/callback?error=Your%20account%20is%20locked%2C%20call%20us&state=s1").catch((e: unknown) => e)) as Error;
+		expect(err.message).not.toMatch(/locked/);
+		const forged = (await completeLogin("http://127.0.0.1:5173/callback?error=Call%20this%20number").catch((e: unknown) => e)) as Error;
+		expect(forged.message).toMatch(/invalid or has expired/);
+	});
+
+	it("keeps the pending sign-in when a forged callback arrives", async () => {
+		pend("real");
+		await expect(completeLogin("http://127.0.0.1:5173/callback?code=x&state=forged")).rejects.toMatchObject({ code: "state_mismatch" });
+		expect(localStorage.getItem("ss.auth.pending")).not.toBeNull();
+	});
+
+	it("expires abandoned sign-ins after 10 minutes", async () => {
+		pend("old", Date.now() - 11 * 60_000);
+		await expect(completeLogin("http://127.0.0.1:5173/callback?code=x&state=old")).rejects.toMatchObject({ code: "state_mismatch" });
+		expect(localStorage.getItem("ss.auth.pending")).toBeNull();
+	});
+
+	it("a refresh still in flight can't sign the user back in after sign-out", async () => {
+		signIn(-1000);
+		let respond!: (r: Response) => void;
+		vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (respond = r))));
+		const pending = getAccessToken().catch((e: Error) => e);
+		signOut();
+		respond(json({ access_token: "new", expires_in: 3600 }));
+		expect(await pending).toMatchObject({ code: "cancelled" });
+		expect(useAuth.getState().status).toBe("signed-out");
+		expect(localStorage.getItem("ss.auth")).toBeNull();
+	});
+
+	it("a stale refresh failure doesn't sign out the next session", async () => {
+		signIn(-1000);
+		let respond!: (r: Response) => void;
+		vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (respond = r))));
+		const pending = getAccessToken().catch((e: Error) => e);
+		enterDemo();
+		respond(json({ error: "invalid_grant" }, { status: 400 }));
+		await pending;
+		expect(useAuth.getState().status).toBe("demo");
+	});
+
+	it("only accepts known-safe external links", async () => {
+		const { isSafeExternalUrl } = await import("../lib/platform");
+		expect(isSafeExternalUrl("https://open.spotify.com/track/abc")).toBe(true);
+		expect(isSafeExternalUrl("spotify:track:4uLU6hMCjMI75M1A2tKUQC")).toBe(true);
+		expect(isSafeExternalUrl("spotify:")).toBe(true);
+		for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "http://example.com", "spotify:track:a b", "  javascript:alert(1)", "vbscript:x"]) {
+			expect(isSafeExternalUrl(bad), bad).toBe(false);
+		}
 	});
 
 	it("exchanges the code with the PKCE verifier and stores tokens", async () => {

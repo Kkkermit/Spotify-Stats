@@ -168,7 +168,7 @@ export default function Setup() {
 						</p>
 						{signingIn ? (
 							<div className="mt-4">
-								<SigningIn />
+								<SigningIn className="!max-w-none" />
 							</div>
 						) : null}
 						{error ? (

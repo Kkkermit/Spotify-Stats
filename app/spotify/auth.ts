@@ -60,10 +60,17 @@ interface AuthStore {
 	setError: (error: string | null) => void;
 }
 
+const PENDING_TTL = 10 * 60_000;
+
+function validTokens(value: unknown): value is Tokens {
+	const t = value as Tokens | null;
+	return Boolean(t && typeof t.accessToken === "string" && t.accessToken && typeof t.refreshToken === "string" && t.refreshToken && Number.isFinite(t.expiresAt));
+}
+
 function initialState(): Pick<AuthStore, "status" | "tokens"> {
-	if (readJSON<boolean>(DEMO_KEY, false)) return { status: "demo", tokens: null };
-	const tokens = readJSON<Tokens | null>(TOKENS_KEY, null);
-	if (tokens?.accessToken && tokens.refreshToken) return { status: "signed-in", tokens };
+	if (readJSON<unknown>(DEMO_KEY, false) === true) return { status: "demo", tokens: null };
+	const tokens = readJSON<unknown>(TOKENS_KEY, null);
+	if (validTokens(tokens)) return { status: "signed-in", tokens };
 	return { status: "signed-out", tokens: null };
 }
 
@@ -73,6 +80,18 @@ export const useAuth = create<AuthStore>()((set) => ({
 	manualUrl: null,
 	setError: (error) => set({ error }),
 }));
+
+/**
+ * Bumped on every session change (sign in, sign out, demo). Async work that started in an
+ * older session (token refreshes in particular) is discarded instead of applied.
+ */
+let sessionEpoch = 0;
+let refreshing: { epoch: number; promise: Promise<string> } | null = null;
+
+function newSession() {
+	sessionEpoch++;
+	refreshing = null;
+}
 
 export function clientId(): string | null {
 	const fromSettings = useSettings.getState().clientId.trim();
@@ -91,18 +110,17 @@ function saveTokens(tokens: Tokens) {
 export class AuthError extends Error {
 	constructor(
 		message: string,
-		public readonly code: "no_client_id" | "denied" | "state_mismatch" | "exchange_failed" | "expired" | "cancelled",
+		public readonly code: "no_client_id" | "denied" | "state_mismatch" | "exchange_failed" | "expired" | "cancelled" | "network",
 	) {
 		super(message);
 		this.name = "AuthError";
 	}
 }
 
-async function buildAuthorizeUrl(redirectUri: string): Promise<string> {
-	const id = clientId();
-	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+async function prepareAuthorizeUrl(id: string, redirectUri: string, state = randomString(32, LETTERS)): Promise<string> {
 	const verifier = randomString(64);
-	const state = randomString(24);
 	const pending: PendingLogin = { verifier, state, redirectUri, createdAt: Date.now() };
 	writeJSON(PENDING_KEY, pending);
 	const params = new URLSearchParams({
@@ -118,30 +136,43 @@ async function buildAuthorizeUrl(redirectUri: string): Promise<string> {
 }
 
 let desktopCancel: (() => void) | null = null;
+let loginInFlight: Promise<void> | null = null;
 
-/** Start sign-in. Resolves once signed in (desktop) or when the page navigates away (web). */
-export async function beginLogin(): Promise<void> {
+/**
+ * Start sign-in. Resolves once signed in (desktop) or when the page navigates away (web).
+ * Calling it again while a sign-in is running returns the same attempt.
+ */
+export function beginLogin(): Promise<void> {
+	loginInFlight ??= startLogin().finally(() => {
+		loginInFlight = null;
+	});
+	return loginInFlight;
+}
+
+async function startLogin(): Promise<void> {
 	useAuth.setState({ error: null });
+	const id = clientId();
+	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
 	if (!IS_DESKTOP) {
-		const url = await buildAuthorizeUrl(webRedirectUri());
-		window.location.assign(url);
+		window.location.assign(await prepareAuthorizeUrl(id, webRedirectUri()));
 		return;
 	}
+	const previous = useAuth.getState().status;
 	useAuth.setState({ status: "signing-in", manualUrl: null });
 	try {
-		const listener = await desktopOAuthListen(DESKTOP_OAUTH_PORT);
+		const state = randomString(32, LETTERS);
+		const listener = await desktopOAuthListen(DESKTOP_OAUTH_PORT, state);
 		desktopCancel = listener.cancel;
-		const url = await buildAuthorizeUrl(`http://127.0.0.1:${listener.port}/callback`).catch((err) => {
-			listener.cancel();
-			throw err;
-		});
+		const url = await prepareAuthorizeUrl(id, `http://127.0.0.1:${listener.port}/callback`, state);
 		// If no browser could be opened, keep listening and let the user copy the link instead.
-		await openExternal(url).catch(() => useAuth.setState({ manualUrl: url }));
-		const callbackUrl = await listener.waitForCallback;
-		await completeLogin(callbackUrl);
+		if (!(await openExternal(url))) useAuth.setState({ manualUrl: url });
+		await completeLogin(await listener.waitForCallback);
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		useAuth.setState({ status: "signed-out", error: message === "Sign-in cancelled" ? null : message });
+		const cancelled = err instanceof Error && err.message === "Sign-in cancelled";
+		// Cancelling (or failing) returns to where the user was: demo stays demo, a signed-in
+		// user switching accounts stays signed in.
+		const restore = previous === "demo" || (previous === "signed-in" && useAuth.getState().tokens) ? previous : "signed-out";
+		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err) });
 		throw err;
 	} finally {
 		desktopCancel = null;
@@ -153,66 +184,89 @@ export function cancelLogin(): void {
 	desktopCancel?.();
 }
 
-/** Finish sign-in from the redirect URL (`?code=...&state=...` or `?error=...`). */
+const OAUTH_ERRORS: Record<string, string> = {
+	access_denied: "Spotify sign-in was cancelled.",
+	invalid_scope: "Spotify rejected the requested permissions. Check your Spotify app settings.",
+	invalid_client: "Spotify didn't recognise the Client ID. Check it in Settings.",
+	unauthorized_client: "This Spotify app isn't allowed to sign in this way. Check your Spotify app settings.",
+	server_error: "Spotify had a problem signing you in. Please try again.",
+	temporarily_unavailable: "Spotify is temporarily unavailable. Please try again shortly.",
+};
+
+/** Finish sign-in from the redirect URL (`?code=...&state=...` or `?error=...&state=...`). */
 export async function completeLogin(callbackUrl: string): Promise<void> {
 	const url = new URL(callbackUrl);
 	const error = url.searchParams.get("error");
 	const code = url.searchParams.get("code");
 	const state = url.searchParams.get("state");
 	const pending = readJSON<PendingLogin | null>(PENDING_KEY, null);
-	removeKey(PENDING_KEY);
+	const fresh = Boolean(pending && typeof pending.state === "string" && Number.isFinite(pending.createdAt) && Date.now() - pending.createdAt < PENDING_TTL);
+	if (pending && !fresh) removeKey(PENDING_KEY);
 
-	if (error) {
-		throw new AuthError(
-			error === "access_denied" ? "Spotify sign-in was cancelled." : `Spotify returned an error: ${error}`,
-			"denied",
-		);
-	}
-	if (!code || !pending || state !== pending.state) {
+	// Nothing in the URL is trusted until its state matches the sign-in we started.
+	if (!state || !fresh || !pending || state !== pending.state) {
 		throw new AuthError("This sign-in link is invalid or has expired. Please try again.", "state_mismatch");
 	}
+	removeKey(PENDING_KEY);
+	if (error) throw new AuthError(OAUTH_ERRORS[error] ?? "Spotify couldn't complete sign-in. Please try again.", "denied");
+	if (!code) throw new AuthError("This sign-in link is invalid or has expired. Please try again.", "state_mismatch");
 	const id = clientId();
 	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
 
-	const response = await fetch(TOKEN_URL, {
-		method: "POST",
-		headers: { "Content-Type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams({
-			grant_type: "authorization_code",
-			code,
-			redirect_uri: pending.redirectUri,
-			client_id: id,
-			code_verifier: pending.verifier,
-		}),
-	});
+	let response: Response;
+	try {
+		response = await fetch(TOKEN_URL, {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				grant_type: "authorization_code",
+				code,
+				redirect_uri: pending.redirectUri,
+				client_id: id,
+				code_verifier: pending.verifier,
+			}),
+		});
+	} catch {
+		throw new AuthError("Can't reach Spotify. Check your connection and try again.", "network");
+	}
 	const data = await response.json().catch(() => ({}));
-	if (!response.ok || !data.access_token) {
+	if (!response.ok || typeof data.access_token !== "string" || typeof data.refresh_token !== "string") {
 		throw new AuthError(
-			data.error_description || "Could not complete sign-in. Check the Client ID and redirect URI in your Spotify app.",
+			typeof data.error_description === "string" && data.error_description.length < 200
+				? data.error_description
+				: "Could not complete sign-in. Check the Client ID and redirect URI in your Spotify app.",
 			"exchange_failed",
 		);
 	}
-	exitDemoSilently();
+	newSession();
+	removeKey(DEMO_KEY);
 	saveTokens({
 		accessToken: data.access_token,
 		refreshToken: data.refresh_token,
-		expiresAt: Date.now() + Number(data.expires_in ?? 3600) * 1000,
-		scope: data.scope ?? "",
+		expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+		scope: typeof data.scope === "string" ? data.scope : "",
 	});
 }
 
-let refreshing: Promise<string> | null = null;
-
-async function refresh(tokens: Tokens): Promise<string> {
+async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 	const id = clientId();
 	if (!id) throw new AuthError("Client ID missing", "no_client_id");
-	const response = await fetch(TOKEN_URL, {
-		method: "POST",
-		headers: { "Content-Type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id }),
-	});
+	let response: Response;
+	try {
+		response = await fetch(TOKEN_URL, {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id }),
+		});
+	} catch {
+		throw new AuthError("Can't reach Spotify. Check your connection.", "network");
+	}
 	const data = await response.json().catch(() => ({}));
-	if (!response.ok || !data.access_token) {
+	// The user signed out or switched account while this was in flight: drop the result.
+	if (epoch !== sessionEpoch || useAuth.getState().tokens?.refreshToken !== tokens.refreshToken) {
+		throw new AuthError("Session changed", "cancelled");
+	}
+	if (!response.ok || typeof data.access_token !== "string") {
 		if (response.status === 400 || response.status === 401) {
 			signOut("Your Spotify session expired. Please sign in again.");
 			throw new AuthError("Session expired", "expired");
@@ -221,9 +275,9 @@ async function refresh(tokens: Tokens): Promise<string> {
 	}
 	const next: Tokens = {
 		accessToken: data.access_token,
-		refreshToken: data.refresh_token ?? tokens.refreshToken,
-		expiresAt: Date.now() + Number(data.expires_in ?? 3600) * 1000,
-		scope: data.scope ?? tokens.scope,
+		refreshToken: typeof data.refresh_token === "string" ? data.refresh_token : tokens.refreshToken,
+		expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+		scope: typeof data.scope === "string" ? data.scope : tokens.scope,
 	};
 	saveTokens(next);
 	return next.accessToken;
@@ -234,13 +288,18 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 	const tokens = useAuth.getState().tokens;
 	if (!tokens) throw new AuthError("Not signed in", "expired");
 	if (!forceRefresh && tokens.expiresAt - Date.now() > 60_000) return tokens.accessToken;
-	refreshing ??= refresh(tokens).finally(() => {
-		refreshing = null;
-	});
-	return refreshing;
+	if (!refreshing || refreshing.epoch !== sessionEpoch) {
+		const epoch = sessionEpoch;
+		const promise = refresh(tokens, epoch).finally(() => {
+			if (refreshing?.promise === promise) refreshing = null;
+		});
+		refreshing = { epoch, promise };
+	}
+	return refreshing.promise;
 }
 
 export function signOut(message: string | null = null): void {
+	newSession();
 	removeKey(TOKENS_KEY);
 	removeKey(PENDING_KEY);
 	removeKey(DEMO_KEY);
@@ -248,10 +307,7 @@ export function signOut(message: string | null = null): void {
 }
 
 export function enterDemo(): void {
+	newSession();
 	writeJSON(DEMO_KEY, true);
 	useAuth.setState({ status: "demo", error: null });
-}
-
-function exitDemoSilently() {
-	removeKey(DEMO_KEY);
 }

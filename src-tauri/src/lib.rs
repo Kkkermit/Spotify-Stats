@@ -3,8 +3,9 @@
 //! The UI is the same React app as the web build, rendered by the system WebView
 //! (WebView2 on Windows 11). Rust owns everything the browser sandbox cannot do well:
 //! the OAuth loopback listener, the tray icon with playback shortcuts, single-instance
-//! handling and window state.
+//! handling, window state and the listening-history database (SQLite).
 
+pub mod history;
 mod oauth;
 mod tray;
 
@@ -45,13 +46,23 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .manage(oauth::OAuthState::default())
+        .manage(history::HistoryDb::new())
         .invoke_handler(tauri::generate_handler![
             app_info,
             oauth::oauth_listen,
             oauth::oauth_cancel,
             tray::set_tray_tooltip,
+            history::history_load,
+            history::history_apply,
+            history::history_delete,
+            history::history_info,
         ])
         .setup(|app| {
+            // Listening history lives in the app's data folder (on Windows,
+            // %APPDATA%\<identifier>\listening-history.sqlite3). Opened on first use.
+            let dir = app.path().app_data_dir()?;
+            app.state::<history::HistoryDb>()
+                .set_path(dir.join(history::FILE_NAME));
             tray::create(app.handle())?;
             Ok(())
         })

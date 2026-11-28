@@ -22,9 +22,9 @@ export const AUTOSTART = {
 	cooldownMs: 30_000,
 } as const;
 
-export type AutostartOutcome = { device: Device } | { error: "not_installed" | "failed" | "timeout" | "cancelled" };
+export type AutostartOutcome = { device: Device } | { error: "not_installed" | "failed" | "timeout" | "cancelled"; message?: string };
 
-let inFlight: Promise<AutostartOutcome> | null = null;
+let inFlight: { promise: Promise<AutostartOutcome>; isCancelled: () => boolean } | null = null;
 let lastLaunchAt = 0;
 
 /** Desktop app, signed in to a real account, and the setting is on. */
@@ -41,17 +41,24 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
 	if (Date.now() - lastLaunchAt >= AUTOSTART.cooldownMs) {
 		const launched = await launchSpotifyHidden();
-		if (!launched.ok) return { error: launched.reason === "not_installed" ? "not_installed" : "failed" };
+		if (!launched.ok) return launched.reason === "not_installed" ? { error: "not_installed" } : { error: "failed", message: launched.message };
 		lastLaunchAt = Date.now();
 	}
 	const deadline = Date.now() + AUTOSTART.timeoutMs;
 	while (Date.now() < deadline) {
 		await sleep(AUTOSTART.pollMs);
 		if (isCancelled()) return { error: "cancelled" };
-		const devices = await api.getDevices().catch(() => [] as Device[]);
+		// A request that hangs (or sits out a long rate limit) mustn't hold the wait past its
+		// deadline; each poll gets at least one poll interval.
+		const late = sleep(Math.max(AUTOSTART.pollMs, deadline - Date.now())).then(() => [] as Device[]);
+		const devices = await Promise.race([api.getDevices().catch(() => [] as Device[]), late]);
 		if (isCancelled()) return { error: "cancelled" };
 		const device = devices.find((d) => isComputer(d));
-		if (device) return { device };
+		if (device) {
+			// It's running: if it goes away later, the next Play may start it again at once.
+			lastLaunchAt = 0;
+			return { device };
+		}
 	}
 	return { error: "timeout" };
 }
@@ -61,10 +68,17 @@ async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
  * is running share it. `isCancelled` stops the wait (e.g. after signing out).
  */
 export function startSpotifyHidden(isCancelled: () => boolean = () => false): Promise<AutostartOutcome> {
-	inFlight ??= attempt(isCancelled).finally(() => {
-		inFlight = null;
-	});
-	return inFlight;
+	// An attempt left over from a session that has ended is finishing as "cancelled": don't join it.
+	if (!inFlight || inFlight.isCancelled()) {
+		const entry = {
+			isCancelled,
+			promise: attempt(isCancelled).finally(() => {
+				if (inFlight === entry) inFlight = null;
+			}),
+		};
+		inFlight = entry;
+	}
+	return inFlight.promise;
 }
 
 /** For tests: forget the last launch and any attempt in progress. */

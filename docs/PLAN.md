@@ -91,9 +91,13 @@ Key decisions:
   DRM (Widevine) that desktop WebViews usually lack, so the desktop app controls the Spotify app.
   When Play finds no device and no computer is online, the desktop app starts Spotify hidden
   (`Spotify.exe --minimized`, the Store app's alias, `open -g -j -a Spotify` on macOS), polls the
-  device list every second for up to 25 s and moves playback to the new computer. Rapid presses
-  share one attempt, Spotify is launched at most once per 30 s, and sign-out cancels the wait. The
-  launch command takes no input from the UI.
+  device list every second (each request capped at the remaining time) for up to 25 s and moves
+  playback to the new computer. Only "play something" actions start it (never pause, volume or
+  seek); presses made during the wait share it and only the latest runs; an already-running
+  Spotify isn't started again; a launch that never came online isn't repeated within 30 s; a new
+  session never joins the old one's wait. The launch command takes no input from the UI. Tested by
+  a simulated player suite (fake timers), a simulated desktop E2E suite (fake Tauri bridge and
+  Spotify Connect) and Rust IPC tests with a fake `spotify` executable.
 - **Sign-in on desktop** opens the consent page in the user's normal browser (already logged in to
   Spotify), receives the redirect on the loopback listener, and completes PKCE inside the app.
 - **Columnar history.** 200k plays take ~4 MB as typed arrays instead of ~40 MB as objects; full

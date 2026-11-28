@@ -1,6 +1,7 @@
 import { AppWindow, Laptop, LoaderCircle, RefreshCw } from "lucide-react";
 import { useSettings } from "../../settings/store";
 import { IS_DESKTOP } from "../../lib/platform";
+import { isComputer } from "../../player/autostart";
 import { usePlayer } from "../../player/store";
 import { startWebPlayer } from "../../player/webPlayer";
 import { useAuth } from "../../spotify/auth";
@@ -22,6 +23,9 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 	const webStatus = usePlayer((s) => s.webPlayerStatus);
 	const webError = usePlayer((s) => s.webPlayerError);
 	const demo = useAuth((s) => s.status === "demo");
+	const issue = usePlayer((s) => s.issue);
+	const canStart = IS_DESKTOP && !demo && hiddenStart;
+	const pcOnline = devices.some((d) => isComputer(d));
 
 	return (
 		<Dialog open={open} onClose={onClose} title="Connect to a device" description="Music plays on any Spotify device. This app is the remote.">
@@ -40,7 +44,7 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 					/>
 				) : (
 					<Notice icon={<Laptop />}>
-						{IS_DESKTOP && !demo
+						{canStart
 							? "No devices found. Start Spotify on this PC in the background, or open it on your phone or speaker and refresh."
 							: "No devices found. Open Spotify on your PC, phone or speaker, then refresh."}
 					</Notice>
@@ -49,7 +53,7 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 					<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} disabled={devicesQuery.isFetching} onClick={() => void devicesQuery.refetch()}>
 						Refresh
 					</Button>
-					{IS_DESKTOP && !demo && hiddenStart ? (
+					{canStart && !pcOnline && issue !== "no_spotify" ? (
 						<Button
 							size="sm"
 							icon={launching ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <Laptop aria-hidden className="size-4" />}
@@ -83,6 +87,8 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 					) : null}
 				</div>
 				{webError ? <Notice tone="warning">{webError}</Notice> : null}
+				{issue === "no_spotify" ? <Notice tone="warning">Spotify isn't installed on this PC. Install it, or pick another device.</Notice> : null}
+				{issue === "spotify_offline" ? <Notice tone="warning">Spotify started but hasn't come online. If it's asking you to sign in, open it once.</Notice> : null}
 				<p className="text-xs leading-relaxed text-subtle">
 					Controlling playback requires Spotify Premium (a Spotify rule for all third-party apps). Without Premium you can still preview tracks and open them in Spotify.
 				</p>

@@ -1,0 +1,380 @@
+/**
+ * Run the web build as if it were the Tauri desktop app, and fake Spotify Connect devices
+ * coming online, for end-to-end tests of desktop-only features (starting Spotify hidden).
+ *
+ * - `fakeDesktop(page)` defines `window.__TAURI_INTERNALS__` before the app loads, so
+ *   `IS_DESKTOP` is true, and answers every command the app sends over the IPC bridge (history
+ *   storage, tray, window and webview plugins, the opener, `spotify_launch_hidden`...). Every
+ *   command is recorded; unknown ones are rejected and listed in `unknown`.
+ * - `fakeConnect(page, desktop, options)` sits in front of `mockSpotify` (call it after) and
+ *   decides which devices are online: none or a phone at first, and "this PC" a while after
+ *   Spotify was started. Player commands answer 404 NO_ACTIVE_DEVICE until a device is active,
+ *   like the real Web API.
+ */
+import type { Page, Route } from "@playwright/test";
+
+export type LaunchBehaviour = "ok" | "not_installed" | "error" | "slow";
+
+export interface FakeDesktopOptions {
+	/** What `spotify_launch_hidden` does (default "ok"). Can be changed later with `setLaunch`. */
+	launch?: LaunchBehaviour;
+	/** For "slow": how long the command takes before it succeeds (ms). */
+	launchDelayMs?: number;
+}
+
+export interface TauriCall {
+	cmd: string;
+	args: unknown;
+}
+
+export interface LaunchRecord {
+	/** Node-side time the command was received (ms). */
+	at: number;
+	behaviour: LaunchBehaviour;
+}
+
+export interface FakeDesktop {
+	/** Every `spotify_launch_hidden` call, in order. */
+	launches: LaunchRecord[];
+	/** Every IPC command the page sent (read from the page). */
+	calls: () => Promise<TauriCall[]>;
+	/** Commands the fake didn't know (rejected like a missing Tauri command). */
+	unknown: () => Promise<string[]>;
+	/** Emit a backend event (like `app.emit` in Rust) to the page's listeners. Returns how many ran. */
+	emit: (event: string, payload: unknown) => Promise<number>;
+	/** Change what `spotify_launch_hidden` does from now on. */
+	setLaunch: (behaviour: LaunchBehaviour, delayMs?: number) => Promise<void>;
+}
+
+/** The error message the Rust command returns when spawning Spotify fails. */
+export const LAUNCH_ERROR = "Couldn't start Spotify: Access is denied. (os error 5)";
+
+/** Make the page think it runs inside the Tauri desktop app. Call before page.goto(). */
+export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}): Promise<FakeDesktop> {
+	const launches: LaunchRecord[] = [];
+	await page.exposeFunction("__fakeDesktopLaunched", (behaviour: LaunchBehaviour) => {
+		launches.push({ at: Date.now(), behaviour });
+	});
+	await page.addInitScript(
+		({ launch, launchDelayMs, launchError }) => {
+			type Callback = (data: unknown) => unknown;
+			const w = window as unknown as Record<string, unknown> & {
+				__fakeDesktopLaunched?: (b: string) => Promise<void>;
+				__launchBehaviour: string;
+				__launchDelayMs: number;
+			};
+			const calls: { cmd: string; args: unknown }[] = [];
+			const unknown: string[] = [];
+			const launchCalls: number[] = [];
+			const callbacks = new Map<number, Callback>();
+			const listeners = new Map<string, { eventId: number; handler: number }[]>();
+			let nextCallback = 1;
+			let nextEventId = 1;
+			w.__tauriCalls = calls;
+			w.__tauriUnknown = unknown;
+			w.__launches = launchCalls;
+			w.__launchBehaviour = launch;
+			w.__launchDelayMs = launchDelayMs;
+
+			const record = (cmd: string, args: unknown) => {
+				// History writes can carry 50k rows; keep only their name.
+				let copy: unknown = null;
+				if (!cmd.startsWith("history_")) {
+					try {
+						copy = JSON.parse(JSON.stringify(args ?? null));
+					} catch {
+						copy = "[unserialisable]";
+					}
+				}
+				calls.push({ cmd, args: copy });
+			};
+
+			const emit = (event: string, payload: unknown) => {
+				const list = listeners.get(event) ?? [];
+				for (const l of [...list]) callbacks.get(l.handler)?.({ event, id: l.eventId, payload });
+				return list.length;
+			};
+			w.__tauriEmit = emit;
+
+			const unregisterListener = (event: string, eventId: number) => {
+				const list = listeners.get(event);
+				if (!list) return;
+				const i = list.findIndex((l) => l.eventId === eventId);
+				if (i !== -1) {
+					callbacks.delete(list[i].handler);
+					list.splice(i, 1);
+				}
+			};
+
+			const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+			async function handle(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+				switch (cmd) {
+					case "spotify_launch_hidden": {
+						launchCalls.push(Date.now());
+						const behaviour = w.__launchBehaviour;
+						await w.__fakeDesktopLaunched?.(behaviour);
+						if (behaviour === "not_installed") throw "not_installed";
+						if (behaviour === "error") throw launchError;
+						if (behaviour === "slow") await sleep(w.__launchDelayMs);
+						return "installer";
+					}
+					case "history_load":
+						// No history saved yet (the Rust side sends an empty raw response).
+						return new ArrayBuffer(0);
+					case "history_apply":
+					case "history_delete":
+						return null;
+					case "history_info":
+						return { path: "C:\\Users\\Test\\AppData\\Roaming\\statsify\\listening-history.sqlite3", bytes: 0, plays: 0, songs: 0 };
+					case "app_info":
+						return { version: "1.0.0", os: "windows", arch: "x86_64" };
+					case "set_tray_tooltip":
+					case "oauth_cancel":
+						return null;
+					case "oauth_listen":
+						return args.port;
+					case "plugin:event|listen": {
+						const event = String(args.event);
+						const eventId = nextEventId++;
+						const list = listeners.get(event) ?? [];
+						list.push({ eventId, handler: Number(args.handler) });
+						listeners.set(event, list);
+						return eventId;
+					}
+					case "plugin:event|unlisten":
+						unregisterListener(String(args.event), Number(args.eventId));
+						return null;
+					case "plugin:event|emit":
+					case "plugin:event|emit_to":
+						emit(String(args.event), args.payload);
+						return null;
+					case "plugin:webview|set_webview_zoom":
+					case "plugin:opener|open_url":
+						return null;
+				}
+				if (cmd.startsWith("plugin:window|")) {
+					const name = cmd.slice("plugin:window|".length);
+					if (name.startsWith("is_")) return name === "is_visible" || name === "is_focused" || name === "is_enabled";
+					if (name === "scale_factor") return 1;
+					if (name === "inner_size" || name === "outer_size") return { width: window.innerWidth, height: window.innerHeight };
+					if (name === "inner_position" || name === "outer_position") return { x: 0, y: 0 };
+					if (name === "title") return "Statsify";
+					if (name === "theme") return "dark";
+					return null;
+				}
+				unknown.push(cmd);
+				throw `Command ${cmd} not found`;
+			}
+
+			w.isTauri = true;
+			w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener };
+			w.__TAURI_INTERNALS__ = {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+				plugins: {},
+				transformCallback(callback?: Callback, once = false) {
+					const id = nextCallback++;
+					callbacks.set(id, (data) => {
+						if (once) callbacks.delete(id);
+						return callback?.(data);
+					});
+					return id;
+				},
+				unregisterCallback(id: number) {
+					callbacks.delete(id);
+				},
+				runCallback(id: number, data: unknown) {
+					callbacks.get(id)?.(data);
+				},
+				callbacks,
+				convertFileSrc(filePath: string, protocol = "asset") {
+					return `http://${protocol}.localhost/${encodeURIComponent(filePath)}`;
+				},
+				invoke(cmd: string, args: Record<string, unknown> = {}) {
+					record(cmd, args);
+					return handle(cmd, args);
+				},
+			};
+		},
+		{ launch: options.launch ?? "ok", launchDelayMs: options.launchDelayMs ?? 0, launchError: LAUNCH_ERROR },
+	);
+
+	return {
+		launches,
+		calls: () => page.evaluate(() => (window as unknown as { __tauriCalls: TauriCall[] }).__tauriCalls.slice()),
+		unknown: () => page.evaluate(() => (window as unknown as { __tauriUnknown: string[] }).__tauriUnknown.slice()),
+		emit: (event, payload) =>
+			page.evaluate(([e, p]) => (window as unknown as { __tauriEmit: (e: string, p: unknown) => number }).__tauriEmit(e as string, p), [event, payload] as const),
+		setLaunch: (behaviour, delayMs) =>
+			page.evaluate(
+				([b, d]) => {
+					const w = window as unknown as { __launchBehaviour: string; __launchDelayMs: number };
+					w.__launchBehaviour = b as string;
+					if (typeof d === "number") w.__launchDelayMs = d;
+				},
+				[behaviour, delayMs ?? null] as const,
+			),
+	};
+}
+
+export interface ConnectDevice {
+	id: string;
+	name: string;
+	type: string;
+}
+
+/** The Spotify app on this PC (what `spotify_launch_hidden` starts). */
+export const THIS_PC: ConnectDevice = { id: "pc-this", name: "DESKTOP-TEST", type: "Computer" };
+export const PHONE: ConnectDevice = { id: "phone-1", name: "Pixel Phone", type: "Smartphone" };
+
+/** Pass to `mockSpotify(page, { devices })` so its player knows every device that may appear. */
+export const allDevices = (...extra: ConnectDevice[]) => [THIS_PC, PHONE, ...extra].map((d) => ({ ...d, is_active: false }));
+
+export interface ConnectOptions {
+	/** Devices online from the start (default none). */
+	online?: ConnectDevice[];
+	/** This PC comes online this long after a successful launch (ms); null: never (default 3000). */
+	pcOnlineAfterMs?: number | null;
+	/** The first `count` GET /me/player/devices requests after a launch take `ms` to answer. */
+	slowDevicesAfterLaunch?: { ms: number; count: number };
+}
+
+export interface ConnectRequest {
+	at: number;
+	method: string;
+	path: string;
+	params: Record<string, string>;
+	body: unknown;
+	/** The status this fake answered with, or "mock" when mockSpotify answered. */
+	status: number | "mock";
+}
+
+export interface FakeConnect {
+	requests: ConnectRequest[];
+	/** PUT /me/player bodies (transfers), in order. */
+	transfers: () => { device_ids: string[]; play?: boolean }[];
+	/** Requests to PUT /me/player/play. */
+	plays: () => ConnectRequest[];
+	/** The active device right now. */
+	active: () => string | null;
+	/**
+	 * Bring a device online or take it offline now. For this PC, offline means Spotify quit:
+	 * it comes back `pcOnlineAfterMs` after the next successful launch.
+	 */
+	setOnline: (device: ConnectDevice, online: boolean) => void;
+}
+
+function json(route: Route, body: unknown, status = 200) {
+	return route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+}
+
+/** What the Web API answers for a player command when no device is active. */
+const NO_ACTIVE_DEVICE = { error: { status: 404, message: "Player command failed: No active device found", reason: "NO_ACTIVE_DEVICE" } };
+const DEVICE_NOT_FOUND = { error: { status: 404, message: "Device not found" } };
+
+/**
+ * Spotify Connect in front of mockSpotify: which devices are online, which one is active.
+ * Register after mockSpotify (the most recently registered route runs first).
+ */
+export async function fakeConnect(page: Page, desktop: FakeDesktop | null, options: ConnectOptions = {}): Promise<FakeConnect> {
+	const pcAfter = options.pcOnlineAfterMs === undefined ? 3_000 : options.pcOnlineAfterMs;
+	const online = new Map<string, ConnectDevice>((options.online ?? []).filter((d) => d.id !== THIS_PC.id).map((d) => [d.id, d]));
+	const requests: ConnectRequest[] = [];
+	let active: string | null = null;
+	let slowLeft = options.slowDevicesAfterLaunch?.count ?? 0;
+	const okLaunches = () => desktop?.launches.filter((l) => l.behaviour === "ok" || l.behaviour === "slow") ?? [];
+	/** Set by setOnline (or `online`) for this PC: forced state, until the next launch. */
+	let pcOverride: { online: boolean; launches: number } | null = options.online?.some((d) => d.id === THIS_PC.id) ? { online: true, launches: 0 } : null;
+
+	const pcOnline = () => {
+		const ok = okLaunches();
+		if (pcOverride?.online) return true;
+		if (pcOverride && ok.length <= pcOverride.launches) return false;
+		const launched = ok[pcOverride?.launches ?? 0];
+		return Boolean(launched) && pcAfter !== null && Date.now() - launched.at >= pcAfter;
+	};
+	const isOnline = (id: string | null | undefined) => Boolean(id) && (id === THIS_PC.id ? pcOnline() : online.has(id!));
+	const list = () => {
+		const devices = [...(pcOnline() ? [THIS_PC] : []), ...online.values()];
+		return devices.map((d) => ({ ...d, is_active: d.id === active, is_private_session: false, is_restricted: false, volume_percent: 50, supports_volume: true }));
+	};
+	let closed = false;
+	page.once("close", () => (closed = true));
+	const delay = (ms: number) =>
+		new Promise<void>((resolve) => {
+			const t = setTimeout(resolve, ms);
+			page.once("close", () => {
+				clearTimeout(t);
+				resolve();
+			});
+		});
+
+	await page.route(
+		(url) => url.hostname === "api.spotify.com" && url.pathname.startsWith("/v1/me/player"),
+		async (route) => {
+			const req = route.request();
+			const url = new URL(req.url());
+			const path = url.pathname.replace(/^\/v1/, "");
+			const method = req.method();
+			let body: unknown;
+			try {
+				body = req.postData() ? req.postDataJSON() : null;
+			} catch {
+				body = req.postData();
+			}
+			const entry: ConnectRequest = { at: Date.now(), method, path, params: Object.fromEntries(url.searchParams), body, status: "mock" };
+			requests.push(entry);
+			if (active && !isOnline(active)) active = null;
+			const answer = async (status: number, payload?: unknown) => {
+				entry.status = status;
+				if (closed) return;
+				try {
+					if (payload === undefined) await route.fulfill({ status, headers: { "access-control-allow-origin": "*" } });
+					else await json(route, payload, status);
+				} catch {
+					/* the page closed while this answer was delayed */
+				}
+			};
+
+			if (method === "GET") {
+				if (path === "/me/player/devices") {
+					if (slowLeft > 0 && okLaunches().length > 0) {
+						slowLeft -= 1;
+						await delay(options.slowDevicesAfterLaunch!.ms);
+					}
+					return answer(200, { devices: list() });
+				}
+				// Nothing active: Spotify answers 204 No Content.
+				if ((path === "/me/player" || path === "/me/player/currently-playing") && !active) return answer(204);
+				return route.fallback();
+			}
+			if (path === "/me/player" && method === "PUT") {
+				const id = (body as { device_ids?: string[] } | null)?.device_ids?.[0];
+				if (!isOnline(id)) return answer(404, DEVICE_NOT_FOUND);
+				active = id!;
+				return route.fallback();
+			}
+			const deviceId = url.searchParams.get("device_id");
+			if (deviceId) {
+				if (!isOnline(deviceId)) return answer(404, DEVICE_NOT_FOUND);
+				active = deviceId;
+				return route.fallback();
+			}
+			if (!active) return answer(404, NO_ACTIVE_DEVICE);
+			return route.fallback();
+		},
+	);
+
+	return {
+		requests,
+		transfers: () => requests.filter((r) => r.method === "PUT" && r.path === "/me/player").map((r) => r.body as { device_ids: string[]; play?: boolean }),
+		plays: () => requests.filter((r) => r.method === "PUT" && r.path === "/me/player/play"),
+		active: () => active,
+		setOnline: (device, on) => {
+			if (device.id === THIS_PC.id) pcOverride = { online: on, launches: okLaunches().length };
+			else if (on) online.set(device.id, device);
+			else online.delete(device.id);
+			if (!on && active === device.id) active = null;
+		},
+	};
+}

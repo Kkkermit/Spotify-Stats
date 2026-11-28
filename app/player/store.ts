@@ -12,7 +12,7 @@ import { SpotifyError } from "../spotify/client";
 import * as api from "../spotify/endpoints";
 import type { Device, PlaybackState, RepeatState, Track } from "../spotify/types";
 import { queryClient } from "../spotify/queries";
-import { canAutostart, isComputer, startSpotifyHidden } from "./autostart";
+import { canAutostart, isComputer, startSpotifyHidden, type AutostartOutcome } from "./autostart";
 
 /**
  * no_device: nothing to play on. no_spotify: the desktop app looked for Spotify to start
@@ -39,7 +39,8 @@ interface PlayerStore {
 	toggleShuffle: () => Promise<void>;
 	cycleRepeat: () => Promise<void>;
 	setVolume: (percent: number) => Promise<void>;
-	transfer: (deviceId: string, play?: boolean, name?: string) => Promise<void>;
+	/** Move playback to a device. Resolves false if Spotify refused. */
+	transfer: (deviceId: string, play?: boolean, name?: string) => Promise<boolean>;
 	playTracks: (tracks: Track[], startAt?: Track) => Promise<void>;
 	playContext: (contextUri: string, options?: { offsetUri?: string; shuffle?: boolean }) => Promise<void>;
 	/** Play songs by their spotify:track: links (from listening history). */
@@ -55,6 +56,8 @@ interface PlayerStore {
 const REPEAT_CYCLE: RepeatState[] = ["off", "context", "track"];
 
 let refreshTimers: number[] = [];
+/** Presses that wait for Spotify to start share that start; only the latest one carries on. */
+let launchWaiter = 0;
 /** Bumped by resetAll (session change): results from an older session are dropped. */
 let generation = 0;
 /** When the user last changed playback locally; polls started earlier are stale. */
@@ -90,8 +93,12 @@ function pickDevice(devices: Device[], preferredId: string | null): Device | und
 }
 
 export const usePlayer = create<PlayerStore>()((set, get) => {
-	/** Run a control call; if Spotify has no active device, pick one and retry once. */
-	async function withDevice(action: (deviceId?: string | null) => Promise<unknown>): Promise<boolean> {
+	/**
+	 * Run a control call; if Spotify has no active device, pick one and retry once. With
+	 * `autostart` (actions that mean "play something"), the desktop app may start Spotify hidden
+	 * first; pausing, seeking, volume and the like never start it.
+	 */
+	async function withDevice(action: (deviceId?: string | null) => Promise<unknown>, { autostart = false } = {}): Promise<boolean> {
 		const gen = generation;
 		lastLocalChange = Date.now();
 		try {
@@ -103,25 +110,37 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		} catch (err) {
 			if (err instanceof SpotifyError && err.code === "no_active_device") {
 				const devices = await get().refreshDevices().catch(() => []);
+				if (gen !== generation) return false;
 				let device = pickDevice(devices, get().webDeviceId);
-				// Nothing on this PC to play on: start Spotify hidden, then use it. A phone or
-				// speaker that happens to be online is only the fallback.
-				if (!isComputer(device) && device?.id !== get().webDeviceId && canAutostart()) {
-					const started = await launchInBackground(gen);
-					if (gen !== generation) return false;
-					if ("device" in started) device = started.device;
-					else if (!device?.id) {
-						if (started.error !== "cancelled") set({ issue: started.error === "not_installed" ? "no_spotify" : started.error === "timeout" ? "spotify_offline" : "no_device" });
-						return false;
+				// Nothing on this PC to play on: use this PC if it's online after all, else start
+				// Spotify hidden and use it. A phone or speaker that happens to be online (even one
+				// flagged active) is only the fallback.
+				if (autostart && !isComputer(device) && device?.id !== get().webDeviceId && canAutostart()) {
+					const computer = devices.find((d) => isComputer(d));
+					if (computer) device = computer;
+					else {
+						const waiter = ++launchWaiter;
+						const started = await launchInBackground(gen);
+						// Presses made during the wait share it; only the latest one carries on.
+						if (gen !== generation || waiter !== launchWaiter) return false;
+						if ("device" in started) device = started.device;
+						else if (!device?.id) {
+							reportLaunchFailure(started);
+							return false;
+						}
 					}
 				}
 				if (device?.id) {
 					try {
 						await api.transferPlayback(device.id, false);
 						await action(device.id);
+						if (gen !== generation) return false;
+						// Polls that started before this reached Spotify would show the old state.
+						lastLocalChange = Date.now();
 						set({ issue: null });
 						return true;
 					} catch (retryErr) {
+						if (gen !== generation) return false;
 						return handleError(retryErr);
 					}
 				}
@@ -130,6 +149,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			}
 			return handleError(err);
 		}
+	}
+
+	function reportLaunchFailure(started: Exclude<AutostartOutcome, { device: unknown }>) {
+		if (started.error === "cancelled") return;
+		set({ issue: started.error === "not_installed" ? "no_spotify" : started.error === "timeout" ? "spotify_offline" : "no_device" });
+		if (started.error === "failed") toast("Couldn't start Spotify", { description: started.message, tone: "error" });
 	}
 
 	/** Start Spotify hidden and wait for it (shared by Play and the devices dialog). */
@@ -205,8 +230,9 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		refreshDevices: async () => {
+			const gen = generation;
 			const devices = await api.getDevices();
-			set({ devices });
+			if (gen === generation) set({ devices });
 			return devices;
 		},
 
@@ -219,18 +245,19 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 				const progress = resume?.positionMs ?? (playing ? s.progressMs + (now - s.fetchedAt) : s.progressMs);
 				patch({ isPlaying: !playing, progressMs: progress, fetchedAt: now });
 			}
-			const ok = await withDevice((deviceId) => (playing ? api.pause(deviceId) : api.play({ deviceId, ...resume })));
+			// Pausing never starts Spotify; playing may (desktop, nothing to play on).
+			const ok = await withDevice((deviceId) => (playing ? api.pause(deviceId) : api.play({ deviceId, ...resume })), { autostart: !playing });
 			if (!ok && s) patch({ isPlaying: playing });
 			scheduleRefresh(get);
 		},
 
 		next: async () => {
-			await withDevice((deviceId) => api.next(deviceId));
+			await withDevice((deviceId) => api.next(deviceId), { autostart: true });
 			scheduleRefresh(get);
 		},
 
 		previous: async () => {
-			await withDevice((deviceId) => api.previous(deviceId));
+			await withDevice((deviceId) => api.previous(deviceId), { autostart: true });
 			scheduleRefresh(get);
 		},
 
@@ -265,16 +292,18 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		transfer: async (deviceId, playNow = true, name) => {
+			let ok = true;
 			try {
 				await api.transferPlayback(deviceId, playNow);
 				set({ issue: null });
 				const label = name ?? get().devices.find((d) => d.id === deviceId)?.name;
-				if (label) toast(`Playing on ${label}`, { tone: "success" });
+				if (label) toast(playNow ? `Playing on ${label}` : `Ready to play on ${label}`, { tone: "success" });
 			} catch (err) {
-				handleError(err);
+				ok = handleError(err);
 			}
 			scheduleRefresh(get);
 			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "devices" });
+			return ok;
 		},
 
 		playTracks: async (tracks, startAt) => {
@@ -285,7 +314,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			const windowStart = Math.max(0, Math.min(startIndex - 10, playable.length - 100));
 			const uris = playable.slice(windowStart, windowStart + 100).map((t) => t.uri);
 			const target = startAt?.uri ?? uris[0];
-			const ok = await withDevice((deviceId) => api.play({ deviceId, uris, offset: { uri: target } }));
+			const ok = await withDevice((deviceId) => api.play({ deviceId, uris, offset: { uri: target } }), { autostart: true });
 			if (ok) {
 				const t = startAt ?? playable[0];
 				announce(`Playing ${t.name} by ${t.artists[0]?.name ?? "unknown artist"}`);
@@ -295,11 +324,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 
 		playContext: async (contextUri, options = {}) => {
 			if (options.shuffle !== undefined) {
-				await withDevice(() => api.setShuffle(options.shuffle!));
+				// Part of "play this", so it may start Spotify; the play below then finds it ready.
+				await withDevice(() => api.setShuffle(options.shuffle!), { autostart: true });
 			}
-			const ok = await withDevice((deviceId) =>
-				api.play({ deviceId, contextUri, offset: options.offsetUri ? { uri: options.offsetUri } : undefined }),
-			);
+			const ok = await withDevice((deviceId) => api.play({ deviceId, contextUri, offset: options.offsetUri ? { uri: options.offsetUri } : undefined }), {
+				autostart: true,
+			});
 			if (ok) announce(options.shuffle ? "Shuffle playing" : "Playing");
 			scheduleRefresh(get);
 		},
@@ -307,7 +337,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		playUris: async (uris, label) => {
 			const valid = uris.filter((u) => /^spotify:track:[A-Za-z0-9]+$/.test(u)).slice(0, 100);
 			if (!valid.length) return;
-			const ok = await withDevice((deviceId) => api.play({ deviceId, uris: valid }));
+			const ok = await withDevice((deviceId) => api.play({ deviceId, uris: valid }), { autostart: true });
 			if (ok && label) announce(`Playing ${label}`);
 			scheduleRefresh(get);
 		},
@@ -335,14 +365,17 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 
 		startSpotify: async () => {
 			const gen = generation;
+			// Already online on this PC: just use it.
+			const online = (await get().refreshDevices().catch(() => [])).find((d) => isComputer(d));
+			if (gen !== generation) return false;
+			if (online?.id) return get().transfer(online.id, false, online.name);
 			const started = await launchInBackground(gen);
 			if (gen !== generation) return false;
 			if (!("device" in started)) {
-				if (started.error !== "cancelled") set({ issue: started.error === "not_installed" ? "no_spotify" : started.error === "timeout" ? "spotify_offline" : "no_device" });
+				reportLaunchFailure(started);
 				return false;
 			}
-			await get().transfer(started.device.id!, false, started.device.name);
-			return true;
+			return get().transfer(started.device.id!, false, started.device.name);
 		},
 
 		clearIssue: () => set({ issue: null }),

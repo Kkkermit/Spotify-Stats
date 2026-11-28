@@ -23,8 +23,12 @@ You don't need to open Spotify's window. In the desktop app:
 You can also start it without playing: **Devices** button (the speaker icon in the player bar) →
 **Start Spotify in the background**.
 
-Statsify only starts Spotify when there's nothing to play on this PC. If you're listening on your
-phone or a speaker, it keeps controlling that. To move music to another device at any time, use the
+Statsify only starts Spotify when there's nothing to play on this PC, and only for things that mean
+"play something": Play, Next, Previous, or playing a song, album or playlist. Pause, volume, seeking
+and shuffle never start it. If Spotify is already running (for example signed out, or still
+starting), Statsify doesn't start a second copy; it waits for it instead. Pressing Play several
+times while it starts does one thing, not one per press. If you're listening on your phone or a
+speaker, it keeps controlling that. To move music to another device at any time, use the
 **Devices** button.
 
 To turn this off: **Settings → Stats & playback → Start Spotify in the background**. Then Play shows

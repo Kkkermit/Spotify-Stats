@@ -270,33 +270,30 @@ describe("startSpotifyHidden", () => {
 		sim.launchResult = { ok: false, reason: "not_installed" };
 		await expect(startSpotifyHidden()).resolves.toEqual({ error: "not_installed" });
 		sim.launchResult = { ok: false, reason: "failed", message: "Couldn't start Spotify: access denied" };
-		await expect(startSpotifyHidden()).resolves.toEqual({ error: "failed" });
+		// The reason from the desktop app is kept, for the "Couldn't start Spotify" toast.
+		await expect(startSpotifyHidden()).resolves.toEqual({ error: "failed", message: "Couldn't start Spotify: access denied" });
 		sim.launchResult = { ok: false, reason: "unsupported" };
-		await expect(startSpotifyHidden()).resolves.toEqual({ error: "failed" });
+		await expect(startSpotifyHidden()).resolves.toMatchObject({ error: "failed" });
 		await advance(60_000);
 		expect(deviceCalls).toEqual([]);
 		// A failed launch doesn't start the cooldown: every attempt tries again.
 		expect(launches()).toBe(3);
 	});
 
-	it("starts Spotify at most once per cooldown; a later attempt inside it still waits", async () => {
+	it("once Spotify came online, quitting it lets the next attempt start it again at once", async () => {
 		sim.bootMs = 500;
 		const first = startSpotifyHidden();
 		await advance(1_000);
 		await expect(first).resolves.toHaveProperty("device");
 		expect(launches()).toBe(1);
 
-		await advance(28_000); // t = 29 s: still inside the cooldown
-		const second = startSpotifyHidden();
-		await advance(1_000); // t = 30 s
-		await expect(second).resolves.toHaveProperty("device");
-		expect(launches()).toBe(1);
-
-		// Spotify was quit. 30 s after the last launch, starting it again is allowed.
+		// Spotify was quit a few seconds later: no 30 s wait (and the desktop app itself
+		// won't start a second copy if one is still running).
+		await advance(5_000);
 		sim.launchedAt = null;
-		const third = startSpotifyHidden();
+		const second = startSpotifyHidden();
 		await advance(1_000);
-		await expect(third).resolves.toHaveProperty("device");
+		await expect(second).resolves.toHaveProperty("device");
 		expect(launches()).toBe(2);
 	});
 
@@ -361,7 +358,7 @@ describe("startSpotifyHidden", () => {
 	// BUG: a device lookup is never bounded by the deadline. `spotify()` waits out 429s
 	// (Retry-After up to 30 s, three times) and fetch has no timeout, so one slow poll stretches
 	// the "25 s" wait to minutes, and one that never answers wedges autostart for good.
-	it.fails("a slow, rate-limited device lookup can't stretch the wait past the timeout", async () => {
+	it("a slow, rate-limited device lookup can't stretch the wait past the timeout", async () => {
 		sim.bootMs = null;
 		vi.mocked(api.getDevices).mockImplementationOnce(() => new Promise((r) => setTimeout(() => r([]), 90_000)));
 		let result: unknown;
@@ -372,7 +369,7 @@ describe("startSpotifyHidden", () => {
 
 	// BUG: callers share the first caller's isCancelled. A caller from a new session that
 	// arrives before the old attempt notices its cancellation gets "cancelled" back.
-	it.fails("a caller that isn't cancelled doesn't inherit an earlier caller's cancellation", async () => {
+	it("a caller that isn't cancelled doesn't inherit an earlier caller's cancellation", async () => {
 		let oldSessionOver = false;
 		void startSpotifyHidden(() => oldSessionOver);
 		await advance(300);
@@ -484,7 +481,7 @@ describe("Play with nothing to play on", () => {
 });
 
 describe("rapid presses", () => {
-	it("5 x Play, Next and Previous at once: one launch, one shared wait, all on the same device", async () => {
+	it("5 x Play, Next and Previous at once: one launch, one shared wait, only the last press runs", async () => {
 		const presses = [...Array.from({ length: 5 }, () => player().togglePlay()), player().next(), player().previous()];
 		await settle();
 		expect(launches()).toBe(1);
@@ -494,9 +491,11 @@ describe("rapid presses", () => {
 
 		expect(launches()).toBe(1);
 		expect(pollsAfter(7)).toBe(3); // one shared wait, not seven
-		expect(new Set(transfers().map(([id, playNow]) => `${id}:${playNow}`))).toEqual(new Set(["pc:false"]));
-		expect(playCalls().filter((r) => r?.deviceId === "pc")).toHaveLength(5);
-		expect(vi.mocked(api.next).mock.calls.at(-1)).toEqual(["pc"]);
+		// One move to this PC and one command: the latest press (Previous); the others had
+		// joined the same wait and are dropped instead of all replaying afterwards.
+		expect(transfers()).toEqual([["pc", false]]);
+		expect(playCalls().filter((r) => r?.deviceId === "pc")).toHaveLength(0);
+		expect(vi.mocked(api.next).mock.calls.filter(([id]) => id === "pc")).toHaveLength(0);
 		expect(vi.mocked(api.previous).mock.calls.at(-1)).toEqual(["pc"]);
 		expect(player().launching).toBe(false);
 		expect(player().issue).toBeNull();
@@ -523,15 +522,16 @@ describe("rapid presses", () => {
 		expect(player().launching).toBe(false);
 	});
 
-	// Design note: every waiter replays its own transfer + command afterwards (here 10 + 10
-	// requests), which is what can run into the 429s described above.
-	it("dragging the volume with no device: one launch, the last volume wins", async () => {
+	it("volume, seek, shuffle and queue never start Spotify", async () => {
 		const drags = Array.from({ length: 10 }, (_, i) => player().setVolume(10 + i * 5));
 		await advance(3_000);
 		await Promise.all(drags);
-		expect(launches()).toBe(1);
-		expect(transfers()).toHaveLength(10);
-		expect(vi.mocked(api.setVolume).mock.calls.at(-1)).toEqual([55]);
+		await player().seek(10_000);
+		await player().toggleShuffle();
+		await advance(30_000);
+		expect(launches()).toBe(0);
+		expect(transfers()).toHaveLength(0);
+		expect(player().issue).toBe("no_device");
 	});
 });
 
@@ -643,7 +643,7 @@ describe("session changes", () => {
 
 	// BUG: the new session's press joins the old session's attempt (autostart.ts shares the
 	// first caller's isCancelled) and gets "cancelled" back, so Play silently does nothing.
-	it.fails("Play straight after a session change isn't swallowed by the old session's wait", async () => {
+	it("Play straight after a session change isn't swallowed by the old session's wait", async () => {
 		sim.bootMs = 3_500;
 		const first = player().togglePlay();
 		await advance(400);
@@ -658,7 +658,7 @@ describe("session changes", () => {
 
 	// BUG (older than autostart, same branch): there is no generation check between the first
 	// device lookup and the transfer, and refreshDevices stores its result unconditionally.
-	it.fails("signing out while the first device lookup is in flight leaks nothing into the next session", async () => {
+	it("signing out while the first device lookup is in flight leaks nothing into the next session", async () => {
 		sim.others = [PHONE];
 		const lookup = deferred<Device[]>();
 		vi.mocked(api.getDevices).mockImplementationOnce(() => lookup.promise);
@@ -763,7 +763,7 @@ describe("which device", () => {
 	// BUG (minor): pickDevice prefers a device flagged active, so a stale "active" phone hides
 	// the computer that is already online and Spotify is started for nothing (then the wait
 	// finds the computer that was there all along).
-	it.fails("a computer already online stops the launch even when a phone is flagged active", async () => {
+	it("a computer already online stops the launch even when a phone is flagged active", async () => {
 		sim.others = [{ ...PHONE, isActive: true }, OTHER_PC];
 		const press = player().togglePlay();
 		await advance(1_000);
@@ -846,7 +846,7 @@ describe("startSpotify (devices dialog)", () => {
 
 	// BUG (minor): transfer() swallows its error (handleError), so startSpotify reports success
 	// and the dialog closes although nothing became active.
-	it.fails("returns false when the transfer to the new device fails", async () => {
+	it("returns false when the transfer to the new device fails", async () => {
 		vi.mocked(api.transferPlayback).mockRejectedValueOnce(
 			new SpotifyError("Premium required", 403, "premium_required"),
 		);
@@ -923,7 +923,7 @@ describe("playback state around the retry", () => {
 	// BUG (minor): the first-try success path bumps lastLocalChange after the command reaches
 	// Spotify; the retry path doesn't, so a poll that started before the retried play was
 	// applied (and answers with the old state) is shown and flips the button back to Play.
-	it.fails("a poll that started before the retried play reached Spotify doesn't undo it", async () => {
+	it("a poll that started before the retried play reached Spotify doesn't undo it", async () => {
 		usePlayer.setState({ state: snapshot(false) });
 		vi.mocked(api.transferPlayback).mockImplementationOnce(async (id: string) => {
 			await new Promise((r) => setTimeout(r, 300));
@@ -945,7 +945,7 @@ describe("playback state around the retry", () => {
 	// BUG / design: withDevice starts Spotify for any control, so pressing Pause on a stale
 	// "playing" state (Spotify was quit < 5-30 s ago, e.g. from the tray) starts Spotify hidden
 	// only to pause it.
-	it.fails("Pause with no device doesn't start Spotify", async () => {
+	it("Pause with no device doesn't start Spotify", async () => {
 		usePlayer.setState({ state: snapshot(true) });
 		const press = player().togglePlay();
 		await advance(3_000);

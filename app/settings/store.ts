@@ -28,7 +28,13 @@ export interface Settings {
 	/** User-supplied Spotify Client ID (public identifier, not a secret). */
 	clientId: string;
 	sidebarCollapsed: boolean;
+	/** Look up lyrics on LRCLIB for the playing track. */
+	lyrics: boolean;
+	/** Nudge lyric timing: positive shows lyrics earlier, negative later (ms). */
+	lyricsOffsetMs: number;
 }
+
+export const LYRICS_OFFSET_LIMIT_MS = 3_000;
 
 export const DEFAULT_SETTINGS: Settings = {
 	theme: "midnight",
@@ -45,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	previewVolume: 0.6,
 	clientId: "",
 	sidebarCollapsed: false,
+	lyrics: true,
+	lyricsOffsetMs: 0,
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -75,6 +83,8 @@ export function sanitizeSettings(raw: unknown): Settings {
 		previewVolume: num(r.previewVolume, 0, 1, d.previewVolume),
 		clientId: typeof r.clientId === "string" && r.clientId.length <= 64 ? r.clientId.trim() : d.clientId,
 		sidebarCollapsed: bool(r.sidebarCollapsed, d.sidebarCollapsed),
+		lyrics: bool(r.lyrics, d.lyrics),
+		lyricsOffsetMs: Math.round(num(r.lyricsOffsetMs, -LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS, d.lyricsOffsetMs) / 100) * 100,
 	};
 }
 

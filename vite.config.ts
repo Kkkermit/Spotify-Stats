@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -22,7 +23,7 @@ function webCsp(): Plugin {
 				"style-src 'self' 'unsafe-inline'",
 				"img-src 'self' data: blob: https://*.scdn.co https://*.spotifycdn.com https://*.fbsbx.com https://*.fbcdn.net",
 				"font-src 'self' data:",
-				"connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com",
+				"connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://lrclib.net",
 				"media-src 'self' blob: https://*.scdn.co https://*.spotifycdn.com",
 				"frame-src https://open.spotify.com https://sdk.scdn.co",
 				"worker-src 'self' blob:",
@@ -35,10 +36,15 @@ function webCsp(): Plugin {
 	};
 }
 
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+
 // Spotify no longer accepts "localhost" redirect URIs, so the dev server is pinned to the
 // loopback IP literal. Register http://127.0.0.1:5173/callback in the Spotify dashboard.
 export default defineConfig({
 	plugins: [react(), tailwindcss(), webCsp()],
+	define: {
+		__APP_VERSION__: JSON.stringify(version),
+	},
 	clearScreen: false,
 	server: {
 		host: "127.0.0.1",

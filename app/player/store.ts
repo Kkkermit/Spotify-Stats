@@ -134,6 +134,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			const startedAt = Date.now();
 			try {
 				const state = await api.getPlaybackState();
+				// Spotify measured the position partway through the request, not when the answer
+				// arrived: date it to the middle of the round trip so progress isn't shown late.
+				if (state) {
+					const finishedAt = Date.now();
+					state.fetchedAt = finishedAt - Math.min(400, Math.max(0, (finishedAt - startedAt) / 2));
+				}
 				// Drop results from a previous session, older than one already shown, or taken
 				// before the user's latest local change reached Spotify.
 				if (gen !== generation || seq < lastAppliedPoll || startedAt < lastLocalChange) return;

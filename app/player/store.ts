@@ -1,0 +1,258 @@
+/**
+ * Playback state and controls (Spotify Connect via the Web API).
+ *
+ * The app is a remote control for whichever Spotify device is active, normally the Spotify
+ * desktop app on the same PC, so playing music costs this app almost no CPU or memory.
+ * State is polled gently (5 s visible, 30 s hidden) and progress is interpolated locally.
+ */
+import { create } from "zustand";
+import { announce, toast } from "../lib/notify";
+import { IS_DESKTOP, openExternal } from "../lib/platform";
+import { SpotifyError } from "../spotify/client";
+import * as api from "../spotify/endpoints";
+import type { Device, PlaybackState, RepeatState, Track } from "../spotify/types";
+import { queryClient } from "../spotify/queries";
+
+export type PlayerIssue = "no_device" | "premium" | "restricted" | "offline" | null;
+
+interface PlayerStore {
+	state: PlaybackState | null;
+	devices: Device[];
+	issue: PlayerIssue;
+	loaded: boolean;
+	webDeviceId: string | null;
+	webPlayerStatus: "off" | "starting" | "ready" | "unsupported";
+	webPlayerError: string | null;
+	refresh: () => Promise<void>;
+	refreshDevices: () => Promise<Device[]>;
+	togglePlay: () => Promise<void>;
+	next: () => Promise<void>;
+	previous: () => Promise<void>;
+	seek: (ms: number) => Promise<void>;
+	toggleShuffle: () => Promise<void>;
+	cycleRepeat: () => Promise<void>;
+	setVolume: (percent: number) => Promise<void>;
+	transfer: (deviceId: string, play?: boolean, name?: string) => Promise<void>;
+	playTracks: (tracks: Track[], startAt?: Track) => Promise<void>;
+	playContext: (contextUri: string, options?: { offsetUri?: string; shuffle?: boolean }) => Promise<void>;
+	addToQueue: (track: Track) => Promise<void>;
+	openSpotifyApp: () => Promise<void>;
+	clearIssue: () => void;
+	resetAll: () => void;
+}
+
+const REPEAT_CYCLE: RepeatState[] = ["off", "context", "track"];
+
+let refreshTimers: number[] = [];
+
+function scheduleRefresh(get: () => PlayerStore) {
+	refreshTimers.forEach((t) => window.clearTimeout(t));
+	refreshTimers = [450, 1600].map((ms) => window.setTimeout(() => void get().refresh(), ms));
+}
+
+function pickDevice(devices: Device[], preferredId: string | null): Device | undefined {
+	const usable = devices.filter((d) => d.id && !d.isRestricted);
+	return (
+		usable.find((d) => d.id === preferredId) ??
+		usable.find((d) => d.isActive) ??
+		usable.find((d) => d.type.toLowerCase() === "computer") ??
+		usable[0]
+	);
+}
+
+export const usePlayer = create<PlayerStore>()((set, get) => {
+	/** Run a control call; if Spotify has no active device, pick one and retry once. */
+	async function withDevice(action: (deviceId?: string | null) => Promise<unknown>): Promise<boolean> {
+		try {
+			await action(undefined);
+			set({ issue: null });
+			return true;
+		} catch (err) {
+			if (err instanceof SpotifyError && err.code === "no_active_device") {
+				const devices = await get().refreshDevices().catch(() => []);
+				const device = pickDevice(devices, get().webDeviceId);
+				if (device?.id) {
+					try {
+						await api.transferPlayback(device.id, false);
+						await action(device.id);
+						set({ issue: null });
+						return true;
+					} catch (retryErr) {
+						return handleError(retryErr);
+					}
+				}
+				set({ issue: "no_device" });
+				return false;
+			}
+			return handleError(err);
+		}
+	}
+
+	function handleError(err: unknown): false {
+		if (err instanceof SpotifyError) {
+			if (err.code === "premium_required") set({ issue: "premium" });
+			else if (err.code === "no_active_device") set({ issue: "no_device" });
+			else if (err.code === "restricted") toast("That control isn't available on this device right now.", { tone: "error" });
+			else if (err.code === "network") set({ issue: "offline" });
+			else toast("Spotify couldn't do that", { description: err.message, tone: "error" });
+		} else {
+			toast("Something went wrong", { description: (err as Error)?.message, tone: "error" });
+		}
+		void get().refresh();
+		return false;
+	}
+
+	function patch(update: Partial<PlaybackState>) {
+		const s = get().state;
+		if (s) set({ state: { ...s, ...update } });
+	}
+
+	return {
+		state: null,
+		devices: [],
+		issue: null,
+		loaded: false,
+		webDeviceId: null,
+		webPlayerStatus: "off",
+		webPlayerError: null,
+
+		refresh: async () => {
+			try {
+				const state = await api.getPlaybackState();
+				set({ state, loaded: true, issue: get().issue === "offline" ? null : get().issue });
+			} catch (err) {
+				set({ loaded: true });
+				if (err instanceof SpotifyError && err.code === "network") set({ issue: "offline" });
+			}
+		},
+
+		refreshDevices: async () => {
+			const devices = await api.getDevices();
+			set({ devices });
+			return devices;
+		},
+
+		togglePlay: async () => {
+			const s = get().state;
+			const playing = Boolean(s?.isPlaying);
+			const now = Date.now();
+			if (s) {
+				const progress = playing ? s.progressMs + (now - s.fetchedAt) : s.progressMs;
+				patch({ isPlaying: !playing, progressMs: progress, fetchedAt: now });
+			}
+			const ok = await withDevice((deviceId) => (playing ? api.pause(deviceId) : api.play({ deviceId })));
+			if (!ok && s) patch({ isPlaying: playing });
+			scheduleRefresh(get);
+		},
+
+		next: async () => {
+			await withDevice((deviceId) => api.next(deviceId));
+			scheduleRefresh(get);
+		},
+
+		previous: async () => {
+			await withDevice((deviceId) => api.previous(deviceId));
+			scheduleRefresh(get);
+		},
+
+		seek: async (ms) => {
+			patch({ progressMs: ms, fetchedAt: Date.now() });
+			await withDevice(() => api.seek(ms));
+			scheduleRefresh(get);
+		},
+
+		toggleShuffle: async () => {
+			const next = !get().state?.shuffle;
+			patch({ shuffle: next });
+			const ok = await withDevice(() => api.setShuffle(next));
+			if (ok) announce(next ? "Shuffle on" : "Shuffle off");
+			scheduleRefresh(get);
+		},
+
+		cycleRepeat: async () => {
+			const current = get().state?.repeat ?? "off";
+			const next = REPEAT_CYCLE[(REPEAT_CYCLE.indexOf(current) + 1) % REPEAT_CYCLE.length];
+			patch({ repeat: next });
+			const ok = await withDevice(() => api.setRepeat(next));
+			if (ok) announce(next === "off" ? "Repeat off" : next === "track" ? "Repeat one" : "Repeat all");
+			scheduleRefresh(get);
+		},
+
+		setVolume: async (percent) => {
+			const s = get().state;
+			if (s?.device) patch({ device: { ...s.device, volumePercent: percent } });
+			await withDevice(() => api.setVolume(percent));
+		},
+
+		transfer: async (deviceId, playNow = true, name) => {
+			try {
+				await api.transferPlayback(deviceId, playNow);
+				set({ issue: null });
+				const label = name ?? get().devices.find((d) => d.id === deviceId)?.name;
+				if (label) toast(`Playing on ${label}`, { tone: "success" });
+			} catch (err) {
+				handleError(err);
+			}
+			scheduleRefresh(get);
+			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "devices" });
+		},
+
+		playTracks: async (tracks, startAt) => {
+			const playable = tracks.filter((t) => t.uri && !t.isLocal);
+			if (!playable.length) return;
+			// The API accepts up to 100 URIs per request; centre the window on the chosen track.
+			const startIndex = startAt ? Math.max(0, playable.findIndex((t) => t.id === startAt.id)) : 0;
+			const windowStart = Math.max(0, Math.min(startIndex - 10, playable.length - 100));
+			const uris = playable.slice(windowStart, windowStart + 100).map((t) => t.uri);
+			const target = startAt?.uri ?? uris[0];
+			const ok = await withDevice((deviceId) => api.play({ deviceId, uris, offset: { uri: target } }));
+			if (ok) {
+				const t = startAt ?? playable[0];
+				announce(`Playing ${t.name} by ${t.artists[0]?.name ?? "unknown artist"}`);
+			}
+			scheduleRefresh(get);
+		},
+
+		playContext: async (contextUri, options = {}) => {
+			if (options.shuffle !== undefined) {
+				await withDevice(() => api.setShuffle(options.shuffle!));
+			}
+			const ok = await withDevice((deviceId) =>
+				api.play({ deviceId, contextUri, offset: options.offsetUri ? { uri: options.offsetUri } : undefined }),
+			);
+			if (ok) announce(options.shuffle ? "Shuffle playing" : "Playing");
+			scheduleRefresh(get);
+		},
+
+		addToQueue: async (track) => {
+			const ok = await withDevice(() => api.addToQueue(track.uri));
+			if (ok) toast(`Added “${track.name}” to the queue`, { tone: "success" });
+			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "queue" });
+		},
+
+		openSpotifyApp: async () => {
+			await openExternal("spotify:");
+			// Spotify takes a few seconds to register as a Connect device; poll and auto-select it.
+			for (let i = 0; i < 8; i++) {
+				await new Promise((r) => setTimeout(r, 1500));
+				const devices = await get().refreshDevices().catch(() => []);
+				const device = pickDevice(devices, null);
+				if (device?.id) {
+					await get().transfer(device.id, false);
+					return;
+				}
+			}
+			if (!IS_DESKTOP) toast("Open Spotify on any device, then try again.");
+		},
+
+		clearIssue: () => set({ issue: null }),
+		resetAll: () => set({ state: null, devices: [], issue: null, loaded: false, webDeviceId: null, webPlayerStatus: "off", webPlayerError: null }),
+	};
+});
+
+/** Current progress, interpolated from the last snapshot. */
+export function liveProgress(state: PlaybackState | null, now = Date.now()): number {
+	if (!state) return 0;
+	const elapsed = state.isPlaying ? Math.max(0, now - state.fetchedAt) : 0;
+	return Math.min(state.progressMs + elapsed, state.item?.durationMs ?? Number.POSITIVE_INFINITY);
+}

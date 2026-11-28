@@ -1,0 +1,199 @@
+import { collectPages, spotify, SpotifyError } from "./client";
+import * as N from "./normalize";
+import type {
+	Album,
+	AlbumRef,
+	Artist,
+	Device,
+	PlaybackState,
+	Playlist,
+	PlaylistItem,
+	Queue,
+	RecentPlay,
+	RepeatState,
+	SavedAlbum,
+	SavedTrack,
+	SearchResults,
+	TimeRange,
+	Track,
+	User,
+} from "./types";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = any;
+
+const compact = <T>(arr: (T | null | undefined)[]): T[] => arr.filter((x): x is T => x != null);
+
+/* ---------------- Profile & top items ---------------- */
+
+export async function getMe(): Promise<User> {
+	return N.user(await spotify("/me"));
+}
+
+export async function getTopTracks(range: TimeRange, limit = 50): Promise<Track[]> {
+	const data = await spotify<Raw>("/me/top/tracks", { query: { time_range: range, limit } });
+	return compact((data?.items ?? []).map((t: Raw) => N.track(t)));
+}
+
+export async function getTopArtists(range: TimeRange, limit = 50): Promise<Artist[]> {
+	const data = await spotify<Raw>("/me/top/artists", { query: { time_range: range, limit } });
+	return (data?.items ?? []).map(N.artist);
+}
+
+export async function getRecentlyPlayed(options: { after?: number; limit?: number } = {}): Promise<RecentPlay[]> {
+	const data = await spotify<Raw>("/me/player/recently-played", {
+		query: { limit: options.limit ?? 50, after: options.after },
+	});
+	return compact((data?.items ?? []).map(N.recentPlay));
+}
+
+/* ---------------- Library ---------------- */
+
+export async function getMyPlaylists(): Promise<Playlist[]> {
+	const { items } = await collectPages<Raw>("/me/playlists?limit=50", { max: 2000 });
+	return items.filter(Boolean).map(N.playlist);
+}
+
+export async function getPlaylist(id: string): Promise<Playlist> {
+	return N.playlist(await spotify(`/playlists/${encodeURIComponent(id)}`, { query: { fields: undefined } }));
+}
+
+/**
+ * All items of a playlist. Uses the 2026 `/items` endpoint and falls back to the legacy
+ * `/tracks` path for apps that still have it.
+ */
+export async function getPlaylistItems(
+	id: string,
+	options: { signal?: AbortSignal; onProgress?: (loaded: number, total: number | null) => void; max?: number } = {},
+): Promise<PlaylistItem[]> {
+	const safeId = encodeURIComponent(id);
+	const run = (path: string) =>
+		collectPages<Raw>(`${path}?limit=50&additional_types=track,episode`, {
+			signal: options.signal,
+			max: options.max ?? 10_000,
+			onPage: options.onProgress,
+		});
+	let result;
+	try {
+		result = await run(`/playlists/${safeId}/items`);
+	} catch (err) {
+		if (err instanceof SpotifyError && err.status === 404) result = await run(`/playlists/${safeId}/tracks`);
+		else throw err;
+	}
+	return compact(result.items.map(N.playlistItem));
+}
+
+export async function getSavedTracks(
+	options: { max?: number; onProgress?: (loaded: number, total: number | null) => void } = {},
+): Promise<{ items: SavedTrack[]; total: number | null }> {
+	const { items, total } = await collectPages<Raw>("/me/tracks?limit=50", { max: options.max ?? 10_000, onPage: options.onProgress });
+	return {
+		items: compact(
+			items.map((raw: Raw) => {
+				const t = N.track(raw?.track);
+				return t ? { addedAt: String(raw.added_at ?? ""), track: t } : null;
+			}),
+		),
+		total,
+	};
+}
+
+export async function getSavedAlbums(): Promise<SavedAlbum[]> {
+	const { items } = await collectPages<Raw>("/me/albums?limit=50", { max: 1000 });
+	return items.filter((r: Raw) => r?.album).map((r: Raw) => ({ addedAt: String(r.added_at ?? ""), album: N.albumRef(r.album) }));
+}
+
+export async function getFollowedArtists(): Promise<Artist[]> {
+	const out: Artist[] = [];
+	let after: string | undefined;
+	for (let i = 0; i < 20; i++) {
+		const data = await spotify<Raw>("/me/following", { query: { type: "artist", limit: 50, after } });
+		const page = data?.artists;
+		if (!page?.items?.length) break;
+		out.push(...page.items.map(N.artist));
+		after = page.cursors?.after;
+		if (!after || !page.next) break;
+	}
+	return out;
+}
+
+/* ---------------- Catalog ---------------- */
+
+export async function getArtist(id: string): Promise<Artist> {
+	return N.artist(await spotify(`/artists/${encodeURIComponent(id)}`));
+}
+
+export async function getArtistAlbums(id: string): Promise<AlbumRef[]> {
+	const data = await spotify<Raw>(`/artists/${encodeURIComponent(id)}/albums`, {
+		query: { include_groups: "album,single", limit: 20 },
+	});
+	return (data?.items ?? []).map(N.albumRef);
+}
+
+export async function getAlbum(id: string): Promise<Album> {
+	return N.album(await spotify(`/albums/${encodeURIComponent(id)}`));
+}
+
+export async function search(q: string, signal?: AbortSignal): Promise<SearchResults> {
+	// Development Mode apps are capped at 10 results per type.
+	const data = await spotify<Raw>("/search", { query: { q, type: "track,artist,album,playlist", limit: 10 }, signal });
+	return {
+		tracks: compact((data?.tracks?.items ?? []).map((t: Raw) => N.track(t))),
+		artists: (data?.artists?.items ?? []).filter(Boolean).map(N.artist),
+		albums: (data?.albums?.items ?? []).filter(Boolean).map(N.albumRef),
+		playlists: (data?.playlists?.items ?? []).filter(Boolean).map(N.playlist),
+	};
+}
+
+/* ---------------- Player ---------------- */
+
+export async function getPlaybackState(): Promise<PlaybackState | null> {
+	const data = await spotify<Raw>("/me/player", { query: { additional_types: "track,episode" } });
+	return data ? N.playbackState(data) : null;
+}
+
+export async function getDevices(): Promise<Device[]> {
+	const data = await spotify<Raw>("/me/player/devices");
+	return (data?.devices ?? []).map(N.device);
+}
+
+export async function getQueue(): Promise<Queue> {
+	return N.queue(await spotify("/me/player/queue"));
+}
+
+export interface PlayRequest {
+	deviceId?: string | null;
+	contextUri?: string;
+	uris?: string[];
+	offset?: { uri: string } | { position: number };
+	positionMs?: number;
+}
+
+export async function play(req: PlayRequest = {}): Promise<void> {
+	const body: Record<string, unknown> = {};
+	if (req.contextUri) body.context_uri = req.contextUri;
+	if (req.uris) body.uris = req.uris.slice(0, 100);
+	if (req.offset) body.offset = req.offset;
+	if (req.positionMs !== undefined) body.position_ms = req.positionMs;
+	await spotify("/me/player/play", {
+		method: "PUT",
+		query: { device_id: req.deviceId ?? undefined },
+		body: Object.keys(body).length ? body : undefined,
+	});
+}
+
+export const pause = (deviceId?: string | null) =>
+	spotify("/me/player/pause", { method: "PUT", query: { device_id: deviceId ?? undefined } });
+export const next = (deviceId?: string | null) =>
+	spotify("/me/player/next", { method: "POST", query: { device_id: deviceId ?? undefined } });
+export const previous = (deviceId?: string | null) =>
+	spotify("/me/player/previous", { method: "POST", query: { device_id: deviceId ?? undefined } });
+export const seek = (positionMs: number) =>
+	spotify("/me/player/seek", { method: "PUT", query: { position_ms: Math.max(0, Math.round(positionMs)) } });
+export const setShuffle = (state: boolean) => spotify("/me/player/shuffle", { method: "PUT", query: { state } });
+export const setRepeat = (state: RepeatState) => spotify("/me/player/repeat", { method: "PUT", query: { state } });
+export const setVolume = (percent: number) =>
+	spotify("/me/player/volume", { method: "PUT", query: { volume_percent: Math.round(Math.min(100, Math.max(0, percent))) } });
+export const transferPlayback = (deviceId: string, playNow = false) =>
+	spotify("/me/player", { method: "PUT", body: { device_ids: [deviceId], play: playNow } });
+export const addToQueue = (uri: string) => spotify("/me/player/queue", { method: "POST", query: { uri } });

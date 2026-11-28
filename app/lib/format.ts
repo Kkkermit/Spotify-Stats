@@ -1,0 +1,90 @@
+const numberFmt = new Intl.NumberFormat(undefined);
+const compactFmt = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const percentFmt = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
+
+export function formatNumber(n: number): string {
+	return numberFmt.format(Math.round(n));
+}
+
+/** 1,284 / 12.9K / 4.2M — compact above 10,000 so stat tiles stay short. */
+export function formatCompact(n: number): string {
+	return Math.abs(n) < 10_000 ? formatNumber(n) : compactFmt.format(n);
+}
+
+export function formatPercent(ratio: number): string {
+	return percentFmt.format(Number.isFinite(ratio) ? ratio : 0);
+}
+
+/** Track length: 3:07, 1:02:45 */
+export function formatDuration(ms: number): string {
+	const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+	const hours = Math.floor(totalSeconds / 3600);
+	const minutes = Math.floor((totalSeconds % 3600) / 60);
+	const seconds = totalSeconds % 60;
+	const ss = seconds.toString().padStart(2, "0");
+	return hours > 0 ? `${hours}:${minutes.toString().padStart(2, "0")}:${ss}` : `${minutes}:${ss}`;
+}
+
+/** Listening time in words: "45 min", "3 h 12 min", "2 d 4 h" */
+export function formatListening(ms: number): string {
+	const minutes = Math.round(ms / 60000);
+	if (minutes < 60) return `${minutes} min`;
+	const hours = Math.floor(minutes / 60);
+	const restMinutes = minutes % 60;
+	if (hours < 48) return restMinutes ? `${hours} h ${restMinutes} min` : `${hours} h`;
+	const days = Math.floor(hours / 24);
+	const restHours = hours % 24;
+	return restHours ? `${days} d ${restHours} h` : `${days} d`;
+}
+
+export function msToMinutes(ms: number): number {
+	return Math.round(ms / 60000);
+}
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+export function formatRelative(date: Date | number, now = Date.now()): string {
+	const t = typeof date === "number" ? date : date.getTime();
+	const diffSec = Math.round((t - now) / 1000);
+	const abs = Math.abs(diffSec);
+	if (abs < 60) return rtf.format(diffSec, "second");
+	if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
+	if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
+	if (abs < 86400 * 7) return rtf.format(Math.round(diffSec / 86400), "day");
+	return formatDate(t);
+}
+
+export function formatDate(date: Date | number, opts: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
+	return new Intl.DateTimeFormat(undefined, opts).format(date);
+}
+
+export function formatTime(date: Date | number): string {
+	return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+export function dayLabel(date: Date, now = new Date()): string {
+	const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+	const diff = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+	if (diff === 0) return "Today";
+	if (diff === 1) return "Yesterday";
+	if (diff < 7) return new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+	return formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+export function greeting(date = new Date()): string {
+	const h = date.getHours();
+	if (h < 5) return "Up late";
+	if (h < 12) return "Good morning";
+	if (h < 18) return "Good afternoon";
+	return "Good evening";
+}
+
+export function pluralize(n: number, one: string, many = `${one}s`): string {
+	return `${formatNumber(n)} ${n === 1 ? one : many}`;
+}
+
+export const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function hourLabel(hour: number): string {
+	return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2024, 0, 1, hour));
+}

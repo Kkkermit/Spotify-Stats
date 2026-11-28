@@ -1,0 +1,219 @@
+import { zipSync, strToU8 } from "fflate";
+import { describe, expect, it } from "vitest";
+import * as H from "../analytics/history";
+import type { RecentPlay, Track } from "../spotify/types";
+import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices } from "./dataset";
+import { generateDemoDataset } from "./demoHistory";
+import { detectKind, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
+import { mergeRecentPlays } from "./sync";
+
+const extended = (ts: string, track: string, artist: string, ms: number, extra: Record<string, unknown> = {}) => ({
+	ts,
+	ms_played: ms,
+	master_metadata_track_name: track,
+	master_metadata_album_artist_name: artist,
+	master_metadata_album_album_name: `${artist} LP`,
+	spotify_track_uri: `spotify:track:${track.replace(/\W/g, "")}`,
+	platform: "Windows 10 (10.0.19045; x64)",
+	conn_country: "GB",
+	reason_end: "trackdone",
+	shuffle: false,
+	skipped: null,
+	offline: false,
+	...extra,
+});
+
+function build(records: unknown[]) {
+	const b = new DatasetBuilder(emptyDataset("me"));
+	ingestRecords("Streaming_History_Audio_2024.json", records, b);
+	return b.finish();
+}
+
+describe("export parsing", () => {
+	it("detects the export format", () => {
+		expect(detectKind([extended("2024-01-01T10:00:00Z", "A", "B", 1000)])).toBe("extended");
+		expect(detectKind([{ endTime: "2024-01-01 10:00", artistName: "B", trackName: "A", msPlayed: 1 }])).toBe("account");
+		expect(detectKind([{ foo: 1 }])).toBe("unknown");
+		expect(detectKind({})).toBe("unknown");
+	});
+
+	it("picks history files out of an export", () => {
+		expect(isHistoryFile("Spotify Extended Streaming History/Streaming_History_Audio_2019-2021_0.json")).toBe(true);
+		expect(isHistoryFile("MyData/StreamingHistory_music_0.json")).toBe(true);
+		expect(isHistoryFile("MyData/StreamingHistory0.json")).toBe(true);
+		expect(isHistoryFile("Streaming_History_Video_2020.json")).toBe(false);
+		expect(isHistoryFile("MyData/YourLibrary.json")).toBe(false);
+	});
+
+	it("normalises platform strings", () => {
+		expect(normalizePlatform("Windows 10 (10.0.19045; x64)")).toBe("Windows");
+		expect(normalizePlatform("Android OS 13 API 33 (Google, Pixel 7)")).toBe("Android");
+		expect(normalizePlatform("iOS 17.1 (iPhone15,2)")).toBe("iOS");
+		expect(normalizePlatform("web_player windows 10;chrome 120.0.0.0;desktop")).toBe("Web player");
+		expect(normalizePlatform("Partner sonos_speaker")).toBe("Speaker / Cast");
+		expect(normalizePlatform(null)).toBeNull();
+	});
+
+	it("parses account-data timestamps as UTC", () => {
+		expect(new Date(parseAccountTime("2024-03-05 14:07")).toISOString()).toBe("2024-03-05T14:07:00.000Z");
+	});
+
+	it("reads extended history with skips, shuffle and podcasts", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		const res = ingestRecords("x.json", [
+			extended("2024-01-01T10:00:00Z", "Song A", "Band", 200_000),
+			extended("2024-01-01T10:04:00Z", "Song B", "Band", 5_000, { skipped: true, reason_end: "fwdbtn", shuffle: true }),
+			{ ts: "2024-01-01T11:00:00Z", ms_played: 600_000, master_metadata_track_name: null, episode_name: "Ep 1", spotify_episode_uri: "spotify:episode:1" },
+		], b);
+		const ds = b.finish();
+		expect(res).toMatchObject({ kind: "extended", added: 2, podcasts: 1 });
+		expect(ds.podcastMs).toBe(600_000);
+		expect(ds.flags[1] & FLAG.skipped).toBeTruthy();
+		expect(ds.flags[1] & FLAG.shuffle).toBeTruthy();
+		expect(ds.flags[0] & FLAG.completed).toBeTruthy();
+		expect(ds.platforms).toEqual(["Windows"]);
+		expect(ds.countries).toEqual(["GB"]);
+	});
+
+	it("de-duplicates the same play across account and extended exports", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		ingestRecords("ext.json", [extended("2024-01-01T10:00:41Z", "Song A", "Band", 200_000)], b);
+		const second = ingestRecords("acct.json", [{ endTime: "2024-01-01 10:00", artistName: "Band", trackName: "Song A", msPlayed: 200_000 }], b);
+		expect(second).toMatchObject({ added: 0, duplicates: 1 });
+		const ds = b.finish();
+		expect(ds.ts.length).toBe(1);
+		expect(ds.tracks[0].u).toBe("spotify:track:SongA");
+	});
+
+	it("streams files out of a zip one entry at a time", () => {
+		const zip = zipSync({
+			"Spotify Extended Streaming History/Streaming_History_Audio_2024.json": strToU8(JSON.stringify([extended("2024-01-01T10:00:00Z", "A", "B", 1000)])),
+			"Spotify Extended Streaming History/ReadMeFirst.pdf": strToU8("pdf"),
+		});
+		const names = zipEntries(zip).filter(isHistoryFile);
+		expect(names).toEqual(["Spotify Extended Streaming History/Streaming_History_Audio_2024.json"]);
+		const text = new TextDecoder().decode(readZipEntry(zip, names[0]));
+		expect(JSON.parse(text)).toHaveLength(1);
+	});
+});
+
+describe("dataset", () => {
+	it("keeps plays sorted and supports range lookups", () => {
+		const ds = build([
+			extended("2024-01-03T10:00:00Z", "C", "X", 60_000),
+			extended("2024-01-01T10:00:00Z", "A", "X", 60_000),
+			extended("2024-01-02T10:00:00Z", "B", "Y", 60_000),
+		]);
+		expect([...ds.ts]).toEqual([...ds.ts].sort((a, b) => a - b));
+		expect(lowerBound(ds.ts, Date.parse("2024-01-02T00:00:00Z"))).toBe(1);
+		expect(rangeIndices(ds, Date.parse("2024-01-02T00:00:00Z"), Date.parse("2024-01-03T00:00:00Z"))).toEqual([1, 2]);
+	});
+
+	it("merges recently played without double counting exported plays", () => {
+		const base = build([extended("2024-05-01T12:03:20Z", "Song A", "Band", 200_000)]);
+		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
+		const plays: RecentPlay[] = [
+			{ playedAt: "2024-05-01T12:00:00Z", track, context: null }, // same play, reported at start time
+			{ playedAt: "2024-05-01T13:00:00Z", track, context: null }, // a new play
+		];
+		const { dataset, added } = mergeRecentPlays(base, plays);
+		expect(added).toBe(1);
+		expect(dataset.ts.length).toBe(2);
+		expect(dataset.flags[1] & FLAG.estimated).toBeTruthy();
+		expect(dataset.sources.find((s) => s.kind === "api")?.plays).toBe(1);
+		// Merging the same batch again adds nothing.
+		expect(mergeRecentPlays(dataset, plays).added).toBe(0);
+	});
+
+	it("stores a large history compactly", () => {
+		const ds = generateDemoDataset(Date.UTC(2026, 10, 27));
+		expect(ds.ts.length).toBeGreaterThan(15_000);
+		const bytesPerPlay = (ds.ts.byteLength + ds.ms.byteLength + ds.track.byteLength + ds.flags.byteLength + ds.platform.byteLength + ds.country.byteLength) / ds.ts.length;
+		expect(bytesPerPlay).toBeLessThanOrEqual(19);
+	});
+});
+
+describe("analytics", () => {
+	const ds = build([
+		extended("2024-01-01T10:03:00Z", "Alpha", "Band", 180_000),
+		extended("2024-01-01T10:06:00Z", "Alpha", "Band", 180_000),
+		extended("2024-01-01T10:10:00Z", "Beta", "Band", 10_000, { skipped: true, reason_end: "fwdbtn" }),
+		extended("2024-01-02T20:00:00Z", "Gamma", "Solo", 240_000, { platform: "Android OS 13", conn_country: "ES" }),
+		extended("2024-01-03T20:00:00Z", "Gamma", "Solo", 240_000),
+		extended("2024-01-05T09:00:00Z", "Delta", "Solo", 100_000),
+	]);
+
+	it("summarises totals, streams, streaks and skip rate", () => {
+		const s = H.summary(ds, {}, Date.parse("2024-01-05T12:00:00Z"));
+		expect(s.totalMs).toBe(180_000 * 2 + 10_000 + 240_000 * 2 + 100_000);
+		expect(s.plays).toBe(6);
+		expect(s.streams).toBe(5); // the 10 s skip is not a stream
+		expect(s.uniqueTracks).toBe(4);
+		expect(s.uniqueArtists).toBe(2);
+		expect(s.activeDays).toBe(4);
+		expect(s.longestStreak.days).toBe(3);
+		expect(s.currentStreak).toBe(1);
+		expect(s.skipRate).toBeCloseTo(1 / 6);
+	});
+
+	it("ranks by time or by plays", () => {
+		expect(H.topTracks(ds, {}, "ms")[0].name).toBe("Gamma");
+		expect(H.topTracks(ds, {}, "plays").slice(0, 2).map((t) => t.name).sort()).toEqual(["Alpha", "Gamma"]);
+		const artists = H.topArtists(ds);
+		expect(artists[0]).toMatchObject({ name: "Solo", plays: 3, tracks: 2 });
+	});
+
+	it("fills empty days in a time series", () => {
+		const series = H.timeSeries(ds, {}, "day");
+		expect(series.length).toBeGreaterThanOrEqual(5);
+		expect(series.some((p) => p.ms === 0)).toBe(true);
+	});
+
+	it("places listening on the right weekday/hour cell", () => {
+		const grid = H.heatmap(ds);
+		const total = grid.flat().reduce((a, b) => a + b, 0);
+		expect(total).toBe(H.summary(ds).totalMs);
+		expect(grid).toHaveLength(7);
+		expect(grid[0]).toHaveLength(24);
+	});
+
+	it("finds devices, countries, one-play tracks and skips", () => {
+		expect(H.platforms(ds).map((p) => p.name)).toEqual(["Windows", "Android"]);
+		expect(H.countries(ds).map((c) => c.name).sort()).toEqual(["ES", "GB"]);
+		expect(H.leastPlayed(ds).map((t) => t.name).sort()).toEqual(["Beta", "Delta"]);
+		expect(H.mostSkipped(ds, {}, 1)[0]).toMatchObject({ name: "Beta", rate: 1 });
+	});
+
+	it("computes records and sessions", () => {
+		const r = H.records(ds);
+		expect(r.sessions).toBe(4);
+		expect(r.obsession).toMatchObject({ name: "Alpha", plays: 2 });
+		expect(r.biggestDay?.ms).toBe(370_000);
+	});
+
+	it("tracks discovery and per-artist history", () => {
+		const d = H.discovery(ds);
+		expect(d.reduce((n, p) => n + p.newArtists, 0)).toBe(2);
+		const solo = H.artistHistory(ds, "solo")!;
+		expect(solo.plays).toBe(3);
+		expect(solo.rank).toBe(1);
+		expect(H.artistHistory(ds, "nobody")).toBeNull();
+	});
+
+	it("offers year presets from the data", () => {
+		const presets = H.rangePresets(ds, Date.parse("2024-06-01T00:00:00Z"));
+		expect(presets.map((p) => p.id)).toContain("y2024");
+	});
+
+	it("runs full-history analytics fast", () => {
+		const big = generateDemoDataset(Date.UTC(2026, 10, 27));
+		const t0 = performance.now();
+		H.summary(big);
+		H.topTracks(big);
+		H.topArtists(big);
+		H.heatmap(big);
+		H.timeSeries(big, {}, "month");
+		H.records(big);
+		expect(performance.now() - t0).toBeLessThan(1500);
+	});
+});

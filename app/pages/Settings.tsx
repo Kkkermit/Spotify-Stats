@@ -12,7 +12,8 @@ import { cn } from "../lib/cn";
 import { DESKTOP_REDIRECT_URI, envClientId, isValidClientId, REPO_URL, webRedirectUri } from "../lib/env";
 import { toast } from "../lib/notify";
 import { appInfo, IS_DESKTOP, openExternal } from "../lib/platform";
-import { ACCENTS, LYRICS_OFFSET_LIMIT_MS, THEMES, useSettings } from "../settings/store";
+import { clearArtCache } from "../media/art";
+import { ACCENTS, clampScale, LYRICS_OFFSET_LIMIT_MS, THEMES, UI_SCALE, useSettings } from "../settings/store";
 import { signOut, useAuth } from "../spotify/auth";
 import { useSignIn } from "../spotify/useSignIn";
 import { queryClient, useMe } from "../spotify/queries";
@@ -129,6 +130,32 @@ export default function SettingsPage() {
 							))}
 						</div>
 					</Row>
+					<div className="py-4">
+						<div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+							<span className="font-medium">Interface size</span>
+							<span className="flex items-baseline gap-3">
+								<span className="text-muted tabular-nums">{Math.round(s.uiScale * 100)}%</span>
+								{s.uiScale !== 1 ? (
+									<button type="button" onClick={() => s.set("uiScale", 1)} className="text-xs font-semibold text-accent-text hover:underline">
+										Reset
+									</button>
+								) : null}
+							</span>
+						</div>
+						<Slider
+							label="Interface size"
+							value={Math.round(s.uiScale * 100)}
+							min={Math.round(UI_SCALE.min * 100)}
+							max={Math.round(UI_SCALE.max * 100)}
+							step={Math.round(UI_SCALE.step * 100)}
+							showThumb
+							valueText={`${Math.round(s.uiScale * 100)} percent`}
+							onChange={(v) => s.set("uiScale", clampScale(v / 100))}
+						/>
+						<p className="mt-2 text-xs text-subtle">
+							Makes text, artwork and controls bigger or smaller.{IS_DESKTOP ? " Ctrl + and Ctrl − work anywhere; Ctrl 0 resets." : " Your browser's zoom (Ctrl + / Ctrl −) works too."}
+						</p>
+					</div>
 					<Switch
 						label="Transparent background"
 						description={IS_DESKTOP ? "Let your desktop show through the window, with a Windows 11 frosted backdrop." : "Let a soft glow from your current track's artwork show through."}
@@ -314,6 +341,7 @@ export default function SettingsPage() {
 							icon={<Trash2 aria-hidden className="size-4" />}
 							onClick={() => {
 								queryClient.clear();
+								clearArtCache();
 								toast("Cache cleared", { tone: "success" });
 							}}
 						>

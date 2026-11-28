@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { IconButton } from "./Button";
 
@@ -13,6 +13,7 @@ export function Dialog({
 	description,
 	children,
 	className,
+	header,
 }: {
 	open: boolean;
 	onClose: () => void;
@@ -20,8 +21,11 @@ export function Dialog({
 	description?: string;
 	children: ReactNode;
 	className?: string;
+	/** Replaces the plain title row (it must still contain an element with `id={titleId}` via the render prop). */
+	header?: (titleId: string) => ReactNode;
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
+	const titleId = useId();
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;
@@ -36,7 +40,7 @@ export function Dialog({
 			onClick={(e) => {
 				if (e.target === ref.current) onClose();
 			}}
-			aria-labelledby="dialog-title"
+			aria-labelledby={titleId}
 			className={cn(
 				"m-auto w-[min(32rem,calc(100vw-2rem))] animate-pop rounded-2xl border border-line-strong bg-surface p-0 text-fg shadow-pop backdrop:bg-black/60 backdrop:backdrop-blur-sm",
 				className,
@@ -45,12 +49,16 @@ export function Dialog({
 			{open ? (
 				<div className="p-6">
 					<div className="mb-4 flex items-start justify-between gap-4">
-						<div>
-							<h2 id="dialog-title" className="text-xl font-bold">
-								{title}
-							</h2>
-							{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
-						</div>
+						{header ? (
+							<div className="min-w-0 flex-1">{header(titleId)}</div>
+						) : (
+							<div>
+								<h2 id={titleId} className="text-xl font-bold">
+									{title}
+								</h2>
+								{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+							</div>
+						)}
 						<IconButton label="Close" size="sm" onClick={onClose}>
 							<X aria-hidden className="size-4" />
 						</IconButton>

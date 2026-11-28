@@ -6,10 +6,11 @@ import { AppShell } from "./components/layout/AppShell";
 import { TooltipLayer } from "./components/ui/Tooltips";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
 import { useHistory } from "./history/store";
+import { resetArtSession } from "./media/art";
 import { resetSyncStatus } from "./history/sync";
 import { usePlayer } from "./player/store";
 import { stopWebPlayer } from "./player/webPlayer";
-import { useApplySettings, useReducedMotion } from "./settings/apply";
+import { useApplySettings, useReducedMotion, useZoomShortcuts } from "./settings/apply";
 import { useAuth } from "./spotify/auth";
 import { queryClient } from "./spotify/queries";
 
@@ -89,12 +90,14 @@ function useSessionBoundary() {
 			resetSyncStatus();
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
+			resetArtSession();
 		};
 	}, [status]);
 }
 
 export default function App() {
 	useApplySettings();
+	useZoomShortcuts();
 	useSessionBoundary();
 	const reduced = useReducedMotion();
 	return (

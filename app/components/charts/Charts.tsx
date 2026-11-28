@@ -56,6 +56,10 @@ export interface BarItem {
 	value: number;
 	display: string;
 	href?: string;
+	/** Opens details (a button instead of a link). */
+	onSelect?: () => void;
+	/** Accessible name for the button, when the label alone isn't enough. */
+	selectLabel?: string;
 	leading?: ReactNode;
 }
 
@@ -87,6 +91,15 @@ export function BarList({ items, max, label }: { items: BarItem[]; max?: number;
 							<Link to={item.href} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
 								{content}
 							</Link>
+						) : item.onSelect ? (
+							<button
+								type="button"
+								onClick={item.onSelect}
+								aria-label={item.selectLabel}
+								className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+							>
+								{content}
+							</button>
 						) : (
 							<div className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">{content}</div>
 						)}
@@ -300,85 +313,6 @@ export function ColumnChart({
 					align={active < 2 ? "left" : active > columns.length - 3 ? "right" : "center"}
 				/>
 			) : null}
-		</div>
-	);
-}
-
-/* ------------------------------------------------------------------ */
-/* Heatmap (weekday x hour, sequential green)                          */
-/* ------------------------------------------------------------------ */
-
-const HEAT_STEPS = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)", "var(--heat-5)"];
-
-export function Heatmap({
-	grid,
-	rowLabels,
-	colLabel,
-	formatValue,
-	label,
-}: {
-	grid: number[][];
-	rowLabels: string[];
-	colLabel: (col: number) => string;
-	formatValue: (v: number) => string;
-	label: string;
-}) {
-	const [active, setActive] = useState<{ r: number; c: number } | null>(null);
-	const max = Math.max(1, ...grid.flat());
-	const step = (v: number) => (v <= 0 ? 0 : Math.min(5, 1 + Math.floor((v / max) * 4.999)));
-	let peak = { r: 0, c: 0 };
-	grid.forEach((row, r) => row.forEach((v, c) => {
-		if (v > grid[peak.r][peak.c]) peak = { r, c };
-	}));
-	const cols = grid[0]?.length ?? 24;
-	return (
-		<div>
-			<div role="region" aria-label={`${label} (scrollable)`} tabIndex={0} className="relative overflow-x-auto pb-1" onPointerLeave={() => setActive(null)}>
-				<div
-					role="img"
-					aria-label={`${label}. Busiest: ${rowLabels[peak.r]} at ${colLabel(peak.c)}, ${formatValue(grid[peak.r]?.[peak.c] ?? 0)}.`}
-					className="grid min-w-[34rem] gap-[3px]"
-					style={{ gridTemplateColumns: `2.5rem repeat(${cols}, minmax(0, 1fr))` }}
-				>
-					{grid.map((row, r) => (
-						<div key={r} className="contents">
-							<div className="flex items-center text-[11px] text-subtle">{rowLabels[r]}</div>
-							{row.map((v, c) => (
-								<div
-									key={c}
-									onPointerEnter={() => setActive({ r, c })}
-									className={cn("aspect-square rounded-[4px] transition-transform", active?.r === r && active?.c === c && "scale-110 ring-2 ring-fg")}
-									style={{ background: HEAT_STEPS[step(v)] }}
-								/>
-							))}
-						</div>
-					))}
-					<div />
-					{Array.from({ length: cols }, (_, c) => (
-						<div key={c} className="pt-1 text-center text-[10px] text-subtle">
-							{c % 3 === 0 ? colLabel(c) : ""}
-						</div>
-					))}
-				</div>
-			</div>
-			<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-				<p aria-live="polite" className="min-h-4 tabular-nums">
-					{active ? (
-						<>
-							<span className="font-semibold text-fg">{formatValue(grid[active.r][active.c])}</span> · {rowLabels[active.r]} {colLabel(active.c)}
-						</>
-					) : (
-						"Hover a square for details"
-					)}
-				</p>
-				<div aria-hidden className="flex items-center gap-1.5">
-					<span>Less</span>
-					{HEAT_STEPS.map((c) => (
-						<span key={c} className="size-3 rounded-[3px]" style={{ background: c }} />
-					))}
-					<span>More</span>
-				</div>
-			</div>
 		</div>
 	);
 }

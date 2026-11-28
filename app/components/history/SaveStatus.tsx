@@ -25,18 +25,36 @@ export function SaveStatus({ className }: { className?: string }) {
 	const retry = useHistory((s) => s.retry);
 	const sync = useSyncStatus();
 	const now = useNow(30_000);
-	const info = useQuery({ queryKey: ["history-storage", owner, updatedAt], queryFn: storageInfo, enabled: Boolean(owner && owner !== "demo"), staleTime: 60_000 });
+	const info = useQuery({
+		queryKey: ["history-storage", owner, updatedAt],
+		queryFn: storageInfo,
+		enabled: Boolean(owner && owner !== "demo"),
+		staleTime: 60_000,
+	});
 
 	if (!owner) return null;
 	if (storageError) {
 		return (
-			<div role="alert" className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm", className)}>
+			<div
+				role="alert"
+				className={cn(
+					"flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm",
+					className,
+				)}
+			>
 				<CircleAlert aria-hidden className="size-4 shrink-0 text-danger" />
 				<span className="min-w-0 flex-1">
-					<span className="font-semibold text-fg">Your listening history couldn't be opened, so new plays aren't being saved.</span>{" "}
+					<span className="font-semibold text-fg">
+						Your listening history couldn't be opened, so new plays aren't being saved.
+					</span>{" "}
 					<span className="text-muted">{storageError}</span>
 				</span>
-				<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} onClick={() => void retry()}>
+				<Button
+					variant="outline"
+					size="sm"
+					icon={<RefreshCw aria-hidden className="size-4" />}
+					onClick={() => void retry()}
+				>
 					Try again
 				</Button>
 			</div>
@@ -49,7 +67,9 @@ export function SaveStatus({ className }: { className?: string }) {
 	const saveNow = async () => {
 		try {
 			const added = await syncRecentPlays(owner);
-			toast(added ? `Saved ${formatNumber(added)} new ${added === 1 ? "play" : "plays"}` : "You're up to date", { tone: "success" });
+			toast(added ? `Saved ${formatNumber(added)} new ${added === 1 ? "play" : "plays"}` : "You're up to date", {
+				tone: "success",
+			});
 		} catch (err) {
 			toast("Couldn't save new plays", { description: err instanceof Error ? err.message : undefined, tone: "error" });
 		}
@@ -61,7 +81,11 @@ export function SaveStatus({ className }: { className?: string }) {
 				<Database aria-hidden className="size-4 shrink-0 text-accent-text" />
 				{info.data ? (
 					<span className="min-w-0">
-						Saved on this PC in <span className="font-semibold break-all text-fg" data-tip={info.data.path}>{info.data.path.split(/[\\/]/).pop()}</span> · {formatNumber(info.data.plays)} plays · {formatBytes(info.data.bytes)}
+						Saved on this PC in{" "}
+						<span className="font-semibold break-all text-fg" data-tip={info.data.path}>
+							{info.data.path.split(/[\\/]/).pop()}
+						</span>{" "}
+						· {formatNumber(info.data.plays)} plays · {formatBytes(info.data.bytes)}
 					</span>
 				) : (
 					<span>Saved on this device.</span>
@@ -78,7 +102,13 @@ export function SaveStatus({ className }: { className?: string }) {
 					<>New plays saved {formatRelative(sync.lastSync, now)}</>
 				) : null}
 			</span>
-			<Button variant="ghost" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} disabled={sync.syncing} onClick={() => void saveNow()}>
+			<Button
+				variant="ghost"
+				size="sm"
+				icon={<RefreshCw aria-hidden className="size-4" />}
+				disabled={sync.syncing}
+				onClick={() => void saveNow()}
+			>
 				Save new plays now
 			</Button>
 		</div>

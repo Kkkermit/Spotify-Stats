@@ -1,15 +1,16 @@
 import { Activity, CalendarRange, Download, Disc3, Headphones, Mic2, Music2, SkipForward, Upload } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BarList, ColumnChart, StatTile, type Column } from "../components/charts/Charts";
+import { ColumnChart, StatTile, type Column } from "../components/charts/Charts";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { SaveStatus } from "../components/history/SaveStatus";
-import { Artwork } from "../components/media/Artwork";
+import { EntityArt } from "../components/history/EntitySheet";
+import { openEntity } from "../components/history/entitySheet";
+import { Rankings } from "../components/history/Rankings";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
 import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
-import * as H from "../analytics/history";
 import {
 	bucketFor,
 	fromDateInput,
@@ -28,7 +29,15 @@ import { toCsv, downloadText } from "../history/csv";
 import type { Dataset } from "../history/dataset";
 import { useHistory } from "../history/store";
 import { cn } from "../lib/cn";
-import { formatDate, formatDuration, formatListening, formatNumber, formatRelative, formatTime, pluralize } from "../lib/format";
+import {
+	formatDate,
+	formatDuration,
+	formatListening,
+	formatNumber,
+	formatRelative,
+	formatTime,
+	pluralize,
+} from "../lib/format";
 import { useInterval } from "../lib/hooks";
 
 const PAGE = 50;
@@ -49,15 +58,13 @@ const tickLabel: Record<StreamBucket, (t: number) => string> = {
 const rangeIds = STREAM_RANGES.map((r) => r.id);
 const isRangeId = (v: string | null): v is StreamRangeId => rangeIds.includes(v as StreamRangeId);
 
-function art(url: string | null | undefined, size: number) {
-	return <Artwork images={url ? [{ url, width: 300, height: 300 }] : undefined} size={size} className="size-10 shrink-0 rounded-md" />;
-}
-
 function describeWindow(id: StreamRangeId, w: Window): string {
 	if (id !== "custom") return STREAM_RANGES.find((r) => r.id === id)!.label;
 	const last = w.to - 1;
 	const sameDay = toDateInput(w.from) === toDateInput(last);
-	return sameDay ? formatDate(w.from, { dateStyle: "medium" }) : `${formatDate(w.from, { dateStyle: "medium" })} – ${formatDate(last, { dateStyle: "medium" })}`;
+	return sameDay
+		? formatDate(w.from, { dateStyle: "medium" })
+		: `${formatDate(w.from, { dateStyle: "medium" })} – ${formatDate(last, { dateStyle: "medium" })}`;
 }
 
 function StreamsView({ ds }: { ds: Dataset }) {
@@ -75,20 +82,20 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	const shown = more.key === rangeKey ? more.shown : PAGE;
 	const setShown = (update: (n: number) => number) => setMore({ key: rangeKey, shown: update(shown) });
 
-	const w = useMemo(() => resolveWindow(rangeId, now, { from: customFrom, to: customTo }), [rangeId, now, customFrom, customTo]);
+	const w = useMemo(
+		() => resolveWindow(rangeId, now, { from: customFrom, to: customTo }),
+		[rangeId, now, customFrom, customTo],
+	);
 	const deferred = useDeferredValue(w);
 	const stale = deferred !== w;
+	const range = useMemo(() => ({ from: deferred.from, to: deferred.to }), [deferred]);
 	const data = useMemo(() => {
-		const range = { from: deferred.from, to: deferred.to };
 		const bucket = bucketFor(deferred);
 		return {
 			bucket,
 			totals: windowTotals(ds, deferred),
 			previous: windowTotals(ds, previousWindow(deferred)),
 			series: streamSeries(ds, deferred, bucket),
-			songs: H.topTracks(ds, range, "plays", 10),
-			artists: H.topArtists(ds, range, "plays", 10),
-			albums: H.topAlbums(ds, range, "plays", 10),
 		};
 	}, [ds, deferred]);
 	const plays = useMemo(() => playsInWindow(ds, deferred, shown), [ds, deferred, shown]);
@@ -116,7 +123,8 @@ function StreamsView({ ds }: { ds: Dataset }) {
 
 	const t = data.totals;
 	const p = data.previous;
-	const delta = (a: number, b: number) => (b > 0 && rangeId !== "custom" ? { value: (a - b) / b, label: "vs the period before" } : null);
+	const delta = (a: number, b: number) =>
+		b > 0 && rangeId !== "custom" ? { value: (a - b) / b, label: "vs the period before" } : null;
 	const days = Math.max(1, (deferred.to - deferred.from) / 86_400_000);
 	const columns: Column[] = data.series.map((pt, i) => ({
 		key: String(pt.t),
@@ -131,7 +139,12 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	return (
 		<>
 			<div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-				<Segmented label="Time range" value={rangeId} onChange={setRange} options={STREAM_RANGES.map((r) => ({ value: r.id, label: r.short }))} />
+				<Segmented
+					label="Time range"
+					value={rangeId}
+					onChange={setRange}
+					options={STREAM_RANGES.map((r) => ({ value: r.id, label: r.short }))}
+				/>
 				{rangeId === "custom" ? (
 					<fieldset className="flex flex-wrap items-center gap-2 text-sm">
 						<legend className="sr-only">Custom date range</legend>
@@ -162,15 +175,34 @@ function StreamsView({ ds }: { ds: Dataset }) {
 			<div aria-busy={stale} className={cn("transition-opacity duration-200", stale && "opacity-60")}>
 				<h2 className="sr-only">{title}</h2>
 				<section aria-label="Totals" className="grid grid-cols-1 gap-4 xs:grid-cols-2 lg:grid-cols-4">
-					<StatTile label="Streams" icon={<Activity />} value={formatNumber(t.streams)} delta={delta(t.streams, p.streams)} sub={`${formatNumber(t.streams / days)} a day on average`} />
-					<StatTile label="Time listened" icon={<Headphones />} value={formatListening(t.ms)} delta={delta(t.ms, p.ms)} sub={`${formatNumber(t.ms / 60_000)} minutes`} />
+					<StatTile
+						label="Streams"
+						icon={<Activity />}
+						value={formatNumber(t.streams)}
+						delta={delta(t.streams, p.streams)}
+						sub={`${formatNumber(t.streams / days)} a day on average`}
+					/>
+					<StatTile
+						label="Time listened"
+						icon={<Headphones />}
+						value={formatListening(t.ms)}
+						delta={delta(t.ms, p.ms)}
+						sub={`${formatNumber(t.ms / 60_000)} minutes`}
+					/>
 					<StatTile label="Songs" icon={<Music2 />} value={formatNumber(t.songs)} sub="different songs played" />
-					<StatTile label="Artists" icon={<Mic2 />} value={formatNumber(t.artists)} sub={t.skipped ? `${pluralize(t.skipped, "skip")} in this period` : "different artists"} />
+					<StatTile
+						label="Artists"
+						icon={<Mic2 />}
+						value={formatNumber(t.artists)}
+						sub={t.skipped ? `${pluralize(t.skipped, "skip")} in this period` : "different artists"}
+					/>
 				</section>
 
 				{t.plays === 0 ? (
 					<EmptyState icon={<CalendarRange />} title="No streams in this period" className="card mt-6">
-						Nothing was played between {formatDate(deferred.from, { dateStyle: "medium", timeStyle: "short" })} and {formatDate(deferred.to, { dateStyle: "medium", timeStyle: "short" })}. Pick a longer range, or import your Spotify history to fill in the past.
+						Nothing was played between {formatDate(deferred.from, { dateStyle: "medium", timeStyle: "short" })} and{" "}
+						{formatDate(deferred.to, { dateStyle: "medium", timeStyle: "short" })}. Pick a longer range, or import your
+						Spotify history to fill in the past.
 					</EmptyState>
 				) : (
 					<>
@@ -180,33 +212,23 @@ function StreamsView({ ds }: { ds: Dataset }) {
 							className="mt-6"
 							table={{
 								columns: ["When", "Streams", "Time listened"],
-								rows: data.series.map((pt) => [bucketLabel[data.bucket](pt.t), formatNumber(pt.streams), formatListening(pt.ms)]),
+								rows: data.series.map((pt) => [
+									bucketLabel[data.bucket](pt.t),
+									formatNumber(pt.streams),
+									formatListening(pt.ms),
+								]),
 							}}
 						>
-							<ColumnChart columns={columns} label={`Streams per ${data.bucket}, ${title.toLowerCase()}`} formatValue={(v) => pluralize(v, "stream")} labelEvery={labelEvery} height={220} />
+							<ColumnChart
+								columns={columns}
+								label={`Streams per ${data.bucket}, ${title.toLowerCase()}`}
+								formatValue={(v) => pluralize(v, "stream")}
+								labelEvery={labelEvery}
+								height={220}
+							/>
 						</ChartFrame>
 
-						<div className="mt-6 grid gap-6 lg:grid-cols-3">
-							<ChartFrame title="Top songs" description="By streams in this period">
-								<BarList
-									label="Top songs"
-									items={data.songs.map((s) => ({
-										key: String(s.index),
-										label: s.name,
-										sublabel: s.artist,
-										value: s.plays,
-										display: formatNumber(s.plays),
-										leading: art(ds.tracks[s.index]?.i, 40),
-									}))}
-								/>
-							</ChartFrame>
-							<ChartFrame title="Top artists" description="By streams in this period">
-								<BarList label="Top artists" items={data.artists.map((a) => ({ key: a.name, label: a.name, sublabel: pluralize(a.tracks, "song"), value: a.plays, display: formatNumber(a.plays) }))} />
-							</ChartFrame>
-							<ChartFrame title="Top albums" description="By streams in this period">
-								<BarList label="Top albums" items={data.albums.map((a) => ({ key: a.name, label: a.name, sublabel: pluralize(a.tracks, "song"), value: a.plays, display: formatNumber(a.plays) }))} />
-							</ChartFrame>
-						</div>
+						<Rankings ds={ds} range={range} rangeLabel={title} now={now} />
 
 						<section aria-labelledby="plays-heading" className="card mt-6 p-5 sm:p-6">
 							<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -220,36 +242,70 @@ function StreamsView({ ds }: { ds: Dataset }) {
 									variant="outline"
 									size="sm"
 									icon={<Download aria-hidden className="size-4" />}
-									onClick={() => downloadText(`streams-${toDateInput(deferred.from)}-to-${toDateInput(deferred.to - 1)}.csv`, toCsv(ds, deferred.from, deferred.to))}
+									onClick={() =>
+										downloadText(
+											`streams-${toDateInput(deferred.from)}-to-${toDateInput(deferred.to - 1)}.csv`,
+											toCsv(ds, deferred.from, deferred.to),
+										)
+									}
 								>
 									Export CSV
 								</Button>
 							</div>
 							<ol className="divide-y divide-line">
 								{plays.items.map((play) => (
-									<li key={play.index} className="flex items-center gap-3 py-2.5">
-										{art(play.image, 40)}
-										<div className="min-w-0 flex-1">
-											<p className="truncate text-sm font-semibold text-fg">{play.name}</p>
-											<p className="truncate text-xs text-muted">
-												{play.artist}
-												{play.album ? ` · ${play.album}` : ""}
-											</p>
-										</div>
-										<div className="hidden shrink-0 items-center gap-2 text-xs text-muted sm:flex">
-											{play.skipped ? (
-												<span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
-													<SkipForward aria-hidden className="size-3" /> Skipped
+									<li key={play.index}>
+										<button
+											type="button"
+											onClick={() =>
+												openEntity({ ref: { kind: "track", track: ds.track[play.index] }, range, rangeLabel: title })
+											}
+											className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+										>
+											<EntityArt
+												row={{
+													ref: { kind: "track", track: ds.track[play.index] },
+													uri: play.uri,
+													image: play.image,
+													name: play.name,
+												}}
+												className="size-10 rounded-md"
+											/>
+											<div className="min-w-0 flex-1">
+												<p className="truncate text-sm font-semibold text-fg">{play.name}</p>
+												<p className="truncate text-xs text-muted">
+													{play.artist}
+													{play.album ? ` · ${play.album}` : ""}
+												</p>
+											</div>
+											<div className="hidden shrink-0 items-center gap-2 text-xs text-muted sm:flex">
+												{play.skipped ? (
+													<span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
+														<SkipForward aria-hidden className="size-3" /> Skipped
+													</span>
+												) : null}
+												<span
+													className="tabular-nums"
+													data-tip={
+														play.estimated
+															? "Length of the song (Spotify doesn't say exactly how long it played)"
+															: "Time played"
+													}
+												>
+													{play.estimated ? "≈ " : ""}
+													{formatDuration(play.ms)}
 												</span>
-											) : null}
-											<span className="tabular-nums" data-tip={play.estimated ? "Length of the song (Spotify doesn't say exactly how long it played)" : "Time played"}>
-												{play.estimated ? "≈ " : ""}
-												{formatDuration(play.ms)}
-											</span>
-										</div>
-										<time dateTime={new Date(play.ts).toISOString()} className="w-24 shrink-0 text-right text-xs text-muted tabular-nums" data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}>
-											{now - play.ts < 86_400_000 ? formatRelative(play.ts, now) : formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-										</time>
+											</div>
+											<time
+												dateTime={new Date(play.ts).toISOString()}
+												className="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
+												data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}
+											>
+												{now - play.ts < 86_400_000
+													? formatRelative(play.ts, now)
+													: formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+											</time>
+										</button>
 									</li>
 								))}
 							</ol>
@@ -300,7 +356,8 @@ export default function StreamsPage() {
 						</Link>
 					}
 				>
-					New plays are saved automatically while the app runs (Spotify shares your last 50). To see your full past, request your data from Spotify and import it.
+					New plays are saved automatically while the app runs (Spotify shares your last 50). To see your full past,
+					request your data from Spotify and import it.
 				</EmptyState>
 			)}
 		</Page>

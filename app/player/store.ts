@@ -35,6 +35,8 @@ interface PlayerStore {
 	transfer: (deviceId: string, play?: boolean, name?: string) => Promise<void>;
 	playTracks: (tracks: Track[], startAt?: Track) => Promise<void>;
 	playContext: (contextUri: string, options?: { offsetUri?: string; shuffle?: boolean }) => Promise<void>;
+	/** Play songs by their spotify:track: links (from listening history). */
+	playUris: (uris: string[], label?: string) => Promise<void>;
 	addToQueue: (track: Track) => Promise<void>;
 	openSpotifyApp: () => Promise<void>;
 	clearIssue: () => void;
@@ -259,6 +261,14 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 				api.play({ deviceId, contextUri, offset: options.offsetUri ? { uri: options.offsetUri } : undefined }),
 			);
 			if (ok) announce(options.shuffle ? "Shuffle playing" : "Playing");
+			scheduleRefresh(get);
+		},
+
+		playUris: async (uris, label) => {
+			const valid = uris.filter((u) => /^spotify:track:[A-Za-z0-9]+$/.test(u)).slice(0, 100);
+			if (!valid.length) return;
+			const ok = await withDevice((deviceId) => api.play({ deviceId, uris: valid }));
+			if (ok && label) announce(`Playing ${label}`);
 			scheduleRefresh(get);
 		},
 

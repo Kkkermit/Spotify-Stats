@@ -196,6 +196,7 @@ export async function demoRequest<T>(fullPath: string, method: string, body?: un
 		if (path === "/me/following") {
 			return out({ artists: { items: cat.followed.map((id) => cat.artists.find((a) => a.id === id)), next: null, cursors: {} } });
 		}
+		if (seg[0] === "tracks" && seg.length === 2) return out(trackById(seg[1]) ?? notFound());
 		if (seg[0] === "artists" && seg.length === 2) return out(cat.artists.find((a) => a.id === seg[1]) ?? notFound());
 		if (seg[0] === "artists" && seg[2] === "albums") {
 			const items = cat.albums.filter((a) => a.artists[0].id === seg[1]).map(stripAlbum);

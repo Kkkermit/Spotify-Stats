@@ -36,9 +36,18 @@ export interface Settings {
 	lyrics: boolean;
 	/** Nudge lyric timing: positive shows lyrics earlier, negative later (ms). */
 	lyricsOffsetMs: number;
+	/** Interface size: 1 is 100 %. */
+	uiScale: number;
 }
 
 export const LYRICS_OFFSET_LIMIT_MS = 3_000;
+export const UI_SCALE = { min: 0.75, max: 1.5, step: 0.05 } as const;
+
+/** Clamp an interface size to the supported range, in 5 % steps. */
+export function clampScale(value: number): number {
+	const v = Math.round(value / UI_SCALE.step) * UI_SCALE.step;
+	return Number(Math.min(UI_SCALE.max, Math.max(UI_SCALE.min, v)).toFixed(2));
+}
 
 export const DEFAULT_SETTINGS: Settings = {
 	theme: "midnight",
@@ -59,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	sidebarCollapsed: false,
 	lyrics: true,
 	lyricsOffsetMs: 0,
+	uiScale: 1,
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -92,6 +102,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		sidebarCollapsed: bool(r.sidebarCollapsed, d.sidebarCollapsed),
 		lyrics: bool(r.lyrics, d.lyrics),
 		lyricsOffsetMs: Math.round(num(r.lyricsOffsetMs, -LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS, d.lyricsOffsetMs) / 100) * 100,
+		uiScale: clampScale(num(r.uiScale, UI_SCALE.min, UI_SCALE.max, d.uiScale)),
 	};
 }
 

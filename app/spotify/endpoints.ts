@@ -119,6 +119,10 @@ export async function getFollowedArtists(): Promise<Artist[]> {
 
 /* ---------------- Catalog ---------------- */
 
+export async function getTrack(id: string): Promise<Track | null> {
+	return N.track(await spotify(`/tracks/${encodeURIComponent(id)}`));
+}
+
 export async function getArtist(id: string): Promise<Artist> {
 	return N.artist(await spotify(`/artists/${encodeURIComponent(id)}`));
 }

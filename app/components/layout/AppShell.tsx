@@ -17,6 +17,7 @@ import { PreviewDock } from "../player/PreviewDock";
 import { Spinner } from "../ui/Feedback";
 import { MobileNav } from "./MobileNav";
 import { LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
+import { EntitySheet } from "../history/EntitySheet";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { closeImmersive, openImmersive, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
 import { IS_DESKTOP } from "../../lib/platform";
@@ -154,8 +155,7 @@ function useShortcuts(openShortcuts: () => void) {
 			else if (key === "[") {
 				const s = useSettings.getState();
 				s.set("sidebarCollapsed", !s.sidebarCollapsed);
-			}
-			else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
+			} else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
 			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
 			else if (key === "/") {
 				e.preventDefault();
@@ -234,6 +234,7 @@ export function AppShell() {
 				<Toasts />
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+				<EntitySheet />
 				{immersive ? (
 					<Suspense fallback={null}>
 						<Immersive />

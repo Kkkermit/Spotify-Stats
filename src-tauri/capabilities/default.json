@@ -15,6 +15,7 @@
 		"core:window:allow-set-effects",
 		"core:window:allow-set-fullscreen",
 		"core:window:allow-is-fullscreen",
+		"core:webview:allow-set-webview-zoom",
 		{
 			"identifier": "opener:allow-open-url",
 			"allow": [{ "url": "https://*" }, { "url": "spotify:*" }]

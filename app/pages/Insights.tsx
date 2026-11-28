@@ -17,10 +17,14 @@ import {
 	Upload,
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { entityRows, findEntity, sortEntities, type EntityRef, type EntityRow } from "../analytics/entities";
 import * as H from "../analytics/history";
 import { popularityExtremes, tasteShift } from "../analytics/topLists";
 import { ChartFrame } from "../components/charts/ChartFrame";
-import { AreaChart, BarList, ColumnChart, Heatmap, SplitBar, StatTile } from "../components/charts/Charts";
+import { EntityArt } from "../components/history/EntitySheet";
+import { openEntity } from "../components/history/entitySheet";
+import { AreaChart, BarList, ColumnChart, SplitBar, StatTile } from "../components/charts/Charts";
+import { CalendarHeatmap, WeekHeatmap } from "../components/charts/Heatmaps";
 import { Artwork } from "../components/media/Artwork";
 import { ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
@@ -145,10 +149,11 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 			summary: H.summary(ds, range),
 			series: H.timeSeries(ds, range, bucket),
 			bucket,
-			heat: H.heatmap(ds, range),
-			artists: H.topArtists(ds, range, deferredRankBy, 10),
-			tracks: H.topTracks(ds, range, deferredRankBy, 10),
-			albums: H.topAlbums(ds, range, deferredRankBy, 10),
+			heat: H.heatmapDetail(ds, range),
+			calendar: H.calendarDays(ds, range),
+			artists: sortEntities(entityRows(ds, "artist", range), deferredRankBy === "ms" ? "ms" : "streams").slice(0, 10),
+			tracks: sortEntities(entityRows(ds, "track", range), deferredRankBy === "ms" ? "ms" : "streams").slice(0, 10),
+			albums: sortEntities(entityRows(ds, "album", range), deferredRankBy === "ms" ? "ms" : "streams").slice(0, 10),
 			least: H.leastPlayed(ds, range, 12),
 			oneHitArtists: H.oneHitArtistsCount(ds, range),
 			forgotten: H.forgottenFavourites(ds, now, 120, 10),
@@ -187,8 +192,19 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 		month: (t) => formatDate(t, { month: "short", year: "2-digit" }),
 		year: (t) => String(new Date(t).getFullYear()),
 	};
-	const metric = (r: { ms: number; plays: number }) =>
-		deferredRankBy === "ms" ? formatListening(r.ms) : pluralize(r.plays, "play");
+	const metric = (r: { ms: number; streams: number }) =>
+		deferredRankBy === "ms" ? formatListening(r.ms) : pluralize(r.streams, "play");
+	const open = (ref: EntityRef) => openEntity({ ref, range, rangeLabel: preset.label });
+	const rankItems = (rows: EntityRow[], sub: (r: EntityRow) => string) =>
+		rows.map((r) => ({
+			key: r.key,
+			label: r.name,
+			sublabel: sub(r),
+			value: deferredRankBy === "ms" ? r.ms : r.streams,
+			display: metric(r),
+			leading: <EntityArt row={r} />,
+			onSelect: () => open(r.ref),
+		}));
 	const r = data.records;
 	const hasDetail = data.habits.detailed > 0;
 
@@ -254,21 +270,35 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 					</ChartFrame>
 
 					<ChartFrame
-						title="Listening heatmap"
-						description="Day of week and hour of day, in your local time"
+						title="When you listen"
+						description="Each square is one hour of the week, added up over the period, in your local time. Hollow squares had no listening."
 						table={{
-							columns: ["Day", ...Array.from({ length: 24 }, (_, h) => hourLabel(h))],
-							rows: data.heat.map((row, d) => [WEEKDAYS_SHORT[d], ...row.map((ms) => Math.round(ms / 60000))]),
+							columns: ["Day", ...Array.from({ length: 24 }, (_, h) => `${hourLabel(h)} (min)`)],
+							rows: data.heat.ms.map((row, d) => [WEEKDAYS_SHORT[d], ...row.map((ms) => Math.round(ms / 60000))]),
 						}}
 					>
-						<Heatmap
-							grid={data.heat}
-							rowLabels={WEEKDAYS_SHORT}
-							colLabel={hourLabel}
-							formatValue={formatListening}
-							label="Listening heatmap"
-						/>
+						<WeekHeatmap detail={data.heat} label="Listening by day of the week and hour" />
 					</ChartFrame>
+
+					{data.calendar ? (
+						<ChartFrame
+							title="Listening calendar"
+							description="Every day of the period, a column per week. Stronger greens mean more listening; hollow squares are days without any. Select a day to see what you played."
+							table={{
+								columns: ["Date", "Minutes", "Plays"],
+								rows: Array.from(data.calendar.ms, (ms, i) => ({ ms, i }))
+									.filter((d) => d.ms > 0)
+									.reverse()
+									.map(({ ms, i }) => [
+										formatDate(H.dayStart(data.calendar!.firstDay + i), { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
+										Math.round(ms / 60000),
+										data.calendar!.plays[i],
+									]),
+							}}
+						>
+							<CalendarHeatmap days={data.calendar} label="Listening calendar" now={now} />
+						</ChartFrame>
+					) : null}
 				</div>
 
 				<Section
@@ -293,56 +323,29 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 							title="Top artists"
 							table={{
 								columns: ["Artist", "Minutes", "Plays"],
-								rows: data.artists.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]),
+								rows: data.artists.map((a) => [a.name, Math.round(a.ms / 60000), a.streams]),
 							}}
 						>
-							<BarList
-								label="Top artists"
-								items={data.artists.map((a) => ({
-									key: a.name,
-									label: a.name,
-									sublabel: `${a.tracks} tracks`,
-									value: deferredRankBy === "ms" ? a.ms : a.plays,
-									display: metric(a),
-								}))}
-							/>
+							<BarList label="Top artists" items={rankItems(data.artists, (a) => pluralize(a.songs, "track"))} />
 						</ChartFrame>
 						<ChartFrame
 							title="Top tracks"
 							table={{
 								columns: ["Track", "Artist", "Minutes", "Plays"],
-								rows: data.tracks.map((t) => [t.name, t.artist, Math.round(t.ms / 60000), t.plays]),
+								rows: data.tracks.map((t) => [t.name, t.artist, Math.round(t.ms / 60000), t.streams]),
 							}}
 						>
-							<BarList
-								label="Top tracks"
-								items={data.tracks.map((t) => ({
-									key: `${t.name}-${t.artist}`,
-									label: t.name,
-									sublabel: t.artist,
-									value: deferredRankBy === "ms" ? t.ms : t.plays,
-									display: metric(t),
-								}))}
-							/>
+							<BarList label="Top tracks" items={rankItems(data.tracks, (t) => t.artist)} />
 						</ChartFrame>
 						<ChartFrame
 							title="Top albums"
 							table={{
 								columns: ["Album", "Minutes", "Plays"],
-								rows: data.albums.map((a) => [a.name, Math.round(a.ms / 60000), a.plays]),
+								rows: data.albums.map((a) => [`${a.name} (${a.artist})`, Math.round(a.ms / 60000), a.streams]),
 							}}
 						>
 							{data.albums.length ? (
-								<BarList
-									label="Top albums"
-									items={data.albums.map((a) => ({
-										key: a.name,
-										label: a.name,
-										sublabel: `${a.tracks} tracks`,
-										value: deferredRankBy === "ms" ? a.ms : a.plays,
-										display: metric(a),
-									}))}
-								/>
+								<BarList label="Top albums" items={rankItems(data.albums, (a) => `${a.artist} · ${pluralize(a.songs, "track")}`)} />
 							) : (
 								<p className="text-sm text-muted">Album names come with the extended streaming history.</p>
 							)}
@@ -511,10 +514,12 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 						>
 							<SimpleList
 								rows={data.least.map((t) => ({
-									key: `${t.name}${t.artist}`,
+									key: `${t.index}`,
 									title: t.name,
 									sub: t.artist,
 									meta: formatDate(t.lastTs),
+									art: { ref: { kind: "track" as const, track: t.index }, uri: t.uri, image: ds.tracks[t.index]?.i ?? null, name: t.name },
+									onSelect: () => open({ kind: "track", track: t.index }),
 								}))}
 								empty="Everything here got more than one play."
 							/>
@@ -522,10 +527,12 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 						<ChartFrame title="Forgotten favourites" description="Played a lot, but not in the last 4 months">
 							<SimpleList
 								rows={data.forgotten.map((t) => ({
-									key: `${t.name}${t.artist}`,
+									key: `${t.index}`,
 									title: t.name,
 									sub: t.artist,
 									meta: `${t.plays} plays · last ${formatDate(t.lastTs)}`,
+									art: { ref: { kind: "track" as const, track: t.index }, uri: t.uri, image: ds.tracks[t.index]?.i ?? null, name: t.name },
+									onSelect: () => openEntity({ ref: { kind: "track", track: t.index } }),
 								}))}
 								empty="No forgotten favourites. You're loyal!"
 							/>
@@ -540,13 +547,18 @@ function HistoryInsights({ ds }: { ds: Dataset }) {
 									label="Most skipped tracks"
 									items={data.skips
 										.slice(0, 8)
-										.map((t) => ({
-											key: `${t.name}${t.artist}`,
-											label: t.name,
-											sublabel: t.artist,
-											value: t.rate,
-											display: `${formatPercent(t.rate)} of ${t.plays}`,
-										}))}
+										.map((t) => {
+											const ref = findEntity(ds, "track", t.name, t.artist);
+											return {
+												key: `${t.name}${t.artist}`,
+												label: t.name,
+												sublabel: t.artist,
+												value: t.rate,
+												display: `${formatPercent(t.rate)} of ${t.plays}`,
+												leading: ref?.kind === "track" ? <EntityArt row={{ ref, uri: ds.tracks[ref.track].u, image: ds.tracks[ref.track].i ?? null, name: t.name }} /> : undefined,
+												onSelect: ref ? () => open(ref) : undefined,
+											};
+										})}
 									max={1}
 								/>
 							</ChartFrame>
@@ -627,19 +639,22 @@ function SimpleList({
 	rows,
 	empty,
 }: {
-	rows: { key: string; title: string; sub: string; meta: string }[];
+	rows: { key: string; title: string; sub: string; meta: string; art: Pick<EntityRow, "ref" | "uri" | "image" | "name">; onSelect: () => void }[];
 	empty: string;
 }) {
 	if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
 	return (
 		<ul className="divide-y divide-line">
 			{rows.map((r) => (
-				<li key={r.key} className="flex items-center justify-between gap-4 py-2.5">
-					<div className="min-w-0">
-						<p className="truncate text-sm font-semibold">{r.title}</p>
-						<p className="truncate text-xs text-muted">{r.sub}</p>
-					</div>
-					<p className="shrink-0 text-xs text-subtle">{r.meta}</p>
+				<li key={r.key}>
+					<button type="button" onClick={r.onSelect} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2">
+						<EntityArt row={r.art} />
+						<span className="min-w-0 flex-1">
+							<span className="block truncate text-sm font-semibold">{r.title}</span>
+							<span className="block truncate text-xs text-muted">{r.sub}</span>
+						</span>
+						<span className="shrink-0 text-xs text-subtle">{r.meta}</span>
+					</button>
 				</li>
 			))}
 		</ul>

@@ -137,7 +137,7 @@ export function TooltipLayer() {
 			style={{ left: 0, top: 0, visibility: "hidden" }}
 			className="group/tip pointer-events-none fixed z-[95] flex max-w-xs animate-[tip-in_140ms_var(--ease-out-expo)] items-center gap-2 rounded-lg border border-line-strong bg-surface-3 px-2.5 py-1.5 text-xs font-semibold text-fg shadow-pop"
 		>
-			<span className="leading-snug">{tip.text}</span>
+			<span className="leading-snug whitespace-pre-line">{tip.text}</span>
 			{tip.keys.length ? (
 				<span className="flex shrink-0 items-center gap-0.5">
 					{tip.keys.map((k) => (

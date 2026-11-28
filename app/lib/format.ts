@@ -54,6 +54,16 @@ export function formatRelative(date: Date | number, now = Date.now()): string {
 	return formatDate(t);
 }
 
+/** How long ago, in words that stay useful for old dates: "3 days ago", "5 months ago", "2 years ago". */
+export function formatAgo(t: number, now = Date.now()): string {
+	const days = Math.floor((now - t) / 86_400_000);
+	if (days < 7) return formatRelative(t, now);
+	if (days < 60) return rtf.format(-Math.round(days / 7), "week");
+	const months = (new Date(now).getFullYear() - new Date(t).getFullYear()) * 12 + new Date(now).getMonth() - new Date(t).getMonth();
+	if (months < 24) return rtf.format(-Math.max(2, months), "month");
+	return rtf.format(-Math.floor(months / 12), "year");
+}
+
 export function formatDate(date: Date | number, opts: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
 	return new Intl.DateTimeFormat(undefined, opts).format(date);
 }

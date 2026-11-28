@@ -285,7 +285,7 @@ export function topAlbums(ds: Dataset, range: Range = {}, by: RankBy = "ms", lim
 export type Bucket = "day" | "week" | "month" | "year";
 
 /** Start (local midnight) of the bucket containing local day `day`. */
-function bucketOfDay(day: number, bucket: Bucket): number {
+export function bucketOfDay(day: number, bucket: Bucket): number {
 	if (bucket === "day") return dayStart(day);
 	if (bucket === "week") return dayStart(day - ((((day + 3) % 7) + 7) % 7));
 	const d = new Date(dayStart(day));
@@ -296,7 +296,7 @@ function bucketStart(t: number, bucket: Bucket): number {
 	return bucketOfDay(localDay(t), bucket);
 }
 
-function nextBucket(t: number, bucket: Bucket): number {
+export function nextBucket(t: number, bucket: Bucket): number {
 	const d = new Date(t);
 	if (bucket === "year") return new Date(d.getFullYear() + 1, 0, 1).getTime();
 	if (bucket === "month") return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
@@ -354,6 +354,63 @@ export function heatmap(ds: Dataset, range: Range = {}): number[][] {
 	const cols = localColumns(ds);
 	for (let i = s; i < e; i++) grid[cols.weekday[i]][cols.hour[i]] += ds.ms[i];
 	return grid;
+}
+
+export interface HeatmapDetail {
+	/** 7 x 24 listening ms, row 0 = Monday. */
+	ms: number[][];
+	/** 7 x 24 play counts. */
+	plays: number[][];
+	/** How many of each weekday the range covers (for per-day averages). */
+	weekdayCount: number[];
+}
+
+/** The weekday x hour grid with play counts too. */
+export function heatmapDetail(ds: Dataset, range: Range = {}): HeatmapDetail {
+	const ms = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+	const plays = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+	const weekdayCount = new Array<number>(7).fill(0);
+	const [s, e] = rangeIndices(ds, range.from, range.to);
+	if (e <= s) return { ms, plays, weekdayCount };
+	const cols = localColumns(ds);
+	for (let i = s; i < e; i++) {
+		ms[cols.weekday[i]][cols.hour[i]] += ds.ms[i];
+		plays[cols.weekday[i]][cols.hour[i]]++;
+	}
+	const first = cols.day[s];
+	const last = cols.day[e - 1];
+	for (let d = first; d <= last && d - first < 7; d++) {
+		const wd = (((d + 3) % 7) + 7) % 7;
+		weekdayCount[wd] = Math.floor((last - d) / 7) + 1;
+	}
+	return { ms, plays, weekdayCount };
+}
+
+export interface CalendarDays {
+	/** Local day number of index 0. */
+	firstDay: number;
+	/** Listening ms per day, from firstDay. */
+	ms: Float64Array;
+	plays: Uint32Array;
+}
+
+/** Listening per calendar day (local time) across the range. */
+export function calendarDays(ds: Dataset, range: Range = {}): CalendarDays | null {
+	const [s, e] = rangeIndices(ds, range.from, range.to);
+	if (e <= s) return null;
+	const cols = localColumns(ds);
+	const firstDay = range.from !== undefined ? localDay(range.from) : cols.day[s];
+	const lastDay = range.to !== undefined ? Math.max(localDay(range.to - 1), cols.day[e - 1]) : cols.day[e - 1];
+	const n = Math.max(1, lastDay - firstDay + 1);
+	const ms = new Float64Array(n);
+	const plays = new Uint32Array(n);
+	for (let i = s; i < e; i++) {
+		const k = cols.day[i] - firstDay;
+		if (k < 0 || k >= n) continue;
+		ms[k] += ds.ms[i];
+		plays[k]++;
+	}
+	return { firstDay, ms, plays };
 }
 
 export function hourly(ds: Dataset, range: Range = {}): number[] {

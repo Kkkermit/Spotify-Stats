@@ -132,6 +132,21 @@ export async function setWindowEffect(effect: DesktopEffect): Promise<void> {
 	}
 }
 
+/**
+ * Zoom the whole desktop webview, like browser zoom: text, images and layout all scale and
+ * the layout reflows for the smaller or larger viewport. Returns false on the web.
+ */
+export async function setWebviewZoom(scale: number): Promise<boolean> {
+	if (!IS_DESKTOP) return false;
+	try {
+		const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+		await getCurrentWebview().setZoom(scale);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function windowControl(action: "minimize" | "toggleMaximize" | "close" | "hide"): Promise<void> {
 	if (!IS_DESKTOP) return;
 	const { getCurrentWindow } = await import("@tauri-apps/api/window");

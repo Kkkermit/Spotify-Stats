@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useMediaQuery } from "../lib/hooks";
-import { IS_DESKTOP, setWindowEffect } from "../lib/platform";
-import { useSettings, type ThemeId } from "./store";
+import { announce } from "../lib/notify";
+import { IS_DESKTOP, setWebviewZoom, setWindowEffect } from "../lib/platform";
+import { clampScale, UI_SCALE, useSettings, type ThemeId } from "./store";
 
 export function resolveTheme(theme: ThemeId, prefersLight: boolean): Exclude<ThemeId, "system"> {
 	if (theme !== "system") return theme;
@@ -40,11 +41,46 @@ export function useApplySettings(): void {
 		meta?.setAttribute("content", theme === "light" ? "#f3f5f1" : "#070707");
 	}, [theme, s.accent, s.transparency, s.transparencyLevel, s.blur, s.performance, s.motion, prefersReducedMotion]);
 
+	// Interface size. The desktop app zooms the webview itself; the web version scales the
+	// root font size, which everything sized in rem (nearly all of the UI) follows.
+	useEffect(() => {
+		const root = document.documentElement;
+		let cancelled = false;
+		void setWebviewZoom(s.uiScale).then((zoomed) => {
+			if (cancelled) return;
+			root.style.fontSize = zoomed || s.uiScale === 1 ? "" : `${s.uiScale * 100}%`;
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [s.uiScale]);
+
 	// Desktop: Windows 11 Mica/Acrylic behind the window only while transparency is on.
 	useEffect(() => {
 		if (!IS_DESKTOP) return;
 		void setWindowEffect(s.transparency && !s.performance ? s.desktopEffect : "none");
 	}, [s.transparency, s.desktopEffect, s.performance]);
+}
+
+/** Ctrl/Cmd with = or +, - and 0: bigger, smaller, reset. Browsers zoom themselves on the web. */
+export function useZoomShortcuts(): void {
+	useEffect(() => {
+		if (!IS_DESKTOP) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+			const { uiScale, set } = useSettings.getState();
+			let next: number | null = null;
+			if (e.key === "=" || e.key === "+") next = clampScale(uiScale + UI_SCALE.step);
+			else if (e.key === "-" || e.key === "_") next = clampScale(uiScale - UI_SCALE.step);
+			else if (e.key === "0") next = 1;
+			if (next === null) return;
+			e.preventDefault();
+			if (next !== uiScale) set("uiScale", next);
+			announce(`Interface size ${Math.round(next * 100)}%`);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
 }
 
 export function useReducedMotion(): boolean {

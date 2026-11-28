@@ -1,7 +1,9 @@
 import { Disc3, ExternalLink, Play } from "lucide-react";
 import { useMemo } from "react";
 import { useParams } from "react-router";
+import { findEntity } from "../analytics/entities";
 import { artistHistory } from "../analytics/history";
+import { openEntity } from "../components/history/entitySheet";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
@@ -94,7 +96,23 @@ export default function ArtistPage() {
 			</section>
 
 			{history ? (
-				<Section id="history" title={`You and ${a?.name}`} description="From your listening history">
+				<Section
+					id="history"
+					title={`You and ${a?.name}`}
+					description="From your listening history"
+					action={
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => {
+								const ref = dataset && a ? findEntity(dataset, "artist", a.name) : null;
+								if (ref) openEntity({ ref });
+							}}
+						>
+							All your stats
+						</Button>
+					}
+				>
 					<div className="grid grid-cols-1 gap-4 xs:grid-cols-2 lg:grid-cols-4">
 						<StatTile label="Listening time" value={formatListening(history.ms)} />
 						<StatTile label="Plays" value={formatNumber(history.plays)} />

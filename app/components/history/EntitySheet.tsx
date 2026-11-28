@@ -221,9 +221,9 @@ function Body({ entry, detail, ds }: { entry: SheetEntry; detail: EntityDetail |
 				/>
 				<Stat
 					icon={<Hash />}
-					label="Rank"
+					label="Rank by streams"
 					value={`#${formatNumber(detail.rank.streams)}`}
-					sub={`of ${formatNumber(detail.rank.of)} ${kindPlural} by streams`}
+					sub={`of ${formatNumber(detail.rank.of)} ${kindPlural}`}
 				/>
 				<Stat
 					icon={<CalendarPlus />}
@@ -242,7 +242,7 @@ function Body({ entry, detail, ds }: { entry: SheetEntry; detail: EntityDetail |
 						icon={<SkipForward />}
 						label="Skipped"
 						value={formatPercent(detail.skipRate)}
-						sub={`On ${pluralize(detail.days, "day")} played`}
+						sub={`Played on ${pluralize(detail.days, "day")}`}
 					/>
 				) : (
 					<Stat

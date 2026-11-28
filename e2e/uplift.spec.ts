@@ -154,7 +154,7 @@ test("rankings sort every way, remember the choice, and open details [all sizes]
 	await page.getByRole("list", { name: /Your artists, most streams/ }).getByRole("button").first().click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByText("Artist", { exact: true })).toBeVisible();
-	for (const label of ["Streams", "Time listened", "Rank", "First listened", "Last listened"]) await expect(dialog.getByText(label, { exact: true })).toBeVisible();
+	for (const label of ["Streams", "Time listened", "Rank by streams", "First listened", "Last listened"]) await expect(dialog.getByText(label, { exact: true })).toBeVisible();
 	await expect(dialog.getByText(/^Last year:/).first()).toBeVisible();
 	// Into one of the artist's songs, and back.
 	await dialog.getByRole("list", { name: "Top songs" }).getByRole("button").first().click();

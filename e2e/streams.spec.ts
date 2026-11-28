@@ -73,7 +73,12 @@ test.describe("streams (demo history)", () => {
 		await page.getByLabel("From").fill(iso(from));
 		await page.getByLabel("to", { exact: true }).fill(iso(today));
 		await expect(page).toHaveURL(new RegExp(`from=${iso(from)}&to=${iso(today)}`));
-		await expect(page.getByRole("region", { name: /^Streams · / })).toBeVisible();
+		// Wait for the page to show the new range itself (the address changes first).
+		const title = await page.evaluate(
+			([a, b]) => `Streams · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(a))} – ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(b))}`,
+			[from.getTime(), today.getTime()],
+		);
+		await expect(page.getByRole("region", { name: title })).toBeVisible();
 		await settled(page);
 		const total = Number((await page.getByText(/^[\d,]+ plays, newest first$/).textContent())!.replace(/\D/g, ""));
 		expect(total).toBeGreaterThan(50);

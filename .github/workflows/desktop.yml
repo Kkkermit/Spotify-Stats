@@ -73,7 +73,7 @@ jobs:
         run: npx tauri build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: spotify-stats-${{ runner.os }}
+          name: statsify-${{ runner.os }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
           retention-days: 14
@@ -100,4 +100,4 @@ jobs:
         run: |
           shopt -s globstar
           gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft --generate-notes \
-            --title "Spotify Stats ${GITHUB_REF_NAME}" artifacts/**/*.* SHA256SUMS.txt
+            --title "Statsify ${GITHUB_REF_NAME}" artifacts/**/*.* SHA256SUMS.txt

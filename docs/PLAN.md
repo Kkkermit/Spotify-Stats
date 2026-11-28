@@ -1,4 +1,4 @@
-# Spotify Stats: plan, tech stack and architecture
+# Statsify: plan, tech stack and architecture
 
 This document is the blueprint for the app: what it does, why it is built this way, how the
 pieces fit together, and where it goes next.
@@ -67,7 +67,7 @@ These shape the design, so they are worth stating up front.
 ## 4. Architecture
 
 ```
-┌──────────────────────── Spotify Stats.exe (Rust, Tauri 2) ─────────────────────────┐
+┌──────────────────────── Statsify.exe (Rust, Tauri 2) ──────────────────────────────┐
 │  main window (frameless, transparent, Mica)   tray icon (play/pause/next/prev)      │
 │  OAuth loopback listener 127.0.0.1:43821      single instance · window state       │
 │                       │ events / commands (IPC)                                     │

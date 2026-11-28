@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="150 150 724 724" role="img" aria-label="Spotify Stats">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="150 150 724 724" role="img" aria-label="Statsify">
   <defs><clipPath id="ss-clip"><circle cx="512" cy="512" r="250"/></clipPath></defs>
   <circle cx="512" cy="512" r="354" fill="#000"/>
   <circle cx="512" cy="512" r="328" fill="none" stroke="#fff" stroke-width="52"/>

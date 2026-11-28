@@ -1,4 +1,4 @@
-//! Spotify Stats desktop shell.
+//! Statsify desktop shell.
 //!
 //! The UI is the same React app as the web build, rendered by the system WebView
 //! (WebView2 on Windows 11). Rust owns everything the browser sandbox cannot do well:
@@ -67,5 +67,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Spotify Stats");
+        .expect("error while running Statsify");
 }

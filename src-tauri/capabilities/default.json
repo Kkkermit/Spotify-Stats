@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "default",
-	"description": "Least-privilege permissions for the main Spotify Stats window: only what the UI calls.",
+	"description": "Least-privilege permissions for the main Statsify window: only what the UI calls.",
 	"windows": ["main"],
 	"permissions": [
 		"core:event:allow-listen",

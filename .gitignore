@@ -129,7 +129,7 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# Spotify Stats
+# Statsify
 .env.*
 !.env.example
 /test-results/

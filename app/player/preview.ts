@@ -22,5 +22,5 @@ export const usePreview = create<PreviewStore>()((set) => ({
 
 export function embedUrl(track: Track): string {
 	const kind = track.kind === "episode" ? "episode" : "track";
-	return `https://open.spotify.com/embed/${kind}/${encodeURIComponent(track.id)}?utm_source=spotify-stats&theme=0`;
+	return `https://open.spotify.com/embed/${kind}/${encodeURIComponent(track.id)}?utm_source=statsify&theme=0`;
 }

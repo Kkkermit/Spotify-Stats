@@ -125,7 +125,7 @@ test.describe("lyrics", () => {
 		expect(req.path).toBe("/api/get");
 		expect(Object.keys(req.params).sort()).toEqual(["album_name", "artist_name", "duration", "track_name"]);
 		expect(req.params).toMatchObject({ track_name: "Track 1", artist_name: "Artist 1", duration: "120" });
-		expect(req.client).toMatch(/^Spotify Stats \d+\.\d+\.\d+ \(https:\/\/github\.com\//);
+		expect(req.client).toMatch(/^Statsify \d+\.\d+\.\d+ \(https:\/\/github\.com\//);
 		expect(req.auth).toBeNull();
 		expect(req.cookie).toBeNull();
 

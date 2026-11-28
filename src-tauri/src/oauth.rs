@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 const DONE_PAGE: &str = include_str!("../assets/oauth-done.html");
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(300);
-const BAD_REQUEST_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Spotify Stats</title><p style=\"font-family:system-ui;padding:2rem\">This sign-in link doesn't match the sign-in in progress. Return to Spotify Stats and try again.</p>";
+const BAD_REQUEST_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Statsify</title><p style=\"font-family:system-ui;padding:2rem\">This sign-in link doesn't match the sign-in in progress. Return to Statsify and try again.</p>";
 
 struct Listener {
     port: u16,

@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter};
 const TRAY_ID: &str = "main";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Open Spotify Stats", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Open Statsify", true, None::<&str>)?;
     let play_pause = MenuItem::with_id(app, "play-pause", "Play / Pause", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "next", "Next track", true, None::<&str>)?;
     let previous = MenuItem::with_id(app, "previous", "Previous track", true, None::<&str>)?;
@@ -31,7 +31,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     )?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Spotify Stats")
+        .tooltip("Statsify")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

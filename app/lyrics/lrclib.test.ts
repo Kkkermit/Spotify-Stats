@@ -37,7 +37,7 @@ describe("fetchLyrics", () => {
 		const { url, headers } = calls[0];
 		expect(url.origin + url.pathname).toBe("https://lrclib.net/api/get");
 		expect(Object.fromEntries(url.searchParams)).toEqual({ track_name: query.track, artist_name: "Mara Vale", album_name: "Night Tapes", duration: "201" });
-		expect(headers.get("Lrclib-Client")).toMatch(/^Spotify Stats \d+\.\d+\.\d+ \(https:\/\/github\.com\//);
+		expect(headers.get("Lrclib-Client")).toMatch(/^Statsify \d+\.\d+\.\d+ \(https:\/\/github\.com\//);
 	});
 
 	it("retries with a cleaned title, then searches by length", async () => {

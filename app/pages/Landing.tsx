@@ -51,7 +51,7 @@ export default function Landing() {
 				<header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
 					<span className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
 						<Logo className="size-9" title={null} />
-						Spotify <span className="text-accent-text">Stats</span>
+						Stats<span className="text-accent-text">ify</span>
 					</span>
 					<Button variant="ghost" size="sm" onClick={demo}>
 						Try the demo
@@ -156,7 +156,7 @@ export default function Landing() {
 
 				<footer className="border-t border-line">
 					<div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-5 py-8 text-sm text-subtle sm:flex-row sm:px-8">
-						<p>Spotify Stats is not affiliated with Spotify AB. Spotify is a trademark of Spotify AB.</p>
+						<p>Statsify is not affiliated with Spotify AB. Spotify is a trademark of Spotify AB.</p>
 						<button type="button" onClick={() => void openExternal(REPO_URL)} className="font-semibold text-muted hover:text-fg">
 							Source code on GitHub
 						</button>

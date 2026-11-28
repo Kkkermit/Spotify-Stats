@@ -1,6 +1,6 @@
 {
-	"name": "Spotify Stats",
-	"short_name": "Stats",
+	"name": "Statsify",
+	"short_name": "Statsify",
 	"description": "Your Spotify listening stats, library and player.",
 	"start_url": "/",
 	"display": "standalone",

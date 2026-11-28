@@ -14,7 +14,7 @@ import { LIMITS, type LyricsRecord } from "./types";
 export const LRCLIB_URL = "https://lrclib.net";
 const API = `${LRCLIB_URL}/api`;
 /** LRCLIB asks apps to identify themselves; this header works from a browser too. */
-const CLIENT = `Spotify Stats ${__APP_VERSION__} (${REPO_URL})`;
+const CLIENT = `Statsify ${__APP_VERSION__} (${REPO_URL})`;
 const TIMEOUT_MS = 10_000;
 /** Search returns at most 20 records; a few hundred KB is already generous. */
 const MAX_BODY = 2_000_000;

@@ -2,7 +2,7 @@
   <img src="public/logo.svg" alt="" width="112" height="112" />
 </p>
 
-<h1 align="center">Spotify Stats</h1>
+<h1 align="center">Statsify</h1>
 
 <p align="center">
   Your Spotify, by the numbers. A fast, private desktop app for Windows, macOS and Linux that
@@ -35,12 +35,12 @@
 
 ## Install (Windows 11)
 
-1. Open the **Actions** tab → **Desktop app** workflow → latest run → download `spotify-stats-Windows`.
+1. Open the **Actions** tab → **Desktop app** workflow → latest run → download `statsify-Windows`.
    (Tagged releases also appear under **Releases**.)
-2. Run `Spotify Stats_<version>_x64-setup.exe`. It installs per-user (no admin needed) and offers a
+2. Run `Statsify_<version>_x64-setup.exe`. It installs per-user (no admin needed) and offers a
    desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may show
    *More info → Run anyway*.
-3. Launch **Spotify Stats** and follow the one-time setup below, or click **Explore the demo**.
+3. Launch **Statsify** and follow the one-time setup below, or click **Explore the demo**.
 
 ## One-time Spotify setup (about 2 minutes)
 
@@ -83,8 +83,8 @@ npm run desktop:build   # build the installer
 The build produces:
 
 - `src-tauri\target\release\spotify-stats.exe` (portable app)
-- `src-tauri\target\release\bundle\nsis\Spotify Stats_1.0.0_x64-setup.exe` (installer)
-- `src-tauri\target\release\bundle\msi\Spotify Stats_1.0.0_x64_en-US.msi`
+- `src-tauri\target\release\bundle\nsis\Statsify_1.0.0_x64-setup.exe` (installer)
+- `src-tauri\target\release\bundle\msi\Statsify_1.0.0_x64_en-US.msi`
 
 macOS and Linux work the same way; see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
@@ -135,6 +135,6 @@ docs/PLAN.md    plan, tech stack, architecture, roadmap
 
 ## License & disclaimer
 
-Apache-2.0. Spotify Stats is an independent project and is **not affiliated with, endorsed by or
+Apache-2.0. Statsify is an independent project and is **not affiliated with, endorsed by or
 sponsored by Spotify AB**. Spotify is a trademark of Spotify AB. Demo-mode artists, tracks and artwork
 are fictional and generated.

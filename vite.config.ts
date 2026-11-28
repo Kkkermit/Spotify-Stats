@@ -10,7 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
  */
 function webCsp(): Plugin {
 	return {
-		name: "spotify-stats-web-csp",
+		name: "statsify-web-csp",
 		apply: "build",
 		transformIndexHtml(html) {
 			if (process.env.TAURI_ENV_PLATFORM) return html;

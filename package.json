@@ -1,5 +1,5 @@
 {
-	"name": "spotify-stats",
+	"name": "statsify",
 	"private": true,
 	"version": "1.0.0",
 	"description": "Your Spotify listening stats, library and player in one place. Web app and Windows/macOS/Linux desktop app (Tauri).",

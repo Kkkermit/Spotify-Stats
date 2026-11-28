@@ -2,11 +2,11 @@ import { useId } from "react";
 import { cn } from "../../lib/cn";
 
 /**
- * The Spotify Stats mark, redrawn as SVG from the original artwork so it stays crisp at any
+ * The Statsify mark, redrawn as SVG from the original artwork so it stays crisp at any
  * size and DPI. The ring follows the text colour (white on dark themes, black on light);
  * the bars keep the brand lime. `animated` gently pulses the bars like an equaliser.
  */
-export function Logo({ className, animated = false, title = "Spotify Stats" }: { className?: string; animated?: boolean; title?: string | null }) {
+export function Logo({ className, animated = false, title = "Statsify" }: { className?: string; animated?: boolean; title?: string | null }) {
 	const clipId = useId();
 	const bars = [
 		{ x: 291, y: 447 },
@@ -60,7 +60,7 @@ export function Wordmark({ className }: { className?: string }) {
 		<span className={cn("inline-flex items-center gap-2.5 font-extrabold tracking-tight", className)}>
 			<Logo className="size-8" title={null} />
 			<span>
-				Spotify <span className="text-accent-text">Stats</span>
+				Stats<span className="text-accent-text">ify</span>
 			</span>
 		</span>
 	);

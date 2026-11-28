@@ -1,7 +1,7 @@
 [package]
 name = "spotify-stats"
 version = "1.0.0"
-description = "Spotify Stats: your listening stats, library and player controls on the desktop."
+description = "Statsify: your listening stats, library and player controls on the desktop."
 authors = ["Kkkermit"]
 license = "Apache-2.0"
 repository = "https://github.com/kkkermit/spotify-stats"

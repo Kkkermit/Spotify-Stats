@@ -50,7 +50,7 @@ export function usePageVisible(): boolean {
 
 export function useDocumentTitle(title: string | undefined): void {
 	useEffect(() => {
-		if (title) document.title = `${title} · Spotify Stats`;
+		if (title) document.title = `${title} · Statsify`;
 	}, [title]);
 }
 

@@ -139,7 +139,9 @@ chart), year by year, podcast minutes, CSV export.
 | Initial JS (gzip) | ~178 KB: React 68, router 31, motion 33, query 20, app 26. Each page loads on demand (1–6 KB). |
 | JS heap after visiting every page | 43–54 MB (Playwright, Chromium). |
 | History storage | ≤ 19 bytes per play in memory (checked in tests). |
-| Full-history analytics (24k plays, 6 analyses) | well under the 1.5 s test budget; typically tens of ms. |
+| Full Insights refresh, 300k plays (extreme heavy listener) | ~290 ms, computed in a deferred render so controls stay instant; a 30-day range takes ~4 ms. |
+| Recently-played sync into a 300k-play history | ~56 ms (merge-insert, no rebuild). |
+| 10,000-track playlist | loads progressively, ~20 rows in the DOM, 21 MB JS heap. |
 | Network while idle | One small player poll every 5 s while visible, 30 s when hidden; recently-played sync every 15 min. |
 | GPU | Blur and glow only when transparency is on; performance mode removes them; reduced motion stops animation. |
 | Desktop binary | 5.3 MB release executable (LTO, size-optimised, stripped); 2.5 MB Linux package. |
@@ -162,11 +164,30 @@ subtle ≥ 4.5:1).
 
 ## 9. Security & privacy
 
-PKCE only, with no client secret. `state` is validated on every callback. Tokens stay in the app's
-local storage on the device. The loopback listener binds `127.0.0.1` only, handles one request and
-times out after five minutes. A strict Content Security Policy allows only Spotify hosts. There's no
-backend, analytics or telemetry. Imports never leave the machine. The repo contains no secrets: `.env*`
-is ignored and CI needs none.
+Reviewed with an independent white-box penetration test; no critical or high issues. Measures:
+
+- **Sign-in:** PKCE (S256) only, no client secret. `state` (32 random characters) must match before
+  anything in a callback is trusted. Error codes map to fixed messages, so attacker-supplied text is
+  never shown. Pending sign-ins expire after 10 minutes, and authorisation codes are single-use.
+- **Sessions:** every sign-in/out bumps a session epoch, so late token refreshes, playback polls,
+  syncs and imports from a previous session are discarded instead of applied.
+- **Desktop listener:** binds `127.0.0.1` only and accepts only `GET /callback` with the matching
+  `state` and a loopback `Host` header (blocks DNS rebinding). Anything else gets an error and the
+  listener keeps waiting. It is single-use and times out after five minutes.
+- **Desktop permissions:** least-privilege Tauri capabilities (only the window, event and https/spotify:
+  link-opening calls the UI uses) and a strict CSP limited to Spotify hosts, with no remote scripts.
+- **Web build:** a build-time CSP with a hash for the one inline script; `object-src`/`base-uri`/
+  `form-action` locked down.
+- **Untrusted data:** API and import data render as text only (no HTML sinks). External links must be
+  `https:` or `spotify:`. CSV exports neutralise spreadsheet formulas. Imports cap file and total
+  sizes (zip-bomb safe), de-duplicate zip entries, type-check every field, validate URIs and country
+  codes, clip strings, reject impossible timestamps, and isolate a bad file from the rest.
+- **Storage:** tokens and history stay on this device. Saved settings and datasets are validated on
+  load, so corrupt or tampered storage can't crash the app. "Sign out and erase data" removes local
+  history.
+- **Supply chain:** CI actions pinned to commit SHAs, no persisted git credentials, read-only
+  permissions by default, `npm audit` clean, SHA-256 checksums published with releases. No
+  telemetry and no backend.
 
 ## 10. Testing strategy
 
@@ -175,11 +196,21 @@ is ignored and CI needs none.
   export parsing (both formats, zips, de-duplication), recently-played merge, analytics maths, top-list
   insights, formatting, transparency maths.
 - **Component:** landing, demo dashboard, theme application.
-- **End-to-end (Playwright, demo mode, desktop/tablet/phone):** every route renders with no errors, no
-  horizontal scroll, axe clean; player controls; device switching; previews; virtualised playlist,
-  search and stats; playlist filtering; history import; settings persistence; keyboard shortcuts; skip
-  link; memory budget.
-- **Rust:** `cargo fmt`, `clippy -D warnings`, release builds for Windows, macOS and Linux in CI.
+- **End-to-end, demo mode (Playwright, desktop/tablet/phone + 320 px and 4K):** every route renders
+  with no errors, no horizontal scroll, axe clean; player controls; device switching; previews;
+  virtualised playlist, search and stats; playlist filtering; history import; settings persistence;
+  keyboard shortcuts; skip link; memory budget.
+- **End-to-end, signed in (fake Spotify network):** real auth/client/normaliser code against a scripted
+  fake API: brand-new empty account, 500s with retry, 429 rate limiting, offline, expired and revoked
+  tokens, no Premium, no active device, inaccessible playlists, unknown ids, legacy endpoints, hostile
+  names/links (no XSS, no layout breakage), PKCE callback and code replay, corrupt storage, a page that
+  fails to download, a 10,000-track playlist, rapid control clicks and rapid navigation.
+- **Concurrency regressions:** startup load + sync, sign-out during sync, delete during sync,
+  overlapping writes, repeat plays, exported-vs-synced de-duplication, stale token refreshes and stale
+  playback polls.
+- **Rust:** `cargo fmt`, `clippy -D warnings`, unit tests for callback parsing, release builds for
+  Windows, macOS and Linux in CI. The built desktop app was also driven on a virtual display,
+  including attacks on the sign-in listener (wrong state, POST, rebinding Host header, other paths).
 
 ## 11. Roadmap
 

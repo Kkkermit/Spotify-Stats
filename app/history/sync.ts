@@ -4,11 +4,11 @@
  */
 import { getRecentlyPlayed } from "../spotify/endpoints";
 import type { RecentPlay } from "../spotify/types";
-import { DatasetBuilder, emptyDataset, FLAG, type Dataset } from "./dataset";
-import { useHistory } from "./store";
+import { DatasetBuilder, FLAG, type Dataset } from "./dataset";
+import { historySession, mutate, StaleSessionError } from "./store";
 
 export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset: Dataset; added: number } {
-	const music = plays.filter((p) => p.track.kind === "track");
+	const music = plays.filter((p) => p.track.kind === "track" && Number.isFinite(Date.parse(p.playedAt)));
 	if (music.length === 0) return { dataset: base, added: 0 };
 	const earliest = Math.min(...music.map((p) => Date.parse(p.playedAt)));
 	const builder = new DatasetBuilder(base, earliest - 2 * 3_600_000);
@@ -39,17 +39,23 @@ export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset:
 
 let syncing = false;
 
+/** Fetch recently played and merge it into `owner`'s history. Returns how many plays were new. */
 export async function syncRecentPlays(owner: string): Promise<number> {
 	if (syncing || owner === "demo") return 0;
 	syncing = true;
+	const session = historySession();
 	try {
-		const store = useHistory.getState();
-		if (store.owner !== owner || store.status !== "ready") await store.load(owner);
-		const base = useHistory.getState().dataset ?? emptyDataset(owner);
 		const plays = await getRecentlyPlayed({ limit: 50 });
-		const { dataset, added } = mergeRecentPlays(base, plays);
-		if (added > 0) await useHistory.getState().replace(dataset);
+		let added = 0;
+		await mutate(owner, (base) => {
+			const result = mergeRecentPlays(base, plays);
+			added = result.added;
+			return result.added > 0 ? result.dataset : null;
+		}, session);
 		return added;
+	} catch (err) {
+		if (err instanceof StaleSessionError) return 0;
+		throw err;
 	} finally {
 		syncing = false;
 	}

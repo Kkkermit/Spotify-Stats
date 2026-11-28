@@ -101,10 +101,31 @@ export function playCount(ds: Dataset): number {
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+/** Longest name kept for a track/artist/album (guards against hostile or corrupt imports). */
+const MAX_NAME = 300;
+const clip = (s: string) => (s.length > MAX_NAME ? s.slice(0, MAX_NAME) : s);
+
+/** Plays outside this window are rejected as corrupt (Spotify launched in 2008). */
+const MIN_TS = Date.UTC(2006, 0, 1);
+const maxTs = () => Date.now() + 2 * 86_400_000;
+
+/** Numeric (track, minute) key: much cheaper than string keys for 100k+ plays. */
+const key = (track: number, minute: number) => track * 100_000_000 + minute;
+const minuteOf = (ts: number) => Math.floor(ts / 60_000);
+
 /**
- * Incrementally merges new plays into a dataset. De-duplicates plays of the same track that
- * end within the same minute (the same play exported twice, or present in both the account
- * and extended exports) and API plays that overlap exported ones.
+ * Merges new plays into a dataset without rebuilding it: existing plays stay in their sorted
+ * typed arrays and new plays are merge-inserted, so adding 50 synced plays to a 300k-play
+ * history is a single linear copy.
+ *
+ * De-duplication:
+ * - Exported plays match other exported plays ending within the same minute (the same play
+ *   in both the account and extended exports, or the same file imported twice).
+ * - Synced ("recently played") plays only have a start/end timestamp and assumed length, so
+ *   they match an exported play within the track's duration, but another synced play only
+ *   within the same minute, so genuine repeat plays are kept.
+ * - An exported play that matches a synced one replaces it: exports have the real listening
+ *   time, skips and device.
  */
 export class DatasetBuilder {
 	private trackIndex = new Map<string, number>();
@@ -112,7 +133,13 @@ export class DatasetBuilder {
 	private albumIndex = new Map<string, number>();
 	private platformIndex = new Map<string, number>();
 	private countryIndex = new Map<string, number>();
-	private seen = new Set<string>();
+	/** Keys of exported (accurate) plays. */
+	private exported = new Set<number>();
+	/** Keys of synced (estimated) plays -> reference (base index >= 0, added index as -(i+1)). */
+	private estimated = new Map<number, number>();
+	private droppedBase = new Set<number>();
+	private droppedAdded = new Set<number>();
+	private readonly base: Dataset;
 	private ts: number[] = [];
 	private ms: number[] = [];
 	private track: number[] = [];
@@ -122,12 +149,15 @@ export class DatasetBuilder {
 	readonly ds: Dataset;
 	added = 0;
 	duplicates = 0;
+	replaced = 0;
+	rejected = 0;
 
 	/**
 	 * @param dedupeFrom only plays at or after this time are indexed for duplicate checks.
 	 * Small incremental merges (recently played) pass a recent cut-off to stay cheap.
 	 */
 	constructor(base: Dataset, dedupeFrom = Number.NEGATIVE_INFINITY) {
+		this.base = base;
 		this.ds = {
 			...base,
 			tracks: base.tracks.map((t) => ({ ...t })),
@@ -135,30 +165,27 @@ export class DatasetBuilder {
 			albums: [...base.albums],
 			platforms: [...base.platforms],
 			countries: [...base.countries],
-			sources: [...base.sources],
+			sources: base.sources.map((x) => ({ ...x })),
 		};
 		this.ds.artists.forEach((a, i) => this.artistIndex.set(norm(a), i));
 		this.ds.albums.forEach((a, i) => this.albumIndex.set(norm(a), i));
 		this.ds.platforms.forEach((p, i) => this.platformIndex.set(p, i));
 		this.ds.countries.forEach((c, i) => this.countryIndex.set(c, i));
 		this.ds.tracks.forEach((t, i) => this.trackIndex.set(`${norm(t.n)}\u0001${norm(this.ds.artists[t.a] ?? "")}`, i));
-		for (let i = 0; i < base.ts.length; i++) {
-			this.ts.push(base.ts[i]);
-			this.ms.push(base.ms[i]);
-			this.track.push(base.track[i]);
-			this.flags.push(base.flags[i]);
-			this.platform.push(base.platform[i]);
-			this.country.push(base.country[i]);
-			if (base.ts[i] >= dedupeFrom) this.seen.add(`${base.track[i]}:${Math.floor(base.ts[i] / 60_000)}`);
+		const from = lowerBound(base.ts, dedupeFrom);
+		for (let i = from; i < base.ts.length; i++) {
+			const k = key(base.track[i], minuteOf(base.ts[i]));
+			if (base.flags[i] & FLAG.estimated) this.estimated.set(k, i);
+			else this.exported.add(k);
 		}
 	}
 
-	private intern(map: Map<string, number>, list: string[], value: string, key = norm(value)): number {
-		let idx = map.get(key);
+	private intern(map: Map<string, number>, list: string[], value: string, k = norm(value)): number {
+		let idx = map.get(k);
 		if (idx === undefined) {
 			idx = list.length;
 			list.push(value.trim());
-			map.set(key, idx);
+			map.set(k, idx);
 		}
 		return idx;
 	}
@@ -175,49 +202,86 @@ export class DatasetBuilder {
 		return idx;
 	}
 
-	private trackId(p: RawPlay): number {
-		const key = `${norm(p.track)}\u0001${norm(p.artist)}`;
-		let idx = this.trackIndex.get(key);
+	private trackId(name: string, artist: string, album: string, uri: string | null): number {
+		const k = `${norm(name)}\u0001${norm(artist)}`;
+		let idx = this.trackIndex.get(k);
 		if (idx === undefined) {
 			idx = this.ds.tracks.length;
 			this.ds.tracks.push({
-				n: p.track.trim(),
-				a: this.intern(this.artistIndex, this.ds.artists, p.artist || "Unknown artist"),
-				al: this.intern(this.albumIndex, this.ds.albums, p.album || "Unknown album"),
-				u: p.uri,
+				n: name.trim(),
+				a: this.intern(this.artistIndex, this.ds.artists, artist || "Unknown artist"),
+				al: this.intern(this.albumIndex, this.ds.albums, album || "Unknown album"),
+				u: uri,
 			});
-			this.trackIndex.set(key, idx);
-		} else if (p.uri && !this.ds.tracks[idx].u) {
-			this.ds.tracks[idx].u = p.uri;
+			this.trackIndex.set(k, idx);
+		} else if (uri && !this.ds.tracks[idx].u) {
+			this.ds.tracks[idx].u = uri;
 		}
 		return idx;
 	}
 
-	/** Returns true when the play was added (not a duplicate). */
+	/** Returns true when the play was stored (new, or an upgrade of a synced play). */
 	add(p: RawPlay): boolean {
-		if (!p.track || !Number.isFinite(p.ts)) return false;
-		const t = this.trackId(p);
-		const minute = Math.floor(p.ts / 60_000);
-		const window = p.flags & FLAG.estimated ? Math.ceil(p.ms / 60_000) + 2 : 1;
-		for (let d = -window; d <= window; d++) {
-			if (this.seen.has(`${t}:${minute + d}`)) {
-				this.duplicates++;
-				return false;
+		if (typeof p.track !== "string" || !p.track.trim() || !Number.isFinite(p.ts) || p.ts < MIN_TS || p.ts > maxTs()) {
+			this.rejected++;
+			return false;
+		}
+		const ms = Number.isFinite(p.ms) ? Math.max(0, Math.min(Math.round(p.ms), 0xffffffff)) : 0;
+		const uri = typeof p.uri === "string" && p.uri.length <= 100 ? p.uri : null;
+		const t = this.trackId(clip(p.track), clip(String(p.artist ?? "")), clip(String(p.album ?? "")), uri);
+		const minute = minuteOf(p.ts);
+		const window = Math.ceil(ms / 60_000) + 2;
+		const isEstimated = (p.flags & FLAG.estimated) !== 0;
+
+		if (isEstimated) {
+			for (let d = -window; d <= window; d++) {
+				if (this.exported.has(key(t, minute + d))) {
+					this.duplicates++;
+					return false;
+				}
+			}
+			for (let d = -1; d <= 1; d++) {
+				if (this.estimated.has(key(t, minute + d))) {
+					this.duplicates++;
+					return false;
+				}
+			}
+		} else {
+			for (let d = -1; d <= 1; d++) {
+				if (this.exported.has(key(t, minute + d))) {
+					this.duplicates++;
+					return false;
+				}
+			}
+			for (let d = -window; d <= window; d++) {
+				const k = key(t, minute + d);
+				const ref = this.estimated.get(k);
+				if (ref === undefined) continue;
+				this.estimated.delete(k);
+				if (ref >= 0) this.droppedBase.add(ref);
+				else this.droppedAdded.add(-ref - 1);
+				this.replaced++;
+				const api = this.ds.sources.find((x) => x.kind === "api");
+				if (api && ref >= 0) api.plays = Math.max(0, api.plays - 1);
+				break;
 			}
 		}
-		this.seen.add(`${t}:${minute}`);
+
+		const index = this.ts.length;
 		this.ts.push(p.ts);
-		this.ms.push(Math.max(0, Math.min(p.ms, 0xffffffff)));
+		this.ms.push(ms);
 		this.track.push(t);
-		this.flags.push(p.flags);
-		this.platform.push(this.small(this.platformIndex, this.ds.platforms, p.platform));
-		this.country.push(this.small(this.countryIndex, this.ds.countries, p.country));
+		this.flags.push(p.flags & 0xff);
+		this.platform.push(this.small(this.platformIndex, this.ds.platforms, p.platform ? clip(String(p.platform)) : null));
+		this.country.push(this.small(this.countryIndex, this.ds.countries, p.country ? clip(String(p.country)) : null));
+		if (isEstimated) this.estimated.set(key(t, minute), -index - 1);
+		else this.exported.add(key(t, minute));
 		this.added++;
 		return true;
 	}
 
 	addPodcast(ms: number): void {
-		this.ds.podcastMs += ms;
+		if (Number.isFinite(ms) && ms > 0) this.ds.podcastMs += Math.min(ms, 86_400_000);
 		this.ds.podcastPlays += 1;
 	}
 
@@ -225,9 +289,17 @@ export class DatasetBuilder {
 		this.ds.sources.push(source);
 	}
 
+	/** Net plays added (new plays, excluding upgrades of synced plays). */
+	get netAdded(): number {
+		return this.added - this.replaced;
+	}
+
 	finish(): Dataset {
-		const n = this.ts.length;
-		const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => this.ts[a] - this.ts[b]);
+		const base = this.base;
+		const order: number[] = [];
+		for (let j = 0; j < this.ts.length; j++) if (!this.droppedAdded.has(j)) order.push(j);
+		order.sort((a, b) => this.ts[a] - this.ts[b]);
+		const n = base.ts.length - this.droppedBase.size + order.length;
 		const ds = this.ds;
 		ds.ts = new Float64Array(n);
 		ds.ms = new Uint32Array(n);
@@ -235,18 +307,60 @@ export class DatasetBuilder {
 		ds.flags = new Uint8Array(n);
 		ds.platform = new Uint8Array(n);
 		ds.country = new Uint8Array(n);
-		for (let i = 0; i < n; i++) {
-			const j = order[i];
-			ds.ts[i] = this.ts[j];
-			ds.ms[i] = this.ms[j];
-			ds.track[i] = this.track[j];
-			ds.flags[i] = this.flags[j];
-			ds.platform[i] = this.platform[j];
-			ds.country[i] = this.country[j];
+		let i = 0;
+		let j = 0;
+		let w = 0;
+		const takeBase = () => {
+			ds.ts[w] = base.ts[i];
+			ds.ms[w] = base.ms[i];
+			ds.track[w] = base.track[i];
+			ds.flags[w] = base.flags[i];
+			ds.platform[w] = base.platform[i];
+			ds.country[w] = base.country[i];
+			w++;
+		};
+		const takeAdded = (k: number) => {
+			ds.ts[w] = this.ts[k];
+			ds.ms[w] = this.ms[k];
+			ds.track[w] = this.track[k];
+			ds.flags[w] = this.flags[k];
+			ds.platform[w] = this.platform[k];
+			ds.country[w] = this.country[k];
+			w++;
+		};
+		while (i < base.ts.length || j < order.length) {
+			if (i < base.ts.length && this.droppedBase.has(i)) {
+				i++;
+				continue;
+			}
+			if (j >= order.length || (i < base.ts.length && base.ts[i] <= this.ts[order[j]])) {
+				takeBase();
+				i++;
+			} else {
+				takeAdded(order[j]);
+				j++;
+			}
 		}
 		ds.updatedAt = Date.now();
 		return ds;
 	}
+}
+
+/** True if a stored dataset has the shape this version expects (guards against old/corrupt data). */
+export function isValidDataset(value: unknown): value is Dataset {
+	const d = value as Dataset | null;
+	if (!d || typeof d !== "object" || d.version !== 1 || typeof d.owner !== "string") return false;
+	// Tag checks instead of instanceof: storage can hand back typed arrays from another realm.
+	const is = (v: unknown, tag: string) => Object.prototype.toString.call(v) === `[object ${tag}]`;
+	if (!is(d.ts, "Float64Array") || !is(d.ms, "Uint32Array") || !is(d.track, "Uint32Array")) return false;
+	if (!is(d.flags, "Uint8Array") || !is(d.platform, "Uint8Array") || !is(d.country, "Uint8Array")) return false;
+	const n = d.ts.length;
+	if (d.ms.length !== n || d.track.length !== n || d.flags.length !== n || d.platform.length !== n || d.country.length !== n) return false;
+	if (!Array.isArray(d.tracks) || !Array.isArray(d.artists) || !Array.isArray(d.albums) || !Array.isArray(d.sources)) return false;
+	if (!Array.isArray(d.platforms) || !Array.isArray(d.countries)) return false;
+	for (let i = 0; i < n; i++) if (d.track[i] >= d.tracks.length) return false;
+	for (const t of d.tracks) if (!t || typeof t.n !== "string" || !(t.a < d.artists.length) || !(t.al < d.albums.length)) return false;
+	return true;
 }
 
 /** Index of the first play with ts >= t (binary search; plays are sorted). */

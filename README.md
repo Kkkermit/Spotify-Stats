@@ -17,6 +17,8 @@
 ## Features
 
 - **Stats:** top tracks, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes, release decades, explicit share and artist variety.
+- **Streams over any period:** how many streams, minutes, songs and artists in the last 24 hours, week, month, 6 months, year or any custom dates, with a chart, top songs/artists/albums, every play listed and CSV export.
+- **Your own history database:** every play is saved on your PC in a documented SQLite file ([docs/DATABASE.md](docs/DATABASE.md)): your imported Spotify history plus new plays recorded while the app is open or in the tray.
 - **Minutes listened, for real:** import your Spotify data export for lifetime listening time, streaks, a weekday × hour heatmap, records, skips, devices, countries, discovery, least-played and forgotten favourites, and year-by-year totals. New plays are logged automatically while the app runs.
 - **Library:** every playlist, liked song, saved album and followed artist. Search, filter and sort; search inside a playlist; per-playlist stats; smooth even with 10,000-track playlists.
 - **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts.

@@ -1,0 +1,122 @@
+# Listening history database
+
+The desktop app keeps every play in one SQLite file on your PC. Nothing is uploaded anywhere.
+The file belongs to you: open it with any SQLite tool (for example
+[DB Browser for SQLite](https://sqlitebrowser.org)), back it up, or query it yourself.
+
+## Where it is
+
+| OS      | Path                                                                        |
+| ------- | --------------------------------------------------------------------------- |
+| Windows | `%APPDATA%\com.kkkermit.spotifystats\listening-history.sqlite3`             |
+| macOS   | `~/Library/Application Support/com.kkkermit.spotifystats/listening-history.sqlite3` |
+| Linux   | `~/.local/share/com.kkkermit.spotifystats/listening-history.sqlite3`         |
+
+The Streams and Import pages show the file name, play count and size. The folder name is the
+app's bundle identifier from `src-tauri/tauri.conf.json`.
+
+The browser build (and demo mode) can't write files, so it keeps history in the browser's
+IndexedDB instead. History saved there by an earlier desktop version is moved into the database
+automatically the first time an account loads.
+
+## What goes in
+
+- **Imported history:** your Spotify data export (Extended streaming history or Account data),
+  from the Import page.
+- **Recorded plays:** while the app is open or in the tray, it saves Spotify's "recently played"
+  list on start-up, every 10 minutes and shortly after each song. Spotify only shares the last
+  50 plays, so if the app is closed for a long listening session, the oldest of those plays can be
+  missed; importing your export fills any gaps.
+
+Plays are de-duplicated: the same play from two sources (or imported twice) is stored once, and
+a play recorded live is replaced by the more detailed exported one when you import.
+
+## Schema (version 1)
+
+```sql
+-- One row per Spotify account.
+CREATE TABLE accounts (
+    owner         TEXT PRIMARY KEY NOT NULL,   -- Spotify user id
+    sources       TEXT NOT NULL DEFAULT '[]',  -- JSON: where this history came from
+    podcast_ms    INTEGER NOT NULL DEFAULT 0,  -- podcast listening (not stored per play)
+    podcast_plays INTEGER NOT NULL DEFAULT 0,
+    updated_at    INTEGER NOT NULL             -- unix ms
+);
+
+-- Every song that appears in a play.
+CREATE TABLE songs (
+    id          INTEGER PRIMARY KEY,
+    uri         TEXT NOT NULL DEFAULT '',      -- spotify:track:..., '' when unknown
+    name        TEXT NOT NULL,
+    artist      TEXT NOT NULL,
+    album       TEXT NOT NULL,
+    image       TEXT,                          -- album artwork URL, when known
+    duration_ms INTEGER                        -- track length, when known
+);
+CREATE UNIQUE INDEX songs_identity ON songs (uri, name, artist, album);
+
+-- Every play.
+CREATE TABLE plays (
+    id        INTEGER PRIMARY KEY,
+    owner     TEXT NOT NULL REFERENCES accounts (owner) ON DELETE CASCADE,
+    ended_at  INTEGER NOT NULL,                -- unix ms when the play ended
+    ms_played INTEGER NOT NULL,
+    song_id   INTEGER NOT NULL REFERENCES songs (id),
+    flags     INTEGER NOT NULL DEFAULT 0,
+    platform  TEXT,                            -- e.g. "windows", from exports
+    country   TEXT                             -- two-letter code, from exports
+);
+CREATE INDEX plays_owner_time ON plays (owner, ended_at);
+```
+
+`flags` is a bit set: `1` skipped, `2` shuffle, `4` offline, `8` incognito, `16` the length is an
+estimate (a recorded play: Spotify doesn't say how long it played, so it is the song's length),
+`32` played to the end. `PRAGMA user_version` holds the schema version; newer versions of the app
+upgrade older files in place.
+
+A **stream** is a play of 30 seconds or more, the same threshold Spotify uses.
+
+## Example queries
+
+Streams in the last 7 days:
+
+```sql
+SELECT COUNT(*) FROM plays
+WHERE ms_played >= 30000 AND ended_at >= (strftime('%s', 'now') - 7 * 86400) * 1000;
+```
+
+Top songs this year:
+
+```sql
+SELECT s.name, s.artist, COUNT(*) AS streams, SUM(p.ms_played) / 60000 AS minutes
+FROM plays p JOIN songs s ON s.id = p.song_id
+WHERE p.ms_played >= 30000 AND p.ended_at >= strftime('%s', date('now', 'start of year')) * 1000
+GROUP BY s.id ORDER BY streams DESC LIMIT 20;
+```
+
+Streams per day:
+
+```sql
+SELECT date(ended_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS streams
+FROM plays WHERE ms_played >= 30000 GROUP BY day ORDER BY day;
+```
+
+## Backups and moving PCs
+
+Close the app, then copy `listening-history.sqlite3` (and `listening-history.sqlite3-wal` if it
+exists). To restore, put the files back in the same folder before starting the app. You can also
+export a CSV of any period from the Streams page, or everything from the Import page.
+
+## Design notes
+
+- **Fast and small:** SQLite in write-ahead-log mode. The app reads an account's whole history
+  into compact typed arrays once (200,000 plays load in about 0.2 s as a ~4 MB binary transfer)
+  and every chart is computed in memory from those. Saving new plays only writes the plays that
+  changed, in a single transaction, so a crash can't leave a half-written history.
+- **Safe:** writes are validated in Rust (dates, lengths, text limits), and if the file can't be
+  opened the app stops saving rather than risk overwriting it. Only the app's own window can call
+  the history commands; content from anywhere else is rejected.
+- **Erasing:** Settings → "Sign out and erase data" deletes the account's plays and any songs no
+  longer used, then compacts the file.
+- Code: `src-tauri/src/history.rs` (database), `app/history/sqlite.ts` (UI side),
+  `app/history/diff.ts` (what changed between saves).

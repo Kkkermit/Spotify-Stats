@@ -170,11 +170,14 @@ fn spotify_running() -> bool {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return false;
     };
+    // The program actually running, not just the process name: a script called `spotify`
+    // runs as its shell. Only this user's processes can be read, which is what we want.
     entries.flatten().any(|e| {
         e.file_name()
             .to_str()
             .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-            && std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim() == "spotify")
+            && std::fs::read_link(e.path().join("exe"))
+                .is_ok_and(|exe| exe.file_name().is_some_and(|f| f == "spotify"))
     })
 }
 
@@ -367,6 +370,42 @@ mod tests {
             "snap"
         );
         assert_eq!(plan("linux", &env, &files(&[])), None);
+    }
+
+    /// A real program called `spotify` counts as running; a script with that name doesn't
+    /// (it runs as its shell), so tests and scripts can't fool the check.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn running_check_looks_at_the_program_not_the_name() {
+        let dir = std::env::temp_dir().join(format!("ss-running-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = dir.join("spotify");
+        std::fs::copy("/bin/sleep", &fake).unwrap();
+        assert!(
+            !spotify_running(),
+            "no real Spotify should be running during tests"
+        );
+        let mut child = Command::new(&fake).arg("5").spawn().unwrap();
+        let seen = (0..50).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            spotify_running()
+        });
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(seen, "a program named spotify is seen");
+
+        let script = dir.join("script").join("spotify");
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(&script, "#!/bin/sh\nsleep 5\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut child = Command::new(&script).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let fooled = spotify_running();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!fooled, "a script named spotify isn't");
     }
 
     #[test]

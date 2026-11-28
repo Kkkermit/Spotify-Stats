@@ -1,5 +1,15 @@
+/**
+ * Where listening history is kept.
+ *
+ * - Desktop app: a SQLite database file in the app's data folder (see docs/DATABASE.md),
+ *   written incrementally. History saved by earlier versions in the WebView's IndexedDB is
+ *   moved into it the first time an account loads.
+ * - Browser build, and demo mode everywhere: IndexedDB, one record per account.
+ */
 import { openDB, type IDBPDatabase } from "idb";
-import type { Dataset } from "./dataset";
+import { IS_DESKTOP } from "../lib/env";
+import { isValidDataset, type Dataset } from "./dataset";
+import { sqliteDelete, sqliteInfo, sqliteLoad, sqliteSave, type StorageInfo } from "./sqlite";
 
 const DB_NAME = "spotify-stats";
 const STORE = "datasets";
@@ -11,11 +21,14 @@ function db(): Promise<IDBPDatabase> {
 		upgrade(database) {
 			if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: "owner" });
 		},
+	}).catch((err: unknown) => {
+		dbPromise = null;
+		throw err;
 	});
 	return dbPromise;
 }
 
-export async function loadDataset(owner: string): Promise<Dataset | null> {
+async function idbLoad(owner: string): Promise<Dataset | null> {
 	try {
 		return ((await (await db()).get(STORE, owner)) as Dataset | undefined) ?? null;
 	} catch {
@@ -23,17 +36,56 @@ export async function loadDataset(owner: string): Promise<Dataset | null> {
 	}
 }
 
-export async function saveDataset(ds: Dataset): Promise<void> {
-	await (await db()).put(STORE, ds);
+async function idbDelete(owner: string): Promise<void> {
+	await (await db()).delete(STORE, owner);
+}
+
+/** The desktop database holds real accounts; the demo's generated history stays in IndexedDB. */
+export const usesDatabase = (owner: string) => IS_DESKTOP && owner !== "demo";
+
+/**
+ * Load `owner`'s history, or null if there is none. Throws if storage can't be read, so the
+ * caller doesn't mistake "unreadable" for "empty" and overwrite real history.
+ */
+export async function loadDataset(owner: string): Promise<Dataset | null> {
+	if (!usesDatabase(owner)) return idbLoad(owner);
+	const stored = await sqliteLoad(owner);
+	if (stored) return stored;
+	// First run with the database: bring over history saved by an earlier version.
+	const legacy = await idbLoad(owner);
+	if (legacy && isValidDataset(legacy) && legacy.owner === owner) {
+		await sqliteSave(legacy, null);
+		await idbDelete(owner).catch(() => undefined);
+		return legacy;
+	}
+	return null;
+}
+
+/** Save `next`. `prev` is what storage held before (null if nothing), for incremental writes. */
+export async function saveDataset(next: Dataset, prev: Dataset | null = null): Promise<void> {
+	if (usesDatabase(next.owner)) await sqliteSave(next, prev);
+	else await (await db()).put(STORE, next);
 }
 
 export async function deleteDataset(owner: string): Promise<void> {
-	await (await db()).delete(STORE, owner);
+	if (usesDatabase(owner)) {
+		await sqliteDelete(owner);
+		await idbDelete(owner).catch(() => undefined);
+	} else {
+		await idbDelete(owner);
+	}
+}
+
+/** Where the history lives and how big it is (desktop only). */
+export async function storageInfo(): Promise<StorageInfo | null> {
+	if (!IS_DESKTOP) return null;
+	return sqliteInfo().catch(() => null);
 }
 
 /** Rough on-disk size, shown on the Import page. */
 export function datasetBytes(ds: Dataset): number {
-	const strings = ds.tracks.reduce((n, t) => n + t.n.length + (t.u?.length ?? 0) + 12, 0) +
+	const strings =
+		ds.tracks.reduce((n, t) => n + t.n.length + (t.u?.length ?? 0) + (t.i?.length ?? 0) + 12, 0) +
 		ds.artists.reduce((n, s) => n + s.length, 0) +
 		ds.albums.reduce((n, s) => n + s.length, 0);
 	return ds.ts.byteLength + ds.ms.byteLength + ds.track.byteLength + ds.flags.byteLength + ds.platform.byteLength + ds.country.byteLength + strings * 2;

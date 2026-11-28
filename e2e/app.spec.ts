@@ -56,6 +56,8 @@ const ROUTES: [string, RegExp][] = [
 	["/top/artists", /your top artists/i],
 	["/top/albums", /your top albums/i],
 	["/top/genres", /your top genres/i],
+	["/streams", /^streams$/i],
+	["/streams?range=custom", /^streams$/i],
 	["/recent", /recently played/i],
 	["/insights", /insights/i],
 	["/library", /library/i],

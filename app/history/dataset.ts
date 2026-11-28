@@ -29,6 +29,10 @@ export interface TrackMeta {
 	al: number;
 	/** spotify:track: URI when known */
 	u: string | null;
+	/** Album artwork URL, when known (plays recorded from the Web API carry it). */
+	i?: string;
+	/** Track length in ms, when known. */
+	d?: number;
 }
 
 export type SourceKind = "extended" | "account" | "api" | "demo";
@@ -71,6 +75,9 @@ export interface RawPlay {
 	flags: number;
 	platform: string | null;
 	country: string | null;
+	/** Artwork URL and track length, when the source has them. */
+	image?: string | null;
+	duration?: number | null;
 }
 
 export function emptyDataset(owner: string): Dataset {
@@ -202,7 +209,7 @@ export class DatasetBuilder {
 		return idx;
 	}
 
-	private trackId(name: string, artist: string, album: string, uri: string | null): number {
+	private trackId(name: string, artist: string, album: string, uri: string | null, image: string | null, duration: number | null): number {
 		const k = `${norm(name)}\u0001${norm(artist)}`;
 		let idx = this.trackIndex.get(k);
 		if (idx === undefined) {
@@ -217,6 +224,9 @@ export class DatasetBuilder {
 		} else if (uri && !this.ds.tracks[idx].u) {
 			this.ds.tracks[idx].u = uri;
 		}
+		const meta = this.ds.tracks[idx];
+		if (image && meta.i !== image) meta.i = image;
+		if (duration && !meta.d) meta.d = duration;
 		return idx;
 	}
 
@@ -228,7 +238,9 @@ export class DatasetBuilder {
 		}
 		const ms = Number.isFinite(p.ms) ? Math.max(0, Math.min(Math.round(p.ms), 0xffffffff)) : 0;
 		const uri = typeof p.uri === "string" && p.uri.length <= 100 ? p.uri : null;
-		const t = this.trackId(clip(p.track), clip(String(p.artist ?? "")), clip(String(p.album ?? "")), uri);
+		const image = typeof p.image === "string" && /^https:\/\/[^\s"']{1,300}$/.test(p.image) ? p.image : null;
+		const duration = typeof p.duration === "number" && Number.isFinite(p.duration) && p.duration > 0 && p.duration < 86_400_000 ? Math.round(p.duration) : null;
+		const t = this.trackId(clip(p.track), clip(String(p.artist ?? "")), clip(String(p.album ?? "")), uri, image, duration);
 		const minute = minuteOf(p.ts);
 		const window = Math.ceil(ms / 60_000) + 2;
 		const isEstimated = (p.flags & FLAG.estimated) !== 0;
@@ -359,7 +371,11 @@ export function isValidDataset(value: unknown): value is Dataset {
 	if (!Array.isArray(d.tracks) || !Array.isArray(d.artists) || !Array.isArray(d.albums) || !Array.isArray(d.sources)) return false;
 	if (!Array.isArray(d.platforms) || !Array.isArray(d.countries)) return false;
 	for (let i = 0; i < n; i++) if (d.track[i] >= d.tracks.length) return false;
-	for (const t of d.tracks) if (!t || typeof t.n !== "string" || !(t.a < d.artists.length) || !(t.al < d.albums.length)) return false;
+	for (const t of d.tracks) {
+		if (!t || typeof t.n !== "string" || !(t.a < d.artists.length) || !(t.al < d.albums.length)) return false;
+		if (t.i !== undefined && typeof t.i !== "string") return false;
+		if (t.d !== undefined && typeof t.d !== "number") return false;
+	}
 	return true;
 }
 

@@ -21,7 +21,14 @@ interface HistoryStore {
 	status: Status;
 	/** Set when a stored dataset was unreadable and had to be discarded. */
 	recovered: boolean;
+	/**
+	 * Set when history storage couldn't be read at all (e.g. the database file is locked).
+	 * Writes are refused until a retry succeeds, so real history is never overwritten.
+	 */
+	storageError: string | null;
 	load: (owner: string) => Promise<void>;
+	/** Try loading again after a storage error. */
+	retry: () => Promise<void>;
 	clear: () => Promise<void>;
 	reset: () => void;
 }
@@ -43,14 +50,23 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 	dataset: null,
 	status: "idle",
 	recovered: false,
+	storageError: null,
 	load: (owner) => {
 		const state = get();
 		if (state.owner === owner && state.status === "ready") return Promise.resolve();
 		if (loading && loading.owner === owner && loading.epoch === epoch) return loading.promise;
 		const myEpoch = epoch;
-		set({ owner, status: "loading", dataset: null, recovered: false });
+		set({ owner, status: "loading", dataset: null, recovered: false, storageError: null });
 		const promise = (async () => {
-			const stored = await loadDataset(owner);
+			let stored: Dataset | null;
+			try {
+				stored = await loadDataset(owner);
+			} catch (err) {
+				if (epoch === myEpoch && get().owner === owner) {
+					set({ dataset: null, status: "ready", storageError: err instanceof Error ? err.message : String(err) });
+				}
+				return;
+			}
 			let ds: Dataset | null = null;
 			let recovered = false;
 			if (stored && isValidDataset(stored) && stored.owner === owner) ds = stored;
@@ -67,6 +83,12 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 		loading = { owner, epoch: myEpoch, promise };
 		return promise;
 	},
+	retry: () => {
+		const owner = get().owner;
+		if (!owner) return Promise.resolve();
+		set({ status: "idle" });
+		return get().load(owner);
+	},
 	clear: async () => {
 		const owner = get().owner;
 		if (!owner) return;
@@ -79,7 +101,7 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 		epoch++;
 		loading = null;
 		stopActiveImport("Import cancelled because you signed out.");
-		set({ owner: null, dataset: null, status: "idle", recovered: false });
+		set({ owner: null, dataset: null, status: "idle", recovered: false, storageError: null });
 	},
 }));
 
@@ -112,10 +134,12 @@ export function mutate(
 		await useHistory.getState().load(owner);
 		const state = useHistory.getState();
 		if (epoch !== myEpoch || state.owner !== owner || state.status !== "ready") throw new StaleSessionError();
+		if (state.storageError) throw new Error(`Listening history can't be saved right now: ${state.storageError}`);
 		const next = await fn(state.dataset ?? emptyDataset(owner));
 		if (epoch !== myEpoch || useHistory.getState().owner !== owner) throw new StaleSessionError();
 		if (!next) return null;
-		await saveDataset(next);
+		// `state.dataset` is exactly what storage holds, so only the difference is written.
+		await saveDataset(next, state.dataset);
 		if (epoch === myEpoch && useHistory.getState().owner === owner) useHistory.setState({ dataset: next, status: "ready" });
 		return next;
 	});

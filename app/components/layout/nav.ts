@@ -1,4 +1,4 @@
-import { ChartColumn, Disc3, History, House, Library, Search, Settings, Trophy, Upload, type LucideIcon } from "lucide-react";
+import { Activity, ChartColumn, Disc3, History, House, Library, Search, Settings, Trophy, Upload, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
 	to: string;
@@ -11,6 +11,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
 	{ to: "/", label: "Overview", icon: House, end: true, group: "Stats" },
 	{ to: "/top", label: "Top charts", icon: Trophy, group: "Stats" },
+	{ to: "/streams", label: "Streams", icon: Activity, group: "Stats" },
 	{ to: "/recent", label: "Recently played", icon: History, group: "Stats" },
 	{ to: "/insights", label: "Insights", icon: ChartColumn, group: "Stats" },
 	{ to: "/library", label: "Library", icon: Library, group: "Music" },

@@ -5,6 +5,7 @@ import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "reac
 import { AppShell } from "./components/layout/AppShell";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
 import { useHistory } from "./history/store";
+import { resetSyncStatus } from "./history/sync";
 import { usePlayer } from "./player/store";
 import { stopWebPlayer } from "./player/webPlayer";
 import { useApplySettings, useReducedMotion } from "./settings/apply";
@@ -17,6 +18,7 @@ const Callback = lazy(() => import("./pages/Callback"));
 const Overview = lazy(() => import("./pages/Overview"));
 const Top = lazy(() => import("./pages/Top"));
 const Recent = lazy(() => import("./pages/Recent"));
+const StreamsPage = lazy(() => import("./pages/Streams"));
 const Insights = lazy(() => import("./pages/Insights"));
 const Library = lazy(() => import("./pages/Library"));
 const PlaylistPage = lazy(() => import("./pages/Playlist"));
@@ -58,6 +60,7 @@ const router = createBrowserRouter([
 					{ path: "top", element: <Navigate to="/top/tracks" replace /> },
 					{ path: "top/:kind", element: <Top /> },
 					{ path: "recent", element: <Recent /> },
+					{ path: "streams", element: <StreamsPage /> },
 					{ path: "insights", element: <Insights /> },
 					{ path: "library", element: <Library /> },
 					{ path: "playlist/:id", element: <PlaylistPage /> },
@@ -82,6 +85,7 @@ function useSessionBoundary() {
 		return () => {
 			queryClient.clear();
 			useHistory.getState().reset();
+			resetSyncStatus();
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
 		};

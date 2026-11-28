@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useHistory } from "../../history/store";
 import { syncRecentPlays } from "../../history/sync";
@@ -40,6 +40,11 @@ function usePlaybackPolling() {
 	}, [state, refresh]);
 }
 
+/** How often recently played is saved while the app runs, visible or in the tray. */
+const SYNC_EVERY_MS = 10 * 60_000;
+/** After a song changes, the one before it shows up in recently played shortly after. */
+const SYNC_AFTER_SONG_MS = 45_000;
+
 /** Loads this account's history and keeps "recently played" flowing into it. */
 function useHistorySync() {
 	const status = useAuth((s) => s.status);
@@ -47,15 +52,25 @@ function useHistorySync() {
 	const load = useHistory((s) => s.load);
 	const visible = usePageVisible();
 	const owner = status === "demo" ? "demo" : me?.id;
+	const real = Boolean(owner && owner !== "demo");
+	const songUri = usePlayer((s) => s.state?.item?.uri ?? null);
+	const sync = useCallback(() => {
+		if (owner && owner !== "demo") void syncRecentPlays(owner).catch(() => undefined);
+	}, [owner]);
 	useEffect(() => {
 		if (owner) void load(owner);
 	}, [owner, load]);
+	// On start-up and whenever the window comes back into view.
 	useEffect(() => {
-		if (owner && owner !== "demo" && visible) void syncRecentPlays(owner).catch(() => undefined);
-	}, [owner, visible]);
-	useInterval(() => {
-		if (owner && owner !== "demo") void syncRecentPlays(owner).catch(() => undefined);
-	}, visible ? 15 * 60_000 : null);
+		if (visible) sync();
+	}, [sync, visible]);
+	// Keeps running while hidden or in the tray: Spotify only remembers the last 50 plays.
+	useInterval(sync, real ? SYNC_EVERY_MS : null);
+	useEffect(() => {
+		if (!real || !songUri) return;
+		const id = window.setTimeout(sync, SYNC_AFTER_SONG_MS);
+		return () => window.clearTimeout(id);
+	}, [real, songUri, sync]);
 }
 
 function useDesktopIntegration() {

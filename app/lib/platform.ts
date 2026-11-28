@@ -47,6 +47,12 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 	return core.invoke<T>(cmd, args);
 }
 
+/** Call one of the desktop app's Rust commands. Rejects in the browser build. */
+export function invokeDesktop<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+	if (!IS_DESKTOP) return Promise.reject(new Error("Only available in the desktop app."));
+	return invoke<T>(cmd, args);
+}
+
 /**
  * Desktop only: start (or reuse) the loopback listener for `expectedState` and resolve with the
  * redirect URL Spotify sends. Rejects with "Sign-in cancelled" or after a five-minute timeout.

@@ -1,13 +1,14 @@
 import { CircleCheck, Download, ExternalLink, FileArchive, LoaderCircle, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
+import { SaveStatus } from "../components/history/SaveStatus";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
 import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
+import { downloadText, toCsv } from "../history/csv";
 import { datasetBytes } from "../history/db";
-import { FLAG, type Dataset } from "../history/dataset";
 import type { FileResult } from "../history/parse";
 import { kindLabel } from "../history/parse";
 import { cancelImport, importFiles, useHistory, type ImportProgress } from "../history/store";
@@ -18,42 +19,6 @@ import { toast } from "../lib/notify";
 import { openExternal } from "../lib/platform";
 import { useAuth } from "../spotify/auth";
 import { useMe } from "../spotify/queries";
-
-function toCsv(ds: Dataset): string {
-	// Neutralise spreadsheet formulas (CSV injection) and quote fields that need it.
-	const esc = (raw: string) => {
-		const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-		return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-	};
-	const lines = ["played_at,track,artist,album,ms_played,spotify_uri,skipped,shuffle,platform,country"];
-	for (let i = 0; i < ds.ts.length; i++) {
-		const t = ds.tracks[ds.track[i]];
-		lines.push(
-			[
-				new Date(ds.ts[i]).toISOString(),
-				esc(t.n),
-				esc(ds.artists[t.a]),
-				esc(ds.albums[t.al]),
-				ds.ms[i],
-				esc(t.u ?? ""),
-				ds.flags[i] & FLAG.skipped ? 1 : 0,
-				ds.flags[i] & FLAG.shuffle ? 1 : 0,
-				esc(ds.platforms[ds.platform[i]] ?? ""),
-				esc(ds.countries[ds.country[i]] ?? ""),
-			].join(","),
-		);
-	}
-	return lines.join("\n");
-}
-
-function download(name: string, text: string) {
-	const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = name;
-	a.click();
-	window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 
 export default function ImportPage() {
 	const dataset = useHistory((s) => s.dataset);
@@ -110,7 +75,9 @@ export default function ImportPage() {
 				eyebrow="Your data"
 				title="Import your listening history"
 				description="Spotify's API only shows your last 50 plays. Your Spotify data export contains every play, so lifetime minutes and deep insights become possible."
-			/>
+			>
+				<SaveStatus />
+			</PageHeader>
 
 			{status === "demo" ? <Notice className="mb-6">You're in demo mode with generated sample history. Imports here are merged into the sample, so sign in to keep your own history separate.</Notice> : null}
 
@@ -237,7 +204,7 @@ export default function ImportPage() {
 							</ul>
 							<p className="mt-4 text-xs text-subtle">About {Math.max(1, Math.round(datasetBytes(dataset) / 1_048_576))} MB on disk.</p>
 							<div className="mt-5 flex flex-wrap gap-2">
-								<Button variant="outline" size="sm" icon={<Download aria-hidden className="size-4" />} onClick={() => download(`spotify-history-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(dataset))}>
+								<Button variant="outline" size="sm" icon={<Download aria-hidden className="size-4" />} onClick={() => downloadText(`spotify-history-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(dataset))}>
 									Export as CSV
 								</Button>
 								<Button variant="danger" size="sm" icon={<Trash2 aria-hidden className="size-4" />} onClick={() => setConfirmDelete(true)}>

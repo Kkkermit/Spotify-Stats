@@ -2,7 +2,9 @@
  * Keeps a running log of plays from the Web API's "recently played" (last 50) so the app
  * builds up real history over time, even without an export.
  */
+import { create } from "zustand";
 import { getRecentlyPlayed } from "../spotify/endpoints";
+import { pickImage } from "../lib/images";
 import type { RecentPlay } from "../spotify/types";
 import { DatasetBuilder, FLAG, type Dataset } from "./dataset";
 import { historySession, mutate, StaleSessionError } from "./store";
@@ -23,6 +25,8 @@ export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset:
 			flags: FLAG.estimated,
 			platform: null,
 			country: null,
+			image: pickImage(p.track.album.images, 300) ?? null,
+			duration: p.track.durationMs,
 		});
 	}
 	if (builder.added === 0) return { dataset: base, added: 0 };
@@ -37,13 +41,34 @@ export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset:
 	return { dataset: builder.finish(), added };
 }
 
+export interface SyncStatus {
+	/** When plays were last fetched and saved successfully. */
+	lastSync: number | null;
+	/** New plays found by the last sync. */
+	lastAdded: number;
+	syncing: boolean;
+	error: string | null;
+}
+
+/** For the "Saved 2 minutes ago · Sync now" line. Reset on every session change. */
+export const useSyncStatus = create<SyncStatus>(() => ({ lastSync: null, lastAdded: 0, syncing: false, error: null }));
+
+export function resetSyncStatus(): void {
+	useSyncStatus.setState({ lastSync: null, lastAdded: 0, syncing: false, error: null });
+}
+
 let syncing = false;
 
-/** Fetch recently played and merge it into `owner`'s history. Returns how many plays were new. */
+/**
+ * Fetch recently played and merge it into `owner`'s history. Returns how many plays were new.
+ * Spotify only shares the last 50 plays, so this runs on start-up, every few minutes and after
+ * each song while the app is open (including in the tray), and a history export fills older gaps.
+ */
 export async function syncRecentPlays(owner: string): Promise<number> {
 	if (syncing || owner === "demo") return 0;
 	syncing = true;
 	const session = historySession();
+	useSyncStatus.setState({ syncing: true });
 	try {
 		const plays = await getRecentlyPlayed({ limit: 50 });
 		let added = 0;
@@ -52,11 +77,14 @@ export async function syncRecentPlays(owner: string): Promise<number> {
 			added = result.added;
 			return result.added > 0 ? result.dataset : null;
 		}, session);
+		if (historySession() === session) useSyncStatus.setState({ lastSync: Date.now(), lastAdded: added, error: null });
 		return added;
 	} catch (err) {
 		if (err instanceof StaleSessionError) return 0;
+		if (historySession() === session) useSyncStatus.setState({ error: err instanceof Error ? err.message : String(err) });
 		throw err;
 	} finally {
 		syncing = false;
+		if (historySession() === session) useSyncStatus.setState({ syncing: false });
 	}
 }

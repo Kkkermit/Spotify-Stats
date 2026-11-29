@@ -1,7 +1,7 @@
 import { ChartNoAxesColumn, Copy, Disc3, ExternalLink, Headphones, ListPlus, Mic2 } from "lucide-react";
+import { copyText } from "../../lib/clipboard";
 import { useHistory } from "../../history/store";
 import { useNavigate } from "react-router";
-import { toast } from "../../lib/notify";
 import { openExternal } from "../../lib/platform";
 import { usePreview } from "../../player/preview";
 import { usePlayer } from "../../player/store";
@@ -29,7 +29,7 @@ export function useTrackMenuItems(track: Track): MenuItem[] {
 			label: "Copy link",
 			icon: <Copy />,
 			onSelect: () => {
-				void navigator.clipboard?.writeText(track.url).then(() => toast("Link copied", { tone: "success" }));
+				void copyText(track.url, "Link copied");
 			},
 			disabled: !track.url,
 		},

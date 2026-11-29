@@ -1,4 +1,5 @@
 import { Bug, ClipboardCopy, Download, Pause, Play, Search, SquareTerminal, Trash2, X } from "lucide-react";
+import { copyText } from "../../lib/clipboard";
 import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { downloadText } from "../../history/csv";
 import { storageInfo } from "../../history/storage";
@@ -6,7 +7,6 @@ import { useHistory } from "../../history/store";
 import { cn } from "../../lib/cn";
 import { clearDevlog, devlogVersion, getDevlog, subscribeDevlog, useDevlogUI, type DevlogTab, type LogEntry, type LogKind } from "../../lib/devlog";
 import { formatNumber } from "../../lib/format";
-import { toast } from "../../lib/notify";
 import { appInfo, IS_DESKTOP } from "../../lib/platform";
 import { openDevTools } from "./devtools";
 import { usePlayer } from "../../player/store";
@@ -83,7 +83,7 @@ function Row({ entry }: { entry: LogEntry }) {
 							variant="ghost"
 							size="sm"
 							icon={<ClipboardCopy aria-hidden className="size-3.5" />}
-							onClick={() => void navigator.clipboard?.writeText(`${lineOf(entry)}\n${entry.data === undefined ? "" : JSON.stringify(entry.data, null, 2)}`).then(() => toast("Copied", { tone: "success" }))}
+							onClick={() => void copyText(`${lineOf(entry)}\n${entry.data === undefined ? "" : JSON.stringify(entry.data, null, 2)}`, "Copied")}
 						>
 							Copy entry
 						</Button>
@@ -156,7 +156,7 @@ function SystemTab() {
 					</div>
 				))}
 			</dl>
-			<Button variant="outline" size="sm" icon={<ClipboardCopy aria-hidden className="size-4" />} onClick={() => void navigator.clipboard?.writeText(text).then(() => toast("System info copied", { tone: "success" }))}>
+			<Button variant="outline" size="sm" icon={<ClipboardCopy aria-hidden className="size-4" />} onClick={() => void copyText(text, "System info copied")}>
 				Copy system info
 			</Button>
 		</div>
@@ -275,7 +275,7 @@ export function DevlogPanel() {
 								variant="outline"
 								size="sm"
 								icon={<ClipboardCopy aria-hidden className="size-4" />}
-								onClick={() => void navigator.clipboard?.writeText(filtered.map(lineOf).join("\n")).then(() => toast(`Copied ${filtered.length} lines`, { tone: "success" }))}
+								onClick={() => void copyText(filtered.map(lineOf).join("\n"), `Copied ${filtered.length} lines`)}
 							>
 								Copy
 							</Button>

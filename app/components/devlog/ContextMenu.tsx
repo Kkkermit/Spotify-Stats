@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, Bug, ClipboardCopy, Keyboard, RotateCw, SquareTerminal } from "lucide-react";
+import { copyText } from "../../lib/clipboard";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { devlog, openDevlog } from "../../lib/devlog";
 import { IS_DESKTOP } from "../../lib/platform";
-import { toast } from "../../lib/notify";
 import { openDevTools } from "./devtools";
 
 interface Item {
@@ -47,7 +47,7 @@ export function ContextMenu() {
 			const selection = window.getSelection()?.toString() ?? "";
 			const items: Item[] = [
 				...(selection.trim()
-					? [{ label: "Copy", icon: <ClipboardCopy />, keys: "Ctrl C", run: () => void navigator.clipboard?.writeText(selection).then(() => toast("Copied", { tone: "success" })) }]
+					? [{ label: "Copy", icon: <ClipboardCopy />, keys: "Ctrl C", run: () => void copyText(selection, "Copied") }]
 					: []),
 				{ label: "Back", icon: <ArrowLeft />, keys: "Alt ←", run: () => history.back(), separatorBefore: Boolean(selection.trim()) },
 				{ label: "Forward", icon: <ArrowRight />, keys: "Alt →", run: () => history.forward() },

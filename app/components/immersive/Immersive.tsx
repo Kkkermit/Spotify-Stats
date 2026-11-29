@@ -108,11 +108,13 @@ export default function Immersive() {
 		const onKey = (e: KeyboardEvent) => {
 			const key = e.key.toLowerCase();
 			const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-			if (e.key === "Escape" || (key === "f" && !typing && !e.ctrlKey && !e.metaKey)) {
+			// F, C, L and B are single-key shortcuts: off with the app's others (WCAG 2.1.4).
+			const letters = !typing && useSettings.getState().singleKeyShortcuts;
+			if (e.key === "Escape" || (key === "f" && letters && !e.ctrlKey && !e.metaKey)) {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				void closeImmersive();
-			} else if (VIEW_KEYS[key] && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			} else if (VIEW_KEYS[key] && letters && !e.ctrlKey && !e.metaKey && !e.altKey) {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				switchImmersive(VIEW_KEYS[key]);

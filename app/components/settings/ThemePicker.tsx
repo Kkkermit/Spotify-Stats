@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
 import { cn } from "../../lib/cn";
 import { accentColor, accentTokens } from "../../settings/accent";
 import { THEMES, useSettings, type ThemeId } from "../../settings/store";
@@ -9,13 +10,26 @@ export function ThemePicker() {
 	const accent = useSettings((s) => s.accent);
 	const custom = useSettings((s) => s.accentColor);
 	const set = useSettings((s) => s.set);
+	const groupRef = useRef<HTMLDivElement>(null);
 	const accentOn = (id: ThemeId) => accentTokens(accentColor(accent, custom), id === "system" ? "midnight" : id)["--accent"];
+
+	// One tab stop; arrow keys move between themes (and pick them), like any radio group.
+	const onKeyDown = (e: KeyboardEvent) => {
+		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+		if (step === undefined) return;
+		e.preventDefault();
+		const i = THEMES.findIndex((t) => t.id === theme);
+		const next = THEMES[(i + step + THEMES.length) % THEMES.length];
+		set("theme", next.id);
+		groupRef.current?.querySelector<HTMLButtonElement>(`[data-id="${next.id}"]`)?.focus();
+	};
+
 	return (
 		<div className="pb-5">
 			<p id="theme-label" className="mb-3 font-medium">
 				Theme
 			</p>
-			<div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+			<div ref={groupRef} role="radiogroup" aria-labelledby="theme-label" onKeyDown={onKeyDown} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 				{THEMES.map((t) => {
 					const selected = theme === t.id;
 					return (
@@ -23,11 +37,13 @@ export function ThemePicker() {
 							key={t.id}
 							type="button"
 							role="radio"
+							data-id={t.id}
 							aria-checked={selected}
+							tabIndex={selected ? 0 : -1}
 							onClick={() => set("theme", t.id)}
 							className={cn(
 								"group relative rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5",
-								selected ? "border-accent ring-2 ring-accent/40" : "border-line-strong hover:border-fg",
+								selected ? "border-accent-text ring-2 ring-accent/40" : "border-line-strong hover:border-fg",
 							)}
 						>
 							<span aria-hidden className="flex h-14 overflow-hidden rounded-lg border border-line">

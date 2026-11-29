@@ -48,6 +48,12 @@ export interface Settings {
 	resumeSongs: boolean;
 	/** Desktop: start the Spotify app hidden when Play finds no device (see player/autostart.ts). */
 	startSpotifyHidden: boolean;
+	/**
+	 * Shortcuts on a single key (Space, letters, / ? [). Speech input and stray key presses can
+	 * set them off, so they can be turned off (WCAG 2.1.4); those with Ctrl, Alt or Shift + an
+	 * arrow keep working.
+	 */
+	singleKeyShortcuts: boolean;
 }
 
 export const LYRICS_OFFSET_LIMIT_MS = 3_000;
@@ -82,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	uiScale: 1,
 	resumeSongs: true,
 	startSpotifyHidden: true,
+	singleKeyShortcuts: true,
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -120,6 +127,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		uiScale: clampScale(num(r.uiScale, UI_SCALE.min, UI_SCALE.max, d.uiScale)),
 		resumeSongs: bool(r.resumeSongs, d.resumeSongs),
 		startSpotifyHidden: bool(r.startSpotifyHidden, d.startSpotifyHidden),
+		singleKeyShortcuts: bool(r.singleKeyShortcuts, d.singleKeyShortcuts),
 	};
 }
 

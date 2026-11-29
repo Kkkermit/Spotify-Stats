@@ -19,4 +19,11 @@ describe("settings", () => {
 		expect(sanitizeSettings({ albumBackground: "disco", lyricsOffsetMs: 99_999 })).toMatchObject({ albumBackground: "fullscreen", lyricsOffsetMs: 3_000 });
 		expect(sanitizeSettings({ albumBackground: "always" }).albumBackground).toBe("always");
 	});
+
+	it("keeps single-key shortcuts on unless turned off", () => {
+		expect(DEFAULT_SETTINGS.singleKeyShortcuts).toBe(true);
+		expect(sanitizeSettings({}).singleKeyShortcuts).toBe(true);
+		expect(sanitizeSettings({ singleKeyShortcuts: "no" }).singleKeyShortcuts).toBe(true);
+		expect(sanitizeSettings({ singleKeyShortcuts: false }).singleKeyShortcuts).toBe(false);
+	});
 });

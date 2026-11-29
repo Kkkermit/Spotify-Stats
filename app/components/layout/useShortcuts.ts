@@ -38,6 +38,29 @@ export function useShortcuts(openShortcuts: () => void): void {
 				return;
 			}
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (key === "ArrowRight" && e.shiftKey) {
+				e.preventDefault();
+				void p.next();
+				return;
+			}
+			if (key === "ArrowLeft" && e.shiftKey) {
+				e.preventDefault();
+				void p.previous();
+				return;
+			}
+			if (key === "F11" && IS_DESKTOP) {
+				// Browsers handle F11 themselves; the desktop app does it here.
+				e.preventDefault();
+				void toggleWindowFullscreen();
+				return;
+			}
+			if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
+				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
+				void setWindowFullscreen(false);
+				return;
+			}
+			// Everything below is a single character key (WCAG 2.1.4): off when the user says so.
+			if (!useSettings.getState().singleKeyShortcuts) return;
 			if (Date.now() - pendingGRef.current < GO_WINDOW_MS) {
 				const to = GO_TO[key.toLowerCase()];
 				pendingGRef.current = 0;
@@ -50,19 +73,6 @@ export function useShortcuts(openShortcuts: () => void): void {
 			if (key === " " && !(e.target instanceof HTMLButtonElement)) {
 				e.preventDefault();
 				void p.togglePlay();
-			} else if (key === "ArrowRight" && e.shiftKey) {
-				e.preventDefault();
-				void p.next();
-			} else if (key === "ArrowLeft" && e.shiftKey) {
-				e.preventDefault();
-				void p.previous();
-			} else if (key === "F11" && IS_DESKTOP) {
-				// Browsers handle F11 themselves; the desktop app does it here.
-				e.preventDefault();
-				void toggleWindowFullscreen();
-			} else if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
-				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
-				void setWindowFullscreen(false);
 			} else if (key.toLowerCase() === "f" && !e.shiftKey) {
 				if (useFullscreen.getState().view) void closeImmersive();
 				else void openImmersive();

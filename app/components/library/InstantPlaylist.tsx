@@ -99,10 +99,15 @@ export function InstantPlaylist({ title, playlistName, uris }: { title: string; 
 					size="sm"
 					variant="ghost"
 					icon={<ListPlus aria-hidden className="size-4" />}
-					disabled={none || saving}
+					disabled={none}
+					// Not `disabled` while saving: that would throw keyboard focus off the button.
+					aria-disabled={saving || undefined}
 					aria-busy={saving || undefined}
+					className="aria-disabled:cursor-wait aria-disabled:opacity-50"
 					data-tip={`Save as a private playlist, “${playlistName}”`}
-					onClick={() => void save()}
+					onClick={() => {
+						if (!saving) void save();
+					}}
 				>
 					{saving ? "Saving…" : "Save to Spotify"}
 					<span className="sr-only">: {title.toLowerCase()}</span>

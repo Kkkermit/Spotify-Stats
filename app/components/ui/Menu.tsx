@@ -86,7 +86,9 @@ export function Menu({ items, label, className, trigger }: { items: MenuItem[]; 
 			e.preventDefault();
 			nodes[nodes.length - 1]?.focus();
 		} else if (e.key === "Tab") {
-			close(false);
+			// The menu sits at the end of the page: put focus back on its button first, so Tab
+			// carries on from there (to the next control) instead of falling off the page.
+			close();
 		}
 	};
 

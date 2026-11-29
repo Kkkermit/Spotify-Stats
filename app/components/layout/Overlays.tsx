@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from "framer-motion";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { useAnnouncer, useToasts } from "../../lib/notify";
+import { useSettings } from "../../settings/store";
 import { Kbd } from "../ui/Controls";
 import { Dialog } from "../ui/Dialog";
 
@@ -82,8 +83,18 @@ const SHORTCUTS: [string[], string][] = [
 ];
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+	const singleKeys = useSettings((s) => s.singleKeyShortcuts);
 	return (
-		<Dialog open={open} onClose={onClose} title="Keyboard shortcuts" description="Shortcuts work anywhere except while typing.">
+		<Dialog
+			open={open}
+			onClose={onClose}
+			title="Keyboard shortcuts"
+			description={
+				singleKeys
+					? "Shortcuts work anywhere except while typing. Single-key ones can be turned off in Settings, under Keyboard."
+					: "Single-key shortcuts are turned off (Settings, Keyboard). Those with Shift, Ctrl or Esc still work."
+			}
+		>
 			<dl className="divide-y divide-line">
 				{SHORTCUTS.map(([keys, what]) => (
 					<div key={what + keys.join()} className="flex items-center justify-between gap-4 py-2.5">

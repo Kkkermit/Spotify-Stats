@@ -12,6 +12,12 @@ export const queryClient = new QueryClient({
 			staleTime: 5 * 60_000,
 			gcTime: 15 * 60_000,
 			refetchOnWindowFocus: false,
+			// Run even when the browser says it's offline: the demo needs no network, and a real
+			// request fails as "You're offline" with a Retry instead of loading forever. Views that
+			// failed load again by themselves when the connection comes back (which "always" would
+			// otherwise switch off).
+			networkMode: "always",
+			refetchOnReconnect: true,
 			retry: (failureCount, error) => {
 				// The client already waited out any Retry-After it could; asking again sooner won't help.
 				if (error instanceof SpotifyError && [401, 403, 404, 429].includes(error.status)) return false;

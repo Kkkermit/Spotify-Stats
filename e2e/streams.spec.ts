@@ -117,6 +117,8 @@ test.describe("streams (signed in)", () => {
 		await mockSpotify(page, { empty: true });
 		await page.goto("/streams");
 		await expect(page.getByRole("heading", { name: "No listening history yet" })).toBeVisible();
-		await expect(page.getByRole("button", { name: "Import your Spotify history" })).toBeVisible();
+		// A link (it goes to the Import page), not a button inside a link.
+		await page.getByRole("link", { name: "Import your Spotify history" }).click();
+		await expect(page).toHaveURL(/\/import$/);
 	});
 });

@@ -22,7 +22,7 @@ async function loadLyrics(track: Track, signal: AbortSignal): Promise<LyricsReco
 	return record;
 }
 
-export type LyricsStatus = "off" | "unsupported" | "loading" | "error" | "ready";
+type LyricsStatus = "off" | "unsupported" | "loading" | "error" | "ready";
 
 /** Lyrics for a track, laid out on its timeline. Fetched once per track and cached. */
 export function useLyrics(track: Track | null | undefined) {

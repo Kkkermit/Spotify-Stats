@@ -72,7 +72,7 @@ const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055
 const toGamma = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 
 /** WCAG relative luminance. */
-export function luminance(rgb: Rgb): number {
+function luminance(rgb: Rgb): number {
 	const [r, g, b] = rgb.map(toLinear);
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -125,7 +125,7 @@ function lightness(rgb: Rgb): number {
 }
 
 /** Mix in OKLab: t = 0 gives a, t = 1 gives b. */
-export function mix(a: Rgb, b: Rgb, t: number): Rgb {
+function mix(a: Rgb, b: Rgb, t: number): Rgb {
 	const A = rgbToOklab(a);
 	const B = rgbToOklab(b);
 	const lin = oklabToLinear([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]);

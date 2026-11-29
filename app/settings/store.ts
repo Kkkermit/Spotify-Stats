@@ -6,9 +6,9 @@ import type { TimeRange } from "../spotify/types";
 import { ACCENT_IDS, DEFAULT_ACCENT_COLOR, normalizeHex, type AccentId } from "./accent";
 
 export type ThemeId = "midnight" | "oled" | "forest" | "light" | "contrast" | "system";
-export type MotionPref = "system" | "full" | "reduced";
+type MotionPref = "system" | "full" | "reduced";
 /** Flowing album-colour background: in full screen only, everywhere, or never. */
-export type AlbumBackground = "fullscreen" | "always" | "off";
+type AlbumBackground = "fullscreen" | "always" | "off";
 /** Top charts' starting range: one of Spotify's, or all time from your listening history. */
 export type DefaultRange = TimeRange | "all_time";
 

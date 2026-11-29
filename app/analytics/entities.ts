@@ -57,7 +57,7 @@ export function isEntitySort(v: unknown): v is EntitySort {
 	return ENTITY_SORTS.some((s) => s.value === v);
 }
 
-export function entityKey(ref: EntityRef): string {
+function entityKey(ref: EntityRef): string {
 	return ref.kind === "track"
 		? `t${ref.track}`
 		: ref.kind === "artist"
@@ -199,13 +199,13 @@ export function sortEntities(rows: EntityRow[], sort: EntitySort): EntityRow[] {
 	return [...rows].sort((a, b) => by[sort](a, b) || collator.compare(a.name, b.name));
 }
 
-export interface EntitySeriesPoint {
+interface EntitySeriesPoint {
 	t: number;
 	streams: number;
 	ms: number;
 }
 
-export interface EntityPlay {
+interface EntityPlay {
 	ts: number;
 	ms: number;
 	track: number;

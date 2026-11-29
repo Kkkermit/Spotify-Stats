@@ -44,7 +44,7 @@ const DEMO_KEY = "ss.demo";
 const PENDING_TTL = 10 * 60_000;
 const ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
-export interface Tokens {
+interface Tokens {
 	accessToken: string;
 	refreshToken: string;
 	expiresAt: number;
@@ -58,7 +58,7 @@ interface PendingLogin {
 	createdAt: number;
 }
 
-export type AuthStatus = "signed-out" | "signing-in" | "signed-in" | "demo";
+type AuthStatus = "signed-out" | "signing-in" | "signed-in" | "demo";
 
 interface AuthStore {
 	status: AuthStatus;

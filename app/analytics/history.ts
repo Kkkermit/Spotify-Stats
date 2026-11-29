@@ -655,7 +655,7 @@ export function rangePresets(ds: Dataset, now = Date.now()): RangePreset[] {
 	return presets;
 }
 
-export interface ShowRow {
+interface ShowRow {
 	name: string;
 	kind: ShowKind;
 	ms: number;

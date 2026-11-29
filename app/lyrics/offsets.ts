@@ -20,7 +20,7 @@ interface Store {
 }
 
 /** Whole tenths of a second, within the limit. */
-export const clampOffset = (ms: number) => Math.max(-LYRICS_OFFSET_LIMIT_MS, Math.min(LYRICS_OFFSET_LIMIT_MS, Math.round(ms / 100) * 100));
+const clampOffset = (ms: number) => Math.max(-LYRICS_OFFSET_LIMIT_MS, Math.min(LYRICS_OFFSET_LIMIT_MS, Math.round(ms / 100) * 100));
 
 /** The key a song's timing is stored under: the same one the lyrics clock follows. */
 export const offsetKey = (track: Pick<Track, "id" | "uri"> | null | undefined): string | null => (track ? track.id || track.uri || null : null);

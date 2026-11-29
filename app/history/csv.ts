@@ -1,7 +1,7 @@
 import { FLAG, rangeIndices, type Dataset } from "./dataset";
 
 /** Neutralise spreadsheet formulas (CSV injection) and quote fields that need it. */
-export function csvField(raw: string): string {
+function csvField(raw: string): string {
 	const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
 	return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

@@ -18,7 +18,7 @@ import { canAutostart, isComputer, startSpotifyHidden, type AutostartOutcome } f
  * no_device: nothing to play on. no_spotify: the desktop app looked for Spotify to start
  * and it isn't installed. spotify_offline: Spotify was started but never came online.
  */
-export type PlayerIssue = "no_device" | "no_spotify" | "spotify_offline" | "premium" | "restricted" | "offline" | null;
+type PlayerIssue = "no_device" | "no_spotify" | "spotify_offline" | "premium" | "restricted" | "offline" | null;
 
 interface PlayerStore {
 	state: PlaybackState | null;

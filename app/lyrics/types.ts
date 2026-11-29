@@ -41,7 +41,7 @@ export interface TimedLine {
 }
 
 /** An instrumental stretch long enough to show a "• • •" placeholder. */
-export interface TimedGap {
+interface TimedGap {
 	kind: "gap";
 	start: number;
 	end: number;

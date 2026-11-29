@@ -31,6 +31,8 @@ interface TrackEntry {
 }
 interface ArtistEntry {
 	img: string[];
+	/** Spotify's genres for the artist (missing in entries saved by older versions). */
+	genres?: string[];
 	at: number;
 }
 interface Cache {
@@ -214,14 +216,15 @@ function requestTrack(id: string) {
 	});
 }
 
-function requestArtist(id: string) {
-	if (fresh(cache.artists[id])) return;
+function requestArtist(id: string, needGenres = false) {
+	const known = cache.artists[id];
+	if (fresh(known) && (!needGenres || known?.genres)) return;
 	enqueue(`a:${id}`, async () => {
 		try {
 			const a = await api.getArtist(id);
-			cache.artists[id] = { img: imageLinks(a.images), at: Date.now() };
+			cache.artists[id] = { img: imageLinks(a.images), genres: a.genres.slice(0, 12).map((g) => g.slice(0, 60)), at: Date.now() };
 		} catch (err) {
-			if (err instanceof SpotifyError && err.status === 404) cache.artists[id] = { img: [], at: Date.now() };
+			if (err instanceof SpotifyError && err.status === 404) cache.artists[id] = { img: [], genres: [], at: Date.now() };
 			throw err;
 		} finally {
 			changed();
@@ -253,6 +256,18 @@ function resolve(subject: ArtSubject): { images: SpotifyImage[] | undefined; nex
 	if (a?.img.length) return { images: asImages(a.img), next: null };
 	const target = artistId;
 	return { images: undefined, next: fresh(a) ? null : () => requestArtist(target) };
+}
+
+/** The artist's Spotify id from the name, or the step needed to learn it (a track lookup). */
+function artistIdOf(name: string, uri: string | null | undefined): { id: string | null; next: (() => void) | null } {
+	const n = norm(name);
+	const known = cache.names[n];
+	if (known) return { id: known, next: null };
+	const trackId = trackIdOf(uri);
+	if (!trackId) return { id: null, next: null };
+	const t = cache.tracks[trackId];
+	if (!t) return { id: null, next: failed.has(`t:${trackId}`) ? null : () => requestTrack(trackId) };
+	return { id: (t.artists.find(([, a]) => norm(a) === n) ?? t.artists[0])?.[0] ?? null, next: null };
 }
 
 function subscribe(listener: () => void) {
@@ -298,6 +313,53 @@ export function useKnownIds(
 		(name ? t?.artists.find(([, n]) => norm(n) === name)?.[0] : t?.artists[0]?.[0]) ||
 		null;
 	return { album: t?.album ?? null, artist };
+}
+
+/**
+ * Spotify's genres for artists in your history (fetched with their photo, a few at a time, and
+ * remembered). `known` maps artist name to genres; `pending` counts artists still being looked
+ * up. Pass `seed` with genres you already have (e.g. from your top artists) to skip lookups.
+ */
+export function useArtistGenres(
+	artists: { name: string; uri: string | null }[],
+	seed?: Map<string, string[]>,
+): { known: Map<string, string[]>; pending: number } {
+	const status = useAuth((s) => s.status);
+	const v = useSyncExternalStore(subscribe, snapshot, snapshot);
+	ensureLoaded();
+	const online = status === "signed-in" || status === "demo";
+	const known = new Map<string, string[]>();
+	const steps: (() => void)[] = [];
+	let pending = 0;
+	for (const a of artists) {
+		const seeded = seed?.get(norm(a.name));
+		if (seeded) {
+			known.set(a.name, seeded);
+			continue;
+		}
+		const { id, next } = artistIdOf(a.name, a.uri);
+		const entry = id ? cache.artists[id] : undefined;
+		if (entry?.genres) {
+			known.set(a.name, entry.genres);
+			continue;
+		}
+		if (id) {
+			if (!failed.has(`a:${id}`)) {
+				pending++;
+				steps.push(() => requestArtist(id, true));
+			}
+		} else if (next) {
+			pending++;
+			steps.push(next);
+		}
+	}
+	const key = artists.map((a) => a.name).join("|");
+	useEffect(() => {
+		if (online) for (const step of steps) step();
+		// `steps` is rebuilt every render; the artists and cache version say when to look again.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [key, v, online]);
+	return { known, pending: online ? pending : 0 };
 }
 
 /** For tests: the cache as it stands. */

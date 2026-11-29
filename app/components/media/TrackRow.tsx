@@ -3,10 +3,12 @@ import { memo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import { formatDuration } from "../../lib/format";
+import { useHistory } from "../../history/store";
 import { usePlayer } from "../../player/store";
 import type { Track } from "../../spotify/types";
 import { Menu } from "../ui/Menu";
 import { Artwork, Equalizer, ExplicitBadge } from "./Artwork";
+import { openTrackStats } from "../history/openTrack";
 import { useTrackMenuItems } from "./trackMenu";
 
 export const ROW_HEIGHT = 64;
@@ -72,6 +74,7 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
 	const togglePlay = usePlayer((s) => s.togglePlay);
 	const menuItems = useTrackMenuItems(track);
+	const hasHistory = useHistory((s) => Boolean(s.dataset?.ts.length));
 	const isCurrentPlaying = current && playing;
 
 	return (
@@ -106,7 +109,18 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 				<Artwork images={track.album.images} size={44} className="size-11" />
 				<div className="min-w-0">
 					<p className={cn("flex items-center gap-2 truncate font-semibold", current ? "text-accent-text" : "text-fg")}>
-						<span className="truncate">{track.name}</span>
+						{hasHistory && track.kind === "track" ? (
+							<button
+								type="button"
+								onClick={() => void openTrackStats(track)}
+								data-tip="Your stats for this song"
+								className="truncate text-left underline-offset-2 hover:underline focus-visible:underline"
+							>
+								{track.name}
+							</button>
+						) : (
+							<span className="truncate">{track.name}</span>
+						)}
 					</p>
 					<p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
 						{track.explicit ? <ExplicitBadge /> : null}

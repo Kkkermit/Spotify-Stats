@@ -13,6 +13,7 @@ import { DESKTOP_REDIRECT_URI, envClientId, isValidClientId, REPO_URL, webRedire
 import { toast } from "../lib/notify";
 import { appInfo, IS_DESKTOP, openExternal } from "../lib/platform";
 import { clearArtCache } from "../media/art";
+import type { DefaultRange } from "../settings/store";
 import { ACCENTS, clampScale, LYRICS_OFFSET_LIMIT_MS, THEMES, UI_SCALE, useSettings } from "../settings/store";
 import { signOut, useAuth } from "../spotify/auth";
 import { useSignIn } from "../spotify/useSignIn";
@@ -244,7 +245,13 @@ export default function SettingsPage() {
 
 					<Group title="Stats & playback">
 						<Row label="Default time range" description="Used when opening Top charts.">
-							<Segmented size="sm" label="Default time range" value={s.defaultRange} onChange={(v) => s.set("defaultRange", v)} options={TIME_RANGES.map((r) => ({ value: r.value, label: r.short }))} />
+							<Segmented
+								size="sm"
+								label="Default time range"
+								value={s.defaultRange}
+								onChange={(v) => s.set("defaultRange", v)}
+								options={[...TIME_RANGES.map((r) => ({ value: r.value as DefaultRange, label: r.short })), { value: "all_time" as DefaultRange, label: "All time" }]}
+							/>
 						</Row>
 						<div className="py-4">
 							<div className="mb-2 flex items-baseline justify-between text-sm">

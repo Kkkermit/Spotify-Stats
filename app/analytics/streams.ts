@@ -6,7 +6,7 @@
 import { FLAG, rangeIndices, type Dataset } from "../history/dataset";
 import { STREAM_MS } from "./history";
 
-export type StreamRangeId = "24h" | "1w" | "1m" | "6m" | "1y" | "custom";
+export type StreamRangeId = "24h" | "1w" | "1m" | "6m" | "1y" | "all" | "custom";
 export type StreamBucket = "hour" | "day" | "week" | "month";
 
 export const STREAM_RANGES: { id: StreamRangeId; label: string; short: string }[] = [
@@ -15,6 +15,7 @@ export const STREAM_RANGES: { id: StreamRangeId; label: string; short: string }[
 	{ id: "1m", label: "Last month", short: "1 month" },
 	{ id: "6m", label: "Last 6 months", short: "6 months" },
 	{ id: "1y", label: "Last year", short: "1 year" },
+	{ id: "all", label: "All time", short: "All time" },
 	{ id: "custom", label: "Custom range", short: "Custom" },
 ];
 
@@ -56,7 +57,7 @@ export function fromDateInput(value: string | null | undefined): number | null {
  * The window for a preset, or for a custom range of whole days (from the start of `fromDay`
  * to the end of `toDay`, swapped if given backwards).
  */
-export function resolveWindow(id: StreamRangeId, now: number, custom?: { from: number | null; to: number | null }): Window {
+export function resolveWindow(id: StreamRangeId, now: number, custom?: { from: number | null; to: number | null }, firstPlay?: number | null): Window {
 	switch (id) {
 		case "24h":
 			return { from: now - DAY, to: now };
@@ -68,6 +69,12 @@ export function resolveWindow(id: StreamRangeId, now: number, custom?: { from: n
 			return { from: monthsBefore(now, 6), to: now };
 		case "1y":
 			return { from: monthsBefore(now, 12), to: now };
+		case "all": {
+			// From the start of the day of your first play (a year back when there's none).
+			if (firstPlay == null || !Number.isFinite(firstPlay) || firstPlay >= now) return { from: monthsBefore(now, 12), to: now };
+			const f = new Date(firstPlay);
+			return { from: new Date(f.getFullYear(), f.getMonth(), f.getDate()).getTime(), to: now };
+		}
 		case "custom": {
 			// Calendar arithmetic, not 24-hour steps, so daylight-saving changes don't shift days.
 			const n = new Date(now);

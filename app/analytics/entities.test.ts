@@ -3,7 +3,8 @@ import { DatasetBuilder, emptyDataset, FLAG } from "../history/dataset";
 import { formatAgo } from "../lib/format";
 import { trackIdOf } from "../media/art";
 import { clampScale, sanitizeSettings } from "../settings/store";
-import { entityDetail, entityRows, findEntity, findTrack, sortEntities, type EntityRow } from "./entities";
+import { entityDetail, entityRows, findEntity, findTrack, genreShares, sortEntities, type EntityRow } from "./entities";
+import { resolveWindow } from "./streams";
 import { calendarDays, heatmapDetail, localDay } from "./history";
 
 const DAY = 86_400_000;
@@ -148,3 +149,43 @@ describe("small helpers", () => {
 		expect(formatAgo(new Date(2023, 5, 1).getTime(), now)).toMatch(/3 years ago/);
 	});
 });
+
+describe("all time", () => {
+	const ds = dataset();
+
+	it("weights genres by listening time and leaves out artists without genres", () => {
+		const artists = entityRows(ds, "artist");
+		const { genres, coveredMs, totalMs } = genreShares(
+			artists,
+			new Map([
+				["Alpha", ["Indie Pop", "indie pop", "rock"]],
+				["Beta", ["rock"]],
+			]),
+		);
+		// Alpha 790 s, Beta 1,200 s: rock covers both, indie pop (tagged twice, counted once) only Alpha.
+		expect(genres.map((g) => [g.name, g.artists])).toEqual([
+			["rock", 2],
+			["indie pop", 1],
+		]);
+		expect(genres[0].share).toBeCloseTo(1);
+		expect(genres[1].share).toBeCloseTo(790 / 1990);
+		expect(coveredMs).toBe(totalMs);
+		expect(genreShares(artists, new Map([["Beta", ["rock"]]])).coveredMs).toBe(1_200_000);
+		expect(genreShares(artists, new Map()).genres).toEqual([]);
+	});
+
+	it("runs from the day of the first play to now", () => {
+		const now = T0 + 400 * DAY;
+		const w = resolveWindow("all", now, undefined, T0 + 3 * 3_600_000);
+		expect(w.to).toBe(now);
+		expect(w.from).toBe(new Date(new Date(T0).getFullYear(), new Date(T0).getMonth(), new Date(T0).getDate()).getTime());
+		// No history: a year, like "1 year".
+		expect(resolveWindow("all", now, undefined, null)).toEqual(resolveWindow("1y", now));
+	});
+
+	it("can be the default range on Top charts", () => {
+		expect(sanitizeSettings({ defaultRange: "all_time" }).defaultRange).toBe("all_time");
+		expect(sanitizeSettings({ defaultRange: "forever" }).defaultRange).toBe("short_term");
+	});
+});
+

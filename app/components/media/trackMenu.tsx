@@ -1,5 +1,4 @@
 import { ChartNoAxesColumn, Copy, Disc3, ExternalLink, Headphones, ListPlus, Mic2 } from "lucide-react";
-import { findTrack } from "../../analytics/entities";
 import { useHistory } from "../../history/store";
 import { useNavigate } from "react-router";
 import { toast } from "../../lib/notify";
@@ -7,7 +6,7 @@ import { openExternal } from "../../lib/platform";
 import { usePreview } from "../../player/preview";
 import { usePlayer } from "../../player/store";
 import type { Track } from "../../spotify/types";
-import { openEntity } from "../history/sheetStore";
+import { openTrackStats } from "../history/openTrack";
 import type { MenuItem } from "../ui/Menu";
 
 /** Actions offered in every track's "more" menu. */
@@ -16,12 +15,7 @@ export function useTrackMenuItems(track: Track): MenuItem[] {
 	const addToQueue = usePlayer((s) => s.addToQueue);
 	const preview = usePreview((s) => s.open);
 	const hasHistory = useHistory((s) => Boolean(s.dataset?.ts.length));
-	const showStats = () => {
-		const ds = useHistory.getState().dataset;
-		const ref = ds ? findTrack(ds, track.uri, track.name, track.artists[0]?.name) : null;
-		if (ref) openEntity({ ref });
-		else toast("Not in your listening history yet", { description: "Plays are saved while the app runs, or import your Spotify history." });
-	};
+	const showStats = () => void openTrackStats(track);
 	return [
 		...(hasHistory && track.kind === "track" ? [{ label: "Your listening stats", icon: <ChartNoAxesColumn />, onSelect: showStats }] : []),
 		{ label: "Play 30-second preview", icon: <Headphones />, onSelect: () => preview(track) },

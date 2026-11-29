@@ -7,6 +7,7 @@ import { ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
+import { openEntity } from "../components/history/sheetStore";
 import { FLAG } from "../history/dataset";
 import { useHistory } from "../history/store";
 import { dayLabel, formatDuration, formatListening, formatTime } from "../lib/format";
@@ -37,11 +38,12 @@ export default function Recent() {
 
 	const log = useMemo(() => {
 		if (!dataset) return [];
-		const out: { ts: number; name: string; artist: string; ms: number; estimated: boolean; skipped: boolean }[] = [];
+		const out: { ts: number; track: number; name: string; artist: string; ms: number; estimated: boolean; skipped: boolean }[] = [];
 		for (let i = dataset.ts.length - 1; i >= 0 && out.length < 300; i--) {
 			const t = dataset.tracks[dataset.track[i]];
 			out.push({
 				ts: dataset.ts[i],
+				track: dataset.track[i],
 				name: t.n,
 				artist: dataset.artists[t.a],
 				ms: dataset.ms[i],
@@ -142,7 +144,13 @@ export default function Recent() {
 							{log.map((row, i) => (
 								<tr key={`${row.ts}-${i}`} className="border-b border-line last:border-0 hover:bg-surface-2">
 									<td className="max-w-0 px-4 py-2.5">
-										<p className="truncate font-semibold text-fg">{row.name}</p>
+										<button
+											type="button"
+											onClick={() => openEntity({ ref: { kind: "track", track: row.track } })}
+											className="block max-w-full truncate text-left font-semibold text-fg underline-offset-2 hover:underline focus-visible:underline"
+										>
+											{row.name}
+										</button>
 										<p className="truncate text-muted">{row.artist}</p>
 									</td>
 									<td className="hidden px-4 py-2.5 whitespace-nowrap text-muted sm:table-cell">

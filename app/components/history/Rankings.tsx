@@ -65,13 +65,19 @@ export function Rankings({
 	range,
 	rangeLabel,
 	now,
+	fixedKind,
+	className,
 }: {
 	ds: Dataset;
 	range: Range;
 	rangeLabel: string;
 	now: number;
+	/** Show only this kind (no Songs/Artists/Albums switch). */
+	fixedKind?: EntityKind;
+	className?: string;
 }) {
-	const kind = useRankPrefs((s) => s.kind);
+	const savedKind = useRankPrefs((s) => s.kind);
+	const kind = fixedKind ?? savedKind;
 	const sort = useRankPrefs((s) => s.sort);
 	const setPrefs = useRankPrefs((s) => s.set);
 	const [query, setQuery] = useState("");
@@ -102,7 +108,7 @@ export function Rankings({
 	const top = Math.max(1, ...visible.map((r) => (byTime ? r.ms : r.streams)));
 
 	return (
-		<section aria-labelledby="rankings-heading" className="card mt-6 p-5 sm:p-6">
+		<section aria-labelledby="rankings-heading" className={cn("card p-5 sm:p-6", className ?? "mt-6")}>
 			<div className="mb-4 flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h3 id="rankings-heading" className="font-bold text-fg">
@@ -113,7 +119,7 @@ export function Rankings({
 						cover all your history. Select one for its stats.
 					</p>
 				</div>
-				<Segmented size="sm" label="Show" value={kind} onChange={(v) => setPrefs({ kind: v })} options={KINDS} />
+				{fixedKind ? null : <Segmented size="sm" label="Show" value={kind} onChange={(v) => setPrefs({ kind: v })} options={KINDS} />}
 			</div>
 			<div className="mb-3 flex flex-wrap items-center gap-2">
 				<label className="relative min-w-0 flex-1 basis-56">

@@ -13,7 +13,8 @@ import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { formatDuration, formatNumber, formatPercent } from "../lib/format";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../settings/store";
+import { AllTime } from "../components/history/AllTime";
+import { useSettings, type DefaultRange } from "../settings/store";
 import { useTopArtists, useTopTracks } from "../spotify/queries";
 import { TIME_RANGES, type TimeRange } from "../spotify/types";
 
@@ -27,21 +28,28 @@ const KINDS = [
 
 const LONGER: Record<TimeRange, TimeRange | null> = { short_term: "medium_term", medium_term: "long_term", long_term: null };
 
+type TopRange = DefaultRange;
+const RANGE_OPTIONS: { value: TopRange; label: string; ariaLabel: string }[] = [
+	...TIME_RANGES.map((r) => ({ value: r.value as TopRange, label: r.short, ariaLabel: r.label })),
+	{ value: "all_time", label: "All time", ariaLabel: "All time, from your listening history" },
+];
+
 export default function Top() {
 	const { kind } = useParams();
 	const defaultRange = useSettings((s) => s.defaultRange);
-	const [range, setRange] = useState<TimeRange>(defaultRange);
+	const [range, setRange] = useState<TopRange>(defaultRange);
 	if (!KINDS.some((k) => k.id === kind)) return <Navigate to="/top/tracks" replace />;
 	const current = KINDS.find((k) => k.id === kind)!;
-	const rangeLabel = (TIME_RANGES.find((r) => r.value === range) ?? TIME_RANGES[0]).label;
+	const allTime = range === "all_time";
+	const rangeLabel = allTime ? "All time" : (TIME_RANGES.find((r) => r.value === range) ?? TIME_RANGES[0]).label;
 
 	return (
 		<Page title={`Top ${current.label.toLowerCase()}`}>
 			<PageHeader
 				eyebrow="Top charts"
 				title={`Your top ${current.label.toLowerCase()}`}
-				description={`Ranked by Spotify from your listening · ${rangeLabel.toLowerCase()}`}
-				actions={<Segmented label="Time range" value={range} onChange={setRange} options={TIME_RANGES.map((r) => ({ value: r.value, label: r.short, ariaLabel: r.label }))} />}
+				description={allTime ? "Every listen since your first, from your listening history" : `Ranked by Spotify from your listening · ${rangeLabel.toLowerCase()}`}
+				actions={<Segmented label="Time range" value={range} onChange={setRange} options={RANGE_OPTIONS} />}
 			>
 				<nav aria-label="Chart type" className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
 					{KINDS.map(({ id, label, icon: Icon }) => (
@@ -61,7 +69,17 @@ export default function Top() {
 					))}
 				</nav>
 			</PageHeader>
-			{kind === "tracks" ? <TopTracks range={range} /> : kind === "artists" ? <TopArtists range={range} /> : kind === "albums" ? <TopAlbums range={range} /> : <TopGenres range={range} />}
+			{range === "all_time" ? (
+				<AllTime kind={current.id} />
+			) : kind === "tracks" ? (
+				<TopTracks range={range} />
+			) : kind === "artists" ? (
+				<TopArtists range={range} />
+			) : kind === "albums" ? (
+				<TopAlbums range={range} />
+			) : (
+				<TopGenres range={range} />
+			)}
 		</Page>
 	);
 }

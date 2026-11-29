@@ -82,9 +82,10 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	const shown = more.key === rangeKey ? more.shown : PAGE;
 	const setShown = (update: (n: number) => number) => setMore({ key: rangeKey, shown: update(shown) });
 
+	const firstPlay = ds.ts.length ? ds.ts[0] : null;
 	const w = useMemo(
-		() => resolveWindow(rangeId, now, { from: customFrom, to: customTo }),
-		[rangeId, now, customFrom, customTo],
+		() => resolveWindow(rangeId, now, { from: customFrom, to: customTo }, firstPlay),
+		[rangeId, now, customFrom, customTo, firstPlay],
 	);
 	const deferred = useDeferredValue(w);
 	const stale = deferred !== w;
@@ -124,7 +125,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	const t = data.totals;
 	const p = data.previous;
 	const delta = (a: number, b: number) =>
-		b > 0 && rangeId !== "custom" ? { value: (a - b) / b, label: "vs the period before" } : null;
+		b > 0 && rangeId !== "custom" && rangeId !== "all" ? { value: (a - b) / b, label: "vs the period before" } : null;
 	const days = Math.max(1, (deferred.to - deferred.from) / 86_400_000);
 	const columns: Column[] = data.series.map((pt, i) => ({
 		key: String(pt.t),

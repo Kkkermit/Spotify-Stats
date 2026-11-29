@@ -363,3 +363,43 @@ export function findTrack(ds: Dataset, uri: string | null, name: string, artist?
 	}
 	return findEntity(ds, "track", name, artist);
 }
+
+export interface GenreShare {
+	name: string;
+	/** Listening time of the artists tagged with it. */
+	ms: number;
+	streams: number;
+	/** How many of those artists. */
+	artists: number;
+	/** Share of the listening time of artists with any genre (0-1). */
+	share: number;
+}
+
+/**
+ * Your genres, weighted by how much you listened to each artist (Spotify tags artists, not
+ * songs). Artists without genre data are left out of the shares.
+ */
+export function genreShares(artists: EntityRow[], genresByName: Map<string, string[]>, limit = 15): { genres: GenreShare[]; coveredMs: number; totalMs: number } {
+	const map = new Map<string, GenreShare>();
+	let coveredMs = 0;
+	let totalMs = 0;
+	for (const a of artists) {
+		totalMs += a.ms;
+		const genres = genresByName.get(a.name);
+		if (!genres?.length) continue;
+		coveredMs += a.ms;
+		for (const g of new Set(genres.map((x) => x.trim().toLowerCase()).filter(Boolean))) {
+			const row = map.get(g) ?? { name: g, ms: 0, streams: 0, artists: 0, share: 0 };
+			row.ms += a.ms;
+			row.streams += a.streams;
+			row.artists++;
+			map.set(g, row);
+		}
+	}
+	const genres = [...map.values()]
+		.sort((x, y) => y.ms - x.ms || y.artists - x.artists || x.name.localeCompare(y.name))
+		.slice(0, limit)
+		.map((g) => ({ ...g, share: coveredMs ? g.ms / coveredMs : 0 }));
+	return { genres, coveredMs, totalMs };
+}
+

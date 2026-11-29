@@ -8,6 +8,8 @@ export type AccentId = "lime" | "emerald" | "mint" | "white";
 export type MotionPref = "system" | "full" | "reduced";
 /** Flowing album-colour background: in full screen only, everywhere, or never. */
 export type AlbumBackground = "fullscreen" | "always" | "off";
+/** Top charts' starting range: one of Spotify's, or all time from your listening history. */
+export type DefaultRange = TimeRange | "all_time";
 
 export interface Settings {
 	theme: ThemeId;
@@ -27,7 +29,7 @@ export interface Settings {
 	performance: boolean;
 	desktopEffect: DesktopEffect;
 	closeToTray: boolean;
-	defaultRange: TimeRange;
+	defaultRange: DefaultRange;
 	previewVolume: number;
 	/** User-supplied Spotify Client ID (public identifier, not a secret). */
 	clientId: string;
@@ -102,7 +104,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 		performance: bool(r.performance, d.performance),
 		desktopEffect: pick(r.desktopEffect, ["mica", "acrylic", "none"], d.desktopEffect),
 		closeToTray: bool(r.closeToTray, d.closeToTray),
-		defaultRange: pick(r.defaultRange, ["short_term", "medium_term", "long_term"], d.defaultRange),
+		defaultRange: pick(r.defaultRange, ["short_term", "medium_term", "long_term", "all_time"], d.defaultRange),
 		previewVolume: num(r.previewVolume, 0, 1, d.previewVolume),
 		clientId: typeof r.clientId === "string" && r.clientId.length <= 64 ? r.clientId.trim() : d.clientId,
 		sidebarCollapsed: bool(r.sidebarCollapsed, d.sidebarCollapsed),

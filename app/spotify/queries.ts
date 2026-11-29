@@ -13,7 +13,8 @@ export const queryClient = new QueryClient({
 			gcTime: 15 * 60_000,
 			refetchOnWindowFocus: false,
 			retry: (failureCount, error) => {
-				if (error instanceof SpotifyError && [401, 403, 404].includes(error.status)) return false;
+				// The client already waited out any Retry-After it could; asking again sooner won't help.
+				if (error instanceof SpotifyError && [401, 403, 404, 429].includes(error.status)) return false;
 				return failureCount < 1;
 			},
 		},

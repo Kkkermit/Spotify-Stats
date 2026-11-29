@@ -3,10 +3,20 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { enterDemo, signOut } from "./auth";
+import { SpotifyError } from "./client";
 import { getMyPlaylists } from "./endpoints";
-import { usePlaylistItems } from "./queries";
+import { queryClient, usePlaylistItems } from "./queries";
 
 afterEach(() => signOut());
+
+describe("queryClient", () => {
+	it("doesn't retry a rate-limited request the client already gave up on", () => {
+		const retry = queryClient.getDefaultOptions().queries?.retry;
+		if (typeof retry !== "function") throw new Error("expected a retry function");
+		expect(retry(0, new SpotifyError("API rate limit exceeded", 429, "rate_limited"))).toBe(false);
+		expect(retry(0, new SpotifyError("Bad gateway", 502, "server"))).toBe(true);
+	});
+});
 
 describe("usePlaylistItems", () => {
 	it("starts another playlist's progress from zero, not where the last one finished", async () => {

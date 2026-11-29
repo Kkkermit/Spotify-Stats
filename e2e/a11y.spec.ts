@@ -74,7 +74,7 @@ test.describe("every theme, see-through or not, with any accent", () => {
 				}
 
 				// Still on Settings: the focus ring stands out from the page and the card around it,
-				// whatever the accent (WCAG 1.4.11; on Light a pale accent once made it 1.8:1).
+				// whatever the accent (WCAG 1.4.11).
 				const radio = page.getByRole("radiogroup", { name: "Theme" }).locator('[aria-checked="true"]');
 				await radio.focus();
 				// Off and back on with the keyboard, so the ring shows (:focus-visible).

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y } from "./helpers";
+import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y } from "./helpers";
 
 /** Right-click menu and the developer log (errors, network, events, system). */
 
@@ -9,8 +9,7 @@ desktopOnlyUnlessAllSizes();
 const devlog = (page: Page) => page.getByRole("dialog", { name: "Developer log" });
 
 test("right-click shows the app's menu; text fields and Shift keep the normal one", async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem("ss.demo", "true"));
-	await page.goto("/");
+	await enterDemo(page);
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 	await page.mouse.click(700, 400, { button: "right" });
 	const menu = page.getByRole("menu", { name: "Menu" });
@@ -30,7 +29,6 @@ test("right-click shows the app's menu; text fields and Shift keep the normal on
 	await page.locator("#global-search").click({ button: "right" });
 	await expect(menu).toBeHidden();
 
-	// Keyboard shortcuts from the menu opens the shortcuts list.
 	await page.mouse.click(700, 400, { button: "right" });
 	await menu.getByRole("menuitem", { name: /^Keyboard shortcuts/ }).click();
 	await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
@@ -73,7 +71,6 @@ test("the developer log shows every API call with endpoint, status and data, and
 	await devlog(page).getByRole("radio", { name: "System" }).click();
 	await expect(devlog(page).getByText("signed-in", { exact: true })).toBeVisible();
 
-	// Ctrl + Shift + L toggles it.
 	await page.keyboard.press("Control+Shift+L");
 	await expect(devlog(page)).toBeHidden();
 	await page.keyboard.press("Control+Shift+L");
@@ -95,8 +92,7 @@ test("a failed request is one click from its details [all sizes]", async ({ page
 });
 
 test("All time on Top charts adds up the whole history, and songs open their stats", async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem("ss.demo", "true"));
-	await page.goto("/top/tracks");
+	await enterDemo(page, "/top/tracks");
 	await page.getByRole("radio", { name: /All time/ }).click();
 	await expect(page.getByText(/Everything from your first listen on/)).toBeVisible();
 	const summary = page.getByRole("region", { name: "All-time summary" });

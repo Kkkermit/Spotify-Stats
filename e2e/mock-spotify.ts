@@ -16,7 +16,6 @@ export interface Scenario {
 	empty?: boolean;
 	/** Playlist sizes (first playlist gets the first size, etc.). */
 	playlistSizes?: number[];
-	likedSize?: number;
 	/** Track/artist/playlist names carry hostile strings. */
 	hostile?: boolean;
 	/** Use the legacy `/playlists/{id}/tracks` endpoint (the new `/items` path 404s). */
@@ -27,17 +26,18 @@ export interface Scenario {
 	rateLimit?: Record<string, number>;
 	/** Abort every API request (no network). */
 	offline?: boolean;
-	/** Player behaviour. */
+	/** The account has Premium (default true); without it player commands answer 403. */
 	premium?: boolean;
+	/** Spotify Connect devices (default: one active "Test PC"). */
 	devices?: { id: string; name: string; type: string; is_active: boolean }[];
-	/** Token endpoint behaviour. */
+	/** "revoked": refreshing the access token fails with invalid_grant. */
 	refresh?: "ok" | "revoked";
 	/** Stored access token is already expired at start. */
 	expired?: boolean;
 	/** Extra latency for API responses (ms). */
 	latency?: number;
 	/** What LRCLIB returns for every track. */
-	lyrics?: "word" | "line" | "plain" | "instrumental" | "missing" | "error" | "hostile";
+	lyrics?: "word" | "line" | "plain" | "instrumental" | "missing" | "hostile";
 	/** LRCLIB answers 500 this many times before answering normally. */
 	lyricsFailures?: number;
 	/** LRCLIB answers 503 (busy) this many times before answering normally. */
@@ -64,7 +64,7 @@ export interface MockLog {
 }
 
 /** Line-synced test lyrics. The fake player starts paused at 0:30, on "Sing it from the top". */
-export const LINE_LRC = [
+const LINE_LRC = [
 	"[00:20.00]Earlier line",
 	"[00:26.00]Warm up the room",
 	"[00:30.00]Sing it from the top",
@@ -75,7 +75,7 @@ export const LINE_LRC = [
 ].join("\n");
 
 /** Word-synced test lyrics (LRCLIB Lyricsfile): one word per second from 0:30. */
-export const WORD_LYRICSFILE = `version: '1.0'
+const WORD_LYRICSFILE = `version: '1.0'
 metadata:
   title: Track 1
   artist: Artist 1
@@ -239,7 +239,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 		const url = new URL(req.url());
 		const headers = req.headers();
 		log.lyricsRequests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams), client: headers["lrclib-client"] ?? null, auth: headers["authorization"] ?? null, cookie: headers["cookie"] ?? null });
-		if (s.lyrics === "error" || lyricsFailures > 0) {
+		if (lyricsFailures > 0) {
 			lyricsFailures -= 1;
 			return json(route, { message: "Internal error", name: "UnknownError", statusCode: 500 }, 500);
 		}
@@ -320,7 +320,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				return json(route, paged(items, url, `/playlists/${seg[1]}/${seg[2]}`, 100));
 			}
 			if (path === "/me/tracks") {
-				const n = empty ? 0 : (s.likedSize ?? 120);
+				const n = empty ? 0 : 120;
 				return json(route, paged(Array.from({ length: n }, (_, i) => ({ added_at: new Date(Date.UTC(2024, 0, 1) - i * 3_600_000).toISOString(), track: track(i) })), url, "/me/tracks"));
 			}
 			if (path === "/me/albums") return json(route, paged(empty ? [] : cat.tracks.slice(0, 12).map((t) => ({ added_at: "2024-01-01T00:00:00Z", album: t.album })), url, "/me/albums"));
@@ -330,7 +330,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				return a ? json(route, a) : json(route, { error: { status: 404, message: "Resource not found" } }, 404);
 			}
 			if (seg[0] === "artists" && seg[2] === "albums") {
-				// Like Spotify's Development Mode since 2026: page sizes over 10 are refused.
+				// Like Spotify's Development Mode: page sizes over 10 are refused.
 				if (Number(url.searchParams.get("limit") ?? 20) > 10) return json(route, { error: { status: 400, message: "Invalid limit" } }, 400);
 				return json(route, { items: empty ? [] : cat.tracks.filter((t) => t.artists[0].id === seg[1]).slice(0, 5).map((t) => t.album), next: null });
 			}

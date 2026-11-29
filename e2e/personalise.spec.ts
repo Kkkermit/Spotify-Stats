@@ -50,7 +50,6 @@ test.describe("accent colour", () => {
 		await expect(group.getByRole("radio")).toHaveCount(10);
 		await group.getByRole("radio", { name: "Blue" }).click();
 		await expect.poll(() => cssVar(page, "--accent")).toBe("#4dabf7");
-		// Arrow keys move along the colours.
 		await page.keyboard.press("ArrowRight");
 		await expect(group.getByRole("radio", { name: "Purple" })).toHaveAttribute("aria-checked", "true");
 		await expect(group.getByRole("radio", { name: "Purple" })).toBeFocused();

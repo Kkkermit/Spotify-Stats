@@ -7,7 +7,6 @@ import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers
  * "Start Spotify hidden automatically" in the desktop app, end to end: the web build runs with
  * a fake Tauri bridge (fake-desktop.ts) so IS_DESKTOP is true, and a fake Spotify Connect where
  * this PC's Spotify only comes online a few seconds after `spotify_launch_hidden` was called.
- * Runs on the desktop project unless the title says [all sizes].
  */
 
 desktopOnlyUnlessAllSizes();
@@ -149,7 +148,7 @@ test.describe("Play with nothing to play on", () => {
 	});
 
 	test("mashing Play five times moves playback and plays once", async ({ page }) => {
-		// Every queued press replays its own transfer + play once Spotify is online.
+		// Queued presses don't each replay a transfer and a play once Spotify is online.
 		const ctx = await setup(page);
 		for (let i = 0; i < 5; i++) await playButton(page).click();
 		await expect(pauseButton(page)).toBeVisible({ timeout: 15_000 });
@@ -213,10 +212,9 @@ test.describe("Play with nothing to play on", () => {
 	});
 
 	test("after signing out and back in during the wait, Play still works", async ({ page }) => {
-		// The first session's wait is shared with the new session's Play and reports
-		// "cancelled", so Play silently does nothing (no playback, no banner).
-		// The first device poll after the launch takes 8 s, so session 1's wait is still running
-		// when session 2 presses Play; this PC comes online 7 s after the launch.
+		// Session 1's wait is still running when session 2 presses Play (the first device poll
+		// after the launch takes 8 s; this PC comes online 7 s after the launch). Joining that
+		// wait would end "cancelled" and leave Play silently doing nothing.
 		const ctx = await setup(page, { connect: { pcOnlineAfterMs: 7_000, slowDevicesAfterLaunch: { ms: 8_000, count: 1 } } });
 		await playButton(page).click();
 		await expect.poll(() => ctx.desktop.launches.length).toBe(1);
@@ -236,8 +234,8 @@ test.describe("Play with nothing to play on", () => {
 	});
 
 	test("if Spotify quits soon after starting, Play starts it again", async ({ page }) => {
-		// The 30 s cooldown also applies after Spotify came online and went away again, so Play
-		// waits 25 s for an app that isn't running and then says it "hasn't come online".
+		// Spotify came online, then quit: the 30 s cooldown mustn't hold Play back, or it would
+		// wait 25 s for an app that isn't running and then say it "hasn't come online".
 		const ctx = await setup(page);
 		await playButton(page).click();
 		await expect(pauseButton(page)).toBeVisible({ timeout: 15_000 });

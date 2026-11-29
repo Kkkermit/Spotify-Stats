@@ -85,7 +85,7 @@ test.describe("lyrics", () => {
 		await expect(activeLine(page)).toHaveText("one two three");
 		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Play", exact: true }).click();
 		// Watch "one" every frame from the moment it finishes: it must go straight to the sung
-		// colour and stay there (it used to dip back to the unsung colour, then fade up).
+		// colour and stay there, never dipping back to the unsung colour and fading up.
 		const samples = await page.evaluate(
 			() =>
 				new Promise<string[]>((resolve) => {

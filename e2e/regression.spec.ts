@@ -3,8 +3,8 @@ import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
- * Regressions from the race-condition and slow-network pass: saves that outlive their page, two
- * tabs sharing storage, the device going offline, and focus while a page is still arriving.
+ * Races and slow networks: saves that outlive their page, two tabs sharing storage, the device
+ * going offline, and focus while a page is still arriving.
  */
 
 desktopOnlyUnlessAllSizes();

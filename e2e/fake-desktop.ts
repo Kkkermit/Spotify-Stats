@@ -16,18 +16,18 @@ import type { Page, Route } from "@playwright/test";
 export type LaunchBehaviour = "ok" | "not_installed" | "error" | "slow";
 
 export interface FakeDesktopOptions {
-	/** What `spotify_launch_hidden` does (default "ok"). Can be changed later with `setLaunch`. */
+	/** What `spotify_launch_hidden` does (default "ok"). */
 	launch?: LaunchBehaviour;
 	/** For "slow": how long the command takes before it succeeds (ms). */
 	launchDelayMs?: number;
 }
 
-export interface TauriCall {
+interface TauriCall {
 	cmd: string;
 	args: unknown;
 }
 
-export interface LaunchRecord {
+interface LaunchRecord {
 	/** Node-side time the command was received (ms). */
 	at: number;
 	behaviour: LaunchBehaviour;
@@ -42,12 +42,10 @@ export interface FakeDesktop {
 	unknown: () => Promise<string[]>;
 	/** Emit a backend event (like `app.emit` in Rust) to the page's listeners. Returns how many ran. */
 	emit: (event: string, payload: unknown) => Promise<number>;
-	/** Change what `spotify_launch_hidden` does from now on. */
-	setLaunch: (behaviour: LaunchBehaviour, delayMs?: number) => Promise<void>;
 }
 
 /** The error message the Rust command returns when spawning Spotify fails. */
-export const LAUNCH_ERROR = "Couldn't start Spotify: Access is denied. (os error 5)";
+const LAUNCH_ERROR = "Couldn't start Spotify: Access is denied. (os error 5)";
 
 /** Make the page think it runs inside the Tauri desktop app. Call before page.goto(). */
 export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}): Promise<FakeDesktop> {
@@ -60,12 +58,9 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			type Callback = (data: unknown) => unknown;
 			const w = window as unknown as Record<string, unknown> & {
 				__fakeDesktopLaunched?: (b: string) => Promise<void>;
-				__launchBehaviour: string;
-				__launchDelayMs: number;
 			};
 			const calls: { cmd: string; args: unknown }[] = [];
 			const unknown: string[] = [];
-			const launchCalls: number[] = [];
 			const callbacks = new Map<number, Callback>();
 			const listeners = new Map<string, { eventId: number; handler: number }[]>();
 			let nextCallback = 1;
@@ -74,9 +69,6 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			let nextEventId = 1;
 			w.__tauriCalls = calls;
 			w.__tauriUnknown = unknown;
-			w.__launches = launchCalls;
-			w.__launchBehaviour = launch;
-			w.__launchDelayMs = launchDelayMs;
 
 			const record = (cmd: string, args: unknown) => {
 				// History writes can carry 50k rows; keep only their name.
@@ -113,12 +105,10 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			async function handle(cmd: string, args: Record<string, unknown>): Promise<unknown> {
 				switch (cmd) {
 					case "spotify_launch_hidden": {
-						launchCalls.push(Date.now());
-						const behaviour = w.__launchBehaviour;
-						await w.__fakeDesktopLaunched?.(behaviour);
-						if (behaviour === "not_installed") throw "not_installed";
-						if (behaviour === "error") throw launchError;
-						if (behaviour === "slow") await sleep(w.__launchDelayMs);
+						await w.__fakeDesktopLaunched?.(launch);
+						if (launch === "not_installed") throw "not_installed";
+						if (launch === "error") throw launchError;
+						if (launch === "slow") await sleep(launchDelayMs);
 						return "installer";
 					}
 					case "history_load":
@@ -147,10 +137,6 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 					case "plugin:event|unlisten":
 						unregisterListener(String(args.event), Number(args.eventId));
 						return null;
-					case "plugin:event|emit":
-					case "plugin:event|emit_to":
-						emit(String(args.event), args.payload);
-						return null;
 					case "plugin:webview|set_webview_zoom":
 					case "plugin:opener|open_url":
 						return null;
@@ -162,23 +148,16 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 						return null;
 					}
 					if (name === "is_fullscreen") return fullscreen;
-					if (name.startsWith("is_")) return name === "is_visible" || name === "is_focused" || name === "is_enabled";
-					if (name === "scale_factor") return 1;
-					if (name === "inner_size" || name === "outer_size") return { width: window.innerWidth, height: window.innerHeight };
-					if (name === "inner_position" || name === "outer_position") return { x: 0, y: 0 };
-					if (name === "title") return "Statsify";
-					if (name === "theme") return "dark";
+					if (name === "is_maximized") return false;
 					return null;
 				}
 				unknown.push(cmd);
 				throw `Command ${cmd} not found`;
 			}
 
-			w.isTauri = true;
 			w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener };
 			w.__TAURI_INTERNALS__ = {
 				metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
-				plugins: {},
 				transformCallback(callback?: Callback, once = false) {
 					const id = nextCallback++;
 					callbacks.set(id, (data) => {
@@ -189,13 +168,6 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 				},
 				unregisterCallback(id: number) {
 					callbacks.delete(id);
-				},
-				runCallback(id: number, data: unknown) {
-					callbacks.get(id)?.(data);
-				},
-				callbacks,
-				convertFileSrc(filePath: string, protocol = "asset") {
-					return `http://${protocol}.localhost/${encodeURIComponent(filePath)}`;
 				},
 				invoke(cmd: string, args: Record<string, unknown> = {}) {
 					record(cmd, args);
@@ -212,15 +184,6 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 		unknown: () => page.evaluate(() => (window as unknown as { __tauriUnknown: string[] }).__tauriUnknown.slice()),
 		emit: (event, payload) =>
 			page.evaluate(([e, p]) => (window as unknown as { __tauriEmit: (e: string, p: unknown) => number }).__tauriEmit(e as string, p), [event, payload] as const),
-		setLaunch: (behaviour, delayMs) =>
-			page.evaluate(
-				([b, d]) => {
-					const w = window as unknown as { __launchBehaviour: string; __launchDelayMs: number };
-					w.__launchBehaviour = b as string;
-					if (typeof d === "number") w.__launchDelayMs = d;
-				},
-				[behaviour, delayMs ?? null] as const,
-			),
 	};
 }
 
@@ -246,7 +209,7 @@ export interface ConnectOptions {
 	slowDevicesAfterLaunch?: { ms: number; count: number };
 }
 
-export interface ConnectRequest {
+interface ConnectRequest {
 	at: number;
 	method: string;
 	path: string;
@@ -262,8 +225,6 @@ export interface FakeConnect {
 	transfers: () => { device_ids: string[]; play?: boolean }[];
 	/** Requests to PUT /me/player/play. */
 	plays: () => ConnectRequest[];
-	/** The active device right now. */
-	active: () => string | null;
 	/**
 	 * Bring a device online or take it offline now. For this PC, offline means Spotify quit:
 	 * it comes back `pcOnlineAfterMs` after the next successful launch.
@@ -352,7 +313,7 @@ export async function fakeConnect(page: Page, desktop: FakeDesktop | null, optio
 					return answer(200, { devices: list() });
 				}
 				// Nothing active: Spotify answers 204 No Content.
-				if ((path === "/me/player" || path === "/me/player/currently-playing") && !active) return answer(204);
+				if (path === "/me/player" && !active) return answer(204);
 				return route.fallback();
 			}
 			if (path === "/me/player" && method === "PUT") {
@@ -376,7 +337,6 @@ export async function fakeConnect(page: Page, desktop: FakeDesktop | null, optio
 		requests,
 		transfers: () => requests.filter((r) => r.method === "PUT" && r.path === "/me/player").map((r) => r.body as { device_ids: string[]; play?: boolean }),
 		plays: () => requests.filter((r) => r.method === "PUT" && r.path === "/me/player/play"),
-		active: () => active,
 		setOnline: (device, on) => {
 			if (device.id === THIS_PC.id) pcOverride = { online: on, launches: okLaunches().length };
 			else if (on) online.set(device.id, device);

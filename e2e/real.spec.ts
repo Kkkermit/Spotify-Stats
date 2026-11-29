@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
+import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * Signed-in (real API) code path against a fake Spotify: empty accounts, failures, auth edge
- * cases, hostile data and large libraries. Runs on the desktop project unless noted.
+ * cases, hostile data and large libraries.
  */
 
 desktopOnlyUnlessAllSizes();
@@ -264,9 +264,8 @@ test.describe("resilience", () => {
 	});
 
 	test("a page that fails to load shows a recoverable error screen", async ({ page }) => {
-		await page.addInitScript(() => localStorage.setItem("ss.demo", "true"));
 		await page.route(/\/assets\/Insights-.*\.js$/, (route) => route.abort());
-		await page.goto("/");
+		await enterDemo(page);
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.getByRole("link", { name: "Insights" }).first().click();
 		await expect(page.getByRole("heading", { name: /couldn't load|something went wrong/i })).toBeVisible();

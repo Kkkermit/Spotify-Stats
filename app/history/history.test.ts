@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
 import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
-import { generateDemoDataset } from "./demoHistory";
+import { generateDemoDataset } from "./demo";
 import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
 

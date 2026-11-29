@@ -43,7 +43,7 @@ async function idbDelete(owner: string): Promise<void> {
 }
 
 /** The desktop database holds real accounts; the demo's generated history stays in IndexedDB. */
-export const usesDatabase = (owner: string) => IS_DESKTOP && owner !== "demo";
+const usesDatabase = (owner: string) => IS_DESKTOP && owner !== "demo";
 
 /**
  * Load `owner`'s history, or null if there is none. Throws if storage can't be read, so the

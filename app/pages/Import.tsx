@@ -9,7 +9,7 @@ import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { downloadText, toCsv } from "../history/csv";
 import { FLAG, UNKNOWN, type Dataset } from "../history/dataset";
-import { datasetBytes } from "../history/db";
+import { datasetBytes } from "../history/storage";
 import type { FileResult } from "../history/parse";
 import { kindLabel } from "../history/parse";
 import { cancelImport, importFiles, useHistory, type ImportProgress } from "../history/store";

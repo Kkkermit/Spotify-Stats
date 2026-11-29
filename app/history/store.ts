@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 import { emptyDataset, isValidDataset, type Dataset } from "./dataset";
-import { deleteDataset, loadDataset, saveDataset } from "./db";
+import { deleteDataset, loadDataset, saveDataset } from "./storage";
 import type { FileResult } from "./parse";
 import type { ImportMessage, ImportRequest } from "./import.worker";
 
@@ -72,7 +72,7 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 			if (stored && isValidDataset(stored) && stored.owner === owner) ds = stored;
 			else if (stored) recovered = true;
 			if (!ds && owner === "demo") {
-				const { generateDemoDataset } = await import("./demoHistory");
+				const { generateDemoDataset } = await import("./demo");
 				ds = generateDemoDataset();
 				await saveDataset(ds).catch(() => undefined);
 			}

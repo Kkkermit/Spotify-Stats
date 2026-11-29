@@ -19,7 +19,7 @@ vi.mock("../lib/platform", async (orig) => ({
 const { DatasetBuilder, emptyDataset, FLAG } = await import("./dataset");
 const { diffDatasets, allRows } = await import("./diff");
 const { decodeHistory, sqliteSave } = await import("./sqlite");
-const { loadDataset, saveDataset } = await import("./db");
+const { loadDataset, saveDataset } = await import("./storage");
 const { mutate, useHistory } = await import("./store");
 
 const T0 = Date.UTC(2024, 0, 10, 12);

@@ -15,7 +15,7 @@ vi.mock("../spotify/endpoints", async (orig) => ({
 
 const ep = await import("../spotify/endpoints");
 const { DatasetBuilder, emptyDataset, FLAG } = await import("./dataset");
-const { loadDataset, saveDataset } = await import("./db");
+const { loadDataset, saveDataset } = await import("./storage");
 const { useHistory, mutate } = await import("./store");
 const { mergeRecentPlays, syncRecentPlays } = await import("./sync");
 const { usePlayer } = await import("../player/store");

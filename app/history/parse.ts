@@ -6,14 +6,13 @@
  * - Account data (StreamingHistory_music_*.json / StreamingHistory*.json): last ~year,
  *   minute precision, no URIs.
  * - Video history (Streaming_History_Video_*.json): video podcasts.
- * Podcast and audiobook plays are logged per show, apart from music, so they never skew
- * music stats. Everything else in an export (library, playlists, searches...) is read live
- * from Spotify instead.
+ * Podcast and audiobook plays are logged per show, apart from music, so they never skew music
+ * stats. The rest of an export (library, playlists, searches...) is read live from Spotify.
  */
 import { unzipSync } from "fflate";
-import { FLAG, UNKNOWN_ALBUM, UNKNOWN_ARTIST, type DatasetBuilder, type RawPlay, type SourceInfo, type SourceKind } from "./dataset";
+import { FLAG, UNKNOWN_ALBUM, UNKNOWN_ARTIST, type DatasetBuilder, type SourceInfo, type SourceKind } from "./dataset";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- export records are untrusted JSON, checked field by field
 type Raw = any;
 
 export function normalizePlatform(raw: unknown): string | null {
@@ -28,7 +27,7 @@ export function normalizePlatform(raw: unknown): string | null {
 	if (p.includes("cast") || p.includes("sonos") || p.includes("speaker") || p.includes("echo") || p.includes("alexa") || p.includes("google_home")) return "Speaker / Cast";
 	if (p.includes("tv") || p.includes("tizen") || p.includes("webos") || p.includes("roku")) return "TV";
 	if (p.includes("playstation") || p.includes("xbox") || p.includes("ps4") || p.includes("ps5")) return "Console";
-	if (p.includes("car") || p.includes("tesla") || p.includes("carplay") || p.includes("android auto")) return "Car";
+	if (p.includes("car") || p.includes("tesla")) return "Car";
 	if (p.includes("watch") || p.includes("wear")) return "Watch";
 	return "Other";
 }
@@ -37,7 +36,7 @@ export type ExportKind = "extended" | "account" | "unknown";
 
 export function detectKind(records: unknown): ExportKind {
 	if (!Array.isArray(records) || records.length === 0) return "unknown";
-	const sample = records.find((r) => r && typeof r === "object") as Raw;
+	const sample = records.find((r) => r && typeof r === "object");
 	if (!sample) return "unknown";
 	if ("ts" in sample && "ms_played" in sample) return "extended";
 	if ("endTime" in sample && "msPlayed" in sample) return "account";
@@ -80,77 +79,75 @@ export const LIMITS = {
 	records: 3_000_000,
 };
 
+/** An extended-history record: a song play, or a podcast or audiobook play logged per show. */
+function ingestExtended(r: Raw, builder: DatasetBuilder, result: FileResult): void {
+	const ms = typeof r.ms_played === "number" ? r.ms_played : 0;
+	const ts = Date.parse(str(r.ts) ?? "");
+	const track = str(r.master_metadata_track_name);
+	if (!track) {
+		const audiobook = str(r.audiobook_title) ?? (str(r.audiobook_uri) || str(r.audiobook_chapter_uri) ? "Unknown audiobook" : null);
+		const show = audiobook ?? str(r.episode_show_name);
+		if (show || str(r.episode_name) || str(r.spotify_episode_uri)) {
+			if (builder.addPodcast(ms, ts, show, audiobook ? "audiobook" : "podcast")) result.podcasts++;
+		} else result.ignored++;
+		return;
+	}
+	let flags = 0;
+	if (r.skipped === true || r.reason_end === "fwdbtn") flags |= FLAG.skipped;
+	if (r.shuffle === true) flags |= FLAG.shuffle;
+	if (r.offline === true) flags |= FLAG.offline;
+	if (r.incognito_mode === true) flags |= FLAG.incognito;
+	if (r.reason_end === "trackdone") flags |= FLAG.completed;
+	const uri = str(r.spotify_track_uri);
+	const country = str(r.conn_country);
+	builder.add({
+		ts,
+		ms,
+		track,
+		artist: str(r.master_metadata_album_artist_name) ?? UNKNOWN_ARTIST,
+		album: str(r.master_metadata_album_album_name) ?? UNKNOWN_ALBUM,
+		uri: uri && TRACK_URI.test(uri) ? uri : null,
+		flags,
+		platform: normalizePlatform(r.platform),
+		country: country && COUNTRY.test(country) ? country : null,
+	});
+}
+
+/** An account-data record: a song play (no album, URI or device), or a podcast play. */
+function ingestAccount(r: Raw, builder: DatasetBuilder, result: FileResult): void {
+	const ms = typeof r.msPlayed === "number" ? r.msPlayed : 0;
+	const end = str(r.endTime);
+	if (str(r.podcastName) || str(r.episodeName)) {
+		if (builder.addPodcast(ms, end ? parseAccountTime(end) : undefined, str(r.podcastName))) result.podcasts++;
+		return;
+	}
+	const track = str(r.trackName);
+	if (!track || !end) {
+		result.ignored++;
+		return;
+	}
+	builder.add({
+		ts: parseAccountTime(end),
+		ms,
+		track,
+		artist: str(r.artistName) ?? UNKNOWN_ARTIST,
+		album: UNKNOWN_ALBUM,
+		uri: null,
+		flags: 0,
+		platform: null,
+		country: null,
+	});
+}
+
 export function ingestRecords(name: string, records: unknown, builder: DatasetBuilder): FileResult {
 	const kind = detectKind(records);
 	const result: FileResult = { ...emptyResult(name), kind };
 	if (kind === "unknown" || !Array.isArray(records)) return result;
 	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced, rejected: builder.rejected, podDup: builder.podcastDuplicates };
-
-	for (const r of records as Raw[]) {
-		if (builder.added >= LIMITS.records) {
-			result.ignored++;
-			continue;
-		}
-		if (!r || typeof r !== "object") {
-			result.ignored++;
-			continue;
-		}
-		if (kind === "extended") {
-			const ms = typeof r.ms_played === "number" ? r.ms_played : 0;
-			const track = str(r.master_metadata_track_name);
-			if (!track) {
-				const audiobook = str(r.audiobook_title) ?? (str(r.audiobook_uri) || str(r.audiobook_chapter_uri) ? "Unknown audiobook" : null);
-				const show = audiobook ?? str(r.episode_show_name);
-				if (show || str(r.episode_name) || str(r.spotify_episode_uri)) {
-					if (builder.addPodcast(ms, Date.parse(str(r.ts) ?? ""), show, audiobook ? "audiobook" : "podcast")) result.podcasts++;
-				} else result.ignored++;
-				continue;
-			}
-			let flags = 0;
-			if (r.skipped === true || r.reason_end === "fwdbtn") flags |= FLAG.skipped;
-			if (r.shuffle === true) flags |= FLAG.shuffle;
-			if (r.offline === true) flags |= FLAG.offline;
-			if (r.incognito_mode === true) flags |= FLAG.incognito;
-			if (r.reason_end === "trackdone") flags |= FLAG.completed;
-			const uri = str(r.spotify_track_uri);
-			const country = str(r.conn_country);
-			const play: RawPlay = {
-				ts: Date.parse(str(r.ts) ?? ""),
-				ms,
-				track,
-				artist: str(r.master_metadata_album_artist_name) ?? UNKNOWN_ARTIST,
-				album: str(r.master_metadata_album_album_name) ?? UNKNOWN_ALBUM,
-				uri: uri && TRACK_URI.test(uri) ? uri : null,
-				flags,
-				platform: normalizePlatform(r.platform),
-				country: country && COUNTRY.test(country) ? country : null,
-			};
-			builder.add(play);
-		} else {
-			const ms = typeof r.msPlayed === "number" ? r.msPlayed : 0;
-			if (str(r.podcastName) || str(r.episodeName)) {
-				const end = str(r.endTime);
-				if (builder.addPodcast(ms, end ? parseAccountTime(end) : undefined, str(r.podcastName))) result.podcasts++;
-				continue;
-			}
-			const track = str(r.trackName);
-			const end = str(r.endTime);
-			if (!track || !end) {
-				result.ignored++;
-				continue;
-			}
-			builder.add({
-				ts: parseAccountTime(end),
-				ms,
-				track,
-				artist: str(r.artistName) ?? UNKNOWN_ARTIST,
-				album: UNKNOWN_ALBUM,
-				uri: null,
-				flags: 0,
-				platform: null,
-				country: null,
-			});
-		}
+	for (const r of records) {
+		if (builder.added >= LIMITS.records || !r || typeof r !== "object") result.ignored++;
+		else if (kind === "extended") ingestExtended(r, builder, result);
+		else ingestAccount(r, builder, result);
 	}
 	result.upgraded = builder.replaced - before.replaced;
 	result.added = builder.added - before.added - result.upgraded;

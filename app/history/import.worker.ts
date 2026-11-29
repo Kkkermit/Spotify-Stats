@@ -18,75 +18,78 @@ export type ImportMessage =
 
 const post = (msg: ImportMessage, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(msg, transfer);
 const decoder = new TextDecoder();
+const NOT_FOUND_HINT = "Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it.";
+
+interface Job {
+	/** File name without the folders a zip keeps it in. */
+	name: string;
+	load: () => Promise<string>;
+}
+
+/** Expand zips into one job per history file, enforcing the size limits before reading any. */
+async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileResult[] }> {
+	const jobs: Job[] = [];
+	const tooBig: FileResult[] = [];
+	let totalBytes = 0;
+	const fits = (name: string, size: number, limit: number) => {
+		if (size > limit || totalBytes + size > LIMITS.totalBytes) {
+			tooBig.push(emptyResult(name, "File is too large to import"));
+			return false;
+		}
+		totalBytes += size;
+		return true;
+	};
+	for (const file of files) {
+		const lower = file.name.toLowerCase();
+		if (lower.endsWith(".zip")) {
+			if (file.size > LIMITS.totalBytes) {
+				tooBig.push(emptyResult(file.name, "File is too large to import"));
+				continue;
+			}
+			const data = new Uint8Array(await file.arrayBuffer());
+			for (const entry of zipEntries(data).filter((e) => isHistoryFile(e.name))) {
+				if (!fits(entry.name, entry.size, LIMITS.fileBytes)) continue;
+				jobs.push({
+					name: entry.name.split("/").pop() ?? entry.name,
+					load: async () => {
+						const bytes = readZipEntry(data, entry.name);
+						if (!bytes) throw new Error("Could not read this file from the zip");
+						return decoder.decode(bytes);
+					},
+				});
+			}
+		} else if (lower.endsWith(".json") && fits(file.name, file.size, LIMITS.fileBytes)) {
+			jobs.push({ name: file.name.split("/").pop() ?? file.name, load: () => file.text() });
+		}
+	}
+	return { jobs, tooBig };
+}
 
 self.onmessage = async (event: MessageEvent<ImportRequest>) => {
 	try {
 		const { files, base } = event.data;
-		const builder = new DatasetBuilder(base);
-		const results: FileResult[] = [];
-
-		// Expand zips into a flat list of (name, loader) jobs, enforcing size limits up front.
-		const jobs: { name: string; load: () => Promise<string> }[] = [];
-		const skipped: FileResult[] = [];
-		let totalBytes = 0;
-		const tooBig = (name: string) => skipped.push(emptyResult(name, "File is too large to import"));
-		for (const file of files) {
-			const lower = file.name.toLowerCase();
-			if (lower.endsWith(".zip")) {
-				if (file.size > LIMITS.totalBytes) {
-					tooBig(file.name);
-					continue;
-				}
-				const data = new Uint8Array(await file.arrayBuffer());
-				for (const entry of zipEntries(data).filter((e) => isHistoryFile(e.name))) {
-					if (entry.size > LIMITS.fileBytes || totalBytes + entry.size > LIMITS.totalBytes) {
-						tooBig(entry.name);
-						continue;
-					}
-					totalBytes += entry.size;
-					jobs.push({
-						name: entry.name,
-						load: async () => {
-							const bytes = readZipEntry(data, entry.name);
-							if (!bytes) throw new Error("Could not read this file from the zip");
-							return decoder.decode(bytes);
-						},
-					});
-				}
-			} else if (lower.endsWith(".json")) {
-				if (file.size > LIMITS.fileBytes || totalBytes + file.size > LIMITS.totalBytes) {
-					tooBig(file.name);
-					continue;
-				}
-				totalBytes += file.size;
-				jobs.push({ name: file.name, load: () => file.text() });
-			}
-		}
-		results.push(...skipped);
-		if (jobs.length === 0 && skipped.length) {
-			post({ type: "error", message: "These files are larger than any real Spotify export, so they were not imported." });
-			return;
-		}
+		const { jobs, tooBig } = await collectJobs(files);
 		if (jobs.length === 0) {
-			post({ type: "error", message: "No streaming history files found. Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it." });
+			const message = tooBig.length ? "These files are larger than any real Spotify export, so they were not imported." : `No streaming history files found. ${NOT_FOUND_HINT}`;
+			post({ type: "error", message });
 			return;
 		}
 
-		for (let i = 0; i < jobs.length; i++) {
-			const job = jobs[i];
-			post({ type: "progress", file: job.name.split("/").pop() ?? job.name, index: i, count: jobs.length, plays: builder.added });
-			const short = job.name.split("/").pop() ?? job.name;
+		const builder = new DatasetBuilder(base);
+		const results: FileResult[] = [...tooBig];
+		for (const [index, job] of jobs.entries()) {
+			post({ type: "progress", file: job.name, index, count: jobs.length, plays: builder.added });
 			try {
 				const records: unknown = JSON.parse(await job.load());
-				results.push(ingestRecords(short, records, builder));
+				results.push(ingestRecords(job.name, records, builder));
 			} catch (err) {
 				// One unreadable file never aborts the rest of the import.
-				results.push(emptyResult(short, err instanceof Error ? err.message : "Unreadable file"));
+				results.push(emptyResult(job.name, err instanceof Error ? err.message : "Unreadable file"));
 			}
 		}
 
 		if (builder.netAdded === 0 && builder.replaced === 0 && !results.some((r) => r.kind !== "unknown")) {
-			post({ type: "error", message: "No listening history was found in these files. Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it." });
+			post({ type: "error", message: `No listening history was found in these files. ${NOT_FOUND_HINT}` });
 			return;
 		}
 		for (const source of importSources(results, Date.now())) builder.addSource(source);

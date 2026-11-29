@@ -1,10 +1,9 @@
 /**
  * Listening history, stored column-wise for low memory use.
  *
- * A heavy listener's lifetime export can hold 200k+ plays. As objects that is ~40 MB of heap;
- * as typed arrays plus interned string tables it is ~4 MB, and full-history analytics run in
- * a few milliseconds because they are tight loops over contiguous memory.
- * Plays are kept sorted by `ts` so date ranges are a binary search away.
+ * A heavy listener's lifetime export can hold 200k+ plays: ~40 MB of heap as objects, ~4 MB as
+ * typed arrays plus interned string tables, and full-history analytics become tight loops over
+ * contiguous memory. Plays are kept sorted by `ts` so date ranges are a binary search away.
  */
 
 export const FLAG = {
@@ -18,6 +17,7 @@ export const FLAG = {
 	completed: 32,
 } as const;
 
+/** Platform/country index meaning "not known" (those tables hold at most 255 names). */
 export const UNKNOWN = 255;
 
 /** Stored when a play doesn't say who or what it was (account-data exports have no albums). */
@@ -77,7 +77,7 @@ export interface Dataset {
 	sources: SourceInfo[];
 	podcastMs: number;
 	podcastPlays: number;
-	/** Per-show podcast and audiobook plays (imports from this version on). */
+	/** Per-show podcast and audiobook plays; absent from histories that only kept the totals. */
 	podcasts?: PodcastLog;
 	updatedAt: number;
 }
@@ -117,10 +117,6 @@ export function emptyDataset(owner: string): Dataset {
 		podcastPlays: 0,
 		updatedAt: Date.now(),
 	};
-}
-
-export function playCount(ds: Dataset): number {
-	return ds.ts.length;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -176,6 +172,7 @@ export class DatasetBuilder {
 	replaced = 0;
 	rejected = 0;
 	podcastDuplicates = 0;
+	private readonly podcasts: PodcastLog;
 	private showIndex = new Map<string, number>();
 	private podcastSeen = new Set<string>();
 	private podcastsChanged = false;
@@ -186,6 +183,7 @@ export class DatasetBuilder {
 	 */
 	constructor(base: Dataset, dedupeFrom = Number.NEGATIVE_INFINITY) {
 		this.base = base;
+		this.podcasts = { shows: [...(base.podcasts?.shows ?? [])], plays: [...(base.podcasts?.plays ?? [])] };
 		this.ds = {
 			...base,
 			tracks: base.tracks.map((t) => ({ ...t })),
@@ -194,10 +192,10 @@ export class DatasetBuilder {
 			platforms: [...base.platforms],
 			countries: [...base.countries],
 			sources: base.sources.map((x) => ({ ...x })),
-			podcasts: { shows: [...(base.podcasts?.shows ?? [])], plays: [...(base.podcasts?.plays ?? [])] },
+			podcasts: this.podcasts,
 		};
-		this.ds.podcasts!.shows.forEach((s, i) => this.showIndex.set(`${s.k}\u0001${norm(s.n)}`, i));
-		for (const [minute, , show] of this.ds.podcasts!.plays) this.podcastSeen.add(`${minute}|${show}`);
+		this.podcasts.shows.forEach((s, i) => this.showIndex.set(`${s.k}\u0001${norm(s.n)}`, i));
+		for (const [minute, , show] of this.podcasts.plays) this.podcastSeen.add(`${minute}|${show}`);
 		this.ds.artists.forEach((a, i) => this.artistIndex.set(norm(a), i));
 		this.ds.albums.forEach((a, i) => this.albumIndex.set(norm(a), i));
 		this.ds.platforms.forEach((p, i) => this.platformIndex.set(p, i));
@@ -221,7 +219,8 @@ export class DatasetBuilder {
 		return idx;
 	}
 
-	private small(map: Map<string, number>, list: string[], value: string | null): number {
+	/** Like `intern`, for the byte-indexed tables: UNKNOWN when there is no value or no room. */
+	private internSmall(map: Map<string, number>, list: string[], value: string | null): number {
 		if (!value) return UNKNOWN;
 		let idx = map.get(value);
 		if (idx === undefined) {
@@ -308,8 +307,8 @@ export class DatasetBuilder {
 		this.ms.push(ms);
 		this.track.push(t);
 		this.flags.push(p.flags & 0xff);
-		this.platform.push(this.small(this.platformIndex, this.ds.platforms, p.platform ? clip(String(p.platform)) : null));
-		this.country.push(this.small(this.countryIndex, this.ds.countries, p.country ? clip(String(p.country)) : null));
+		this.platform.push(this.internSmall(this.platformIndex, this.ds.platforms, p.platform ? clip(String(p.platform)) : null));
+		this.country.push(this.internSmall(this.countryIndex, this.ds.countries, p.country ? clip(String(p.country)) : null));
 		if (isEstimated) this.estimated.set(key(t, minute), -index - 1);
 		else this.exported.add(key(t, minute));
 		this.added++;
@@ -327,8 +326,8 @@ export class DatasetBuilder {
 			const k = `${kind}\u0001${norm(name)}`;
 			let idx = this.showIndex.get(k);
 			if (idx === undefined) {
-				idx = this.ds.podcasts!.shows.length;
-				this.ds.podcasts!.shows.push({ n: name, k: kind });
+				idx = this.podcasts.shows.length;
+				this.podcasts.shows.push({ n: name, k: kind });
 				this.showIndex.set(k, idx);
 			}
 			const minute = Math.floor(ts / 60_000);
@@ -338,7 +337,7 @@ export class DatasetBuilder {
 				return false;
 			}
 			this.podcastSeen.add(seen);
-			this.ds.podcasts!.plays.push([minute, played, idx]);
+			this.podcasts.plays.push([minute, played, idx]);
 			this.podcastsChanged = true;
 			return true;
 		}
@@ -358,8 +357,8 @@ export class DatasetBuilder {
 
 	finish(): Dataset {
 		const base = this.base;
-		// Logged podcast plays are the whole story once there are any (older versions only kept totals).
-		const log = this.ds.podcasts!;
+		// Once plays are logged per show the log is the whole story; without one, only totals exist.
+		const log = this.podcasts;
 		if (this.podcastsChanged) log.plays.sort((a, b) => a[0] - b[0]);
 		if (log.plays.length) {
 			this.ds.podcastMs = log.plays.reduce((n, p) => n + p[1], 0);

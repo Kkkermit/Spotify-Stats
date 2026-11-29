@@ -83,8 +83,8 @@ export function generateDemoDataset(now = Date.now()): Dataset {
 		const weekend = date.getDay() === 0 || date.getDay() === 6;
 		const season = 1 + 0.25 * Math.sin((date.getMonth() / 12) * Math.PI * 2);
 		const growth = 0.7 + (d / days) * 0.6;
-		// Podcasts on some weekday mornings and an audiobook at night (own random stream, so the
-		// music above stays the same as before).
+		// Podcasts on some weekday mornings and an audiobook at night, from their own random
+		// stream so they don't change the generated music.
 		if (!weekend && prng() < 0.4) {
 			const show = PODCASTS[Math.floor(prng() * PODCASTS.length)];
 			builder.addPodcast(Math.floor((18 + prng() * 30) * 60_000), dayStart + (8 + prng()) * 3_600_000, show, "podcast");

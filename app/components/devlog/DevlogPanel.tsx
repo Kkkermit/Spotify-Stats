@@ -1,7 +1,7 @@
 import { Bug, ClipboardCopy, Download, Pause, Play, Search, SquareTerminal, Trash2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { downloadText } from "../../history/csv";
-import { storageInfo } from "../../history/db";
+import { storageInfo } from "../../history/storage";
 import { useHistory } from "../../history/store";
 import { cn } from "../../lib/cn";
 import { clearDevlog, devlogVersion, getDevlog, subscribeDevlog, useDevlogUI, type DevlogTab, type LogEntry, type LogKind } from "../../lib/devlog";

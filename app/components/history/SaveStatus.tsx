@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, Database, LoaderCircle, RefreshCw } from "lucide-react";
 import { useHistory } from "../../history/store";
-import { storageInfo } from "../../history/db";
+import { storageInfo } from "../../history/storage";
 import { syncRecentPlays, useSyncStatus } from "../../history/sync";
 import { cn } from "../../lib/cn";
 import { formatNumber, formatRelative } from "../../lib/format";

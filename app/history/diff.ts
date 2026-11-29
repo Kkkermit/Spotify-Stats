@@ -7,7 +7,7 @@ import type { Dataset } from "./dataset";
 /** [endedAt, msPlayed, name, artist, album, uri, flags, platform, country, image, durationMs] */
 export type PlayRow = [number, number, string, string, string, string | null, number, string | null, string | null, string | null, number | null];
 
-export function rowAt(ds: Dataset, i: number): PlayRow {
+function rowAt(ds: Dataset, i: number): PlayRow {
 	const t = ds.tracks[ds.track[i]];
 	return [
 		ds.ts[i],

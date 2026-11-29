@@ -1,48 +1,20 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop } from "./fake-desktop";
+import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 
 /**
  * Full-screen Both view, accent colours, pinned playlists and folders, the top bar, the Overview
  * artists row, and the desktop window's material in and out of focus and full screen.
  */
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
-
-async function demo(page: Page, settings: Record<string, unknown> = {}) {
-	// Seed once per test, so choices made in the app survive reloads.
-	await page.addInitScript((s) => {
-		if (sessionStorage.getItem("seeded")) return;
-		sessionStorage.setItem("seeded", "1");
-		localStorage.setItem("ss.demo", "true");
-		localStorage.setItem("ss.settings", JSON.stringify({ state: { motion: "full", ...s }, version: 2 }));
-	}, settings);
-}
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
+desktopOnlyUnlessAllSizes();
 
 const cssVar = (page: Page, name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
-
-async function noSeriousA11y(page: Page, label: string) {
-	await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
-	const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
-	expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
-}
 
 test.describe("full-screen player", () => {
 	test("Both shows the cover and the lyrics side by side, with the app hidden behind [all sizes]", async ({ page }) => {
 		const errors = trackErrors(page);
-		await demo(page, { transparency: true, transparencyLevel: 80 });
+		await seedDemo(page, { transparency: true, transparencyLevel: 80 });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -72,7 +44,7 @@ test.describe("full-screen player", () => {
 
 test.describe("accent colour", () => {
 	test("presets and your own colour recolour the app, and stay after a restart", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/settings");
 		const group = page.getByRole("radiogroup", { name: "Accent colour" });
 		await expect(group.getByRole("radio")).toHaveCount(10);
@@ -102,7 +74,7 @@ test.describe("accent colour", () => {
 	});
 
 	test("on Light, text in a pale accent is darkened so it stays readable", async ({ page }) => {
-		await demo(page, { theme: "light", accent: "yellow" });
+		await seedDemo(page, { theme: "light", accent: "yellow" });
 		await page.goto("/settings");
 		// Yellow text on white would be about 1.5:1; it's darkened to at least 4.5:1.
 		await expect.poll(() => cssVar(page, "--accent-text")).not.toBe("#fcd34d");
@@ -120,7 +92,7 @@ test.describe("pinned playlists and folders", () => {
 
 	test("pin up to four playlists or folders to the sidebar, and they stay after a restart", async ({ page }) => {
 		const errors = trackErrors(page);
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/library");
 		await expect(card(page, "Late Night Drive")).toBeVisible();
 		const pinned = page.getByRole("list", { name: "Pinned" });
@@ -176,7 +148,7 @@ test.describe("pinned playlists and folders", () => {
 	});
 
 	test("a playlist page can pin itself and add itself to a folder", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/library");
 		await page.getByRole("link", { name: "Focus Flow", exact: true }).click();
 		await expect(page.getByRole("heading", { level: 1, name: "Focus Flow" })).toBeVisible();
@@ -192,7 +164,7 @@ test.describe("pinned playlists and folders", () => {
 
 test.describe("layout", () => {
 	test("pages scroll under nothing: the top bar sits above the scrolling area [all sizes]", async ({ page }) => {
-		await demo(page, { transparency: true, transparencyLevel: 80 });
+		await seedDemo(page, { transparency: true, transparencyLevel: 80 });
 		await page.goto("/top/tracks");
 		await expect(page.getByRole("table", { name: "Top tracks" })).toBeVisible();
 		const search = page.locator("#global-search");
@@ -207,7 +179,7 @@ test.describe("layout", () => {
 	});
 
 	test("Overview's top artists fill exactly one row at any width", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		for (const width of [1280, 1600, 1920, 2560]) {
 			await page.setViewportSize({ width, height: 1000 });
 			await page.goto("/");
@@ -222,7 +194,7 @@ test.describe("layout", () => {
 test.describe("desktop window", () => {
 	test("Acrylic stays see-through when the window isn't active, and full screen is solid", async ({ page }) => {
 		const desktop = await fakeDesktop(page);
-		await demo(page, { transparency: true, desktopEffect: "acrylic", transparencyLevel: 60 });
+		await seedDemo(page, { transparency: true, desktopEffect: "acrylic", transparencyLevel: 60 });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		const effects = async () => (await desktop.calls()).filter((c) => c.cmd === "plugin:window|set_effects").map((c) => JSON.stringify(c.args));
@@ -249,7 +221,7 @@ test.describe("desktop window", () => {
 
 	test("the full-screen player starts below the title bar while the window has its frame", async ({ page }) => {
 		await fakeDesktop(page);
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");

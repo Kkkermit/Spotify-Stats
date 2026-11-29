@@ -1,30 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
+import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
-
-async function demo(page: Page, settings: Record<string, unknown> = {}) {
-	// Seed once per test, so choices made in Settings survive page loads.
-	await page.addInitScript((s) => {
-		if (sessionStorage.getItem("seeded")) return;
-		sessionStorage.setItem("seeded", "1");
-		localStorage.setItem("ss.demo", "true");
-		localStorage.setItem("ss.settings", JSON.stringify({ state: { motion: "full", ...s }, version: 2 }));
-	}, settings);
-}
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
+desktopOnlyUnlessAllSizes();
 
 const waves = (page: Page) => page.getByRole("dialog").locator("[data-renderer]");
 const isFullscreen = (page: Page) => page.evaluate(() => Boolean(document.fullscreenElement));
@@ -32,7 +11,7 @@ const isFullscreen = (page: Page) => page.evaluate(() => Boolean(document.fullsc
 test.describe("full-screen player", () => {
 	test("opens over the app in full screen, in the song's colours, and closes with Esc [all sizes]", async ({ page, isMobile }) => {
 		const errors = trackErrors(page);
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/now-playing");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		const open = page.locator("#main").getByRole("button", { name: "Full-screen player" });
@@ -54,7 +33,7 @@ test.describe("full-screen player", () => {
 	});
 
 	test("L and C switch between lyrics and cover; F opens and closes", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -74,7 +53,7 @@ test.describe("full-screen player", () => {
 	});
 
 	test("keeps keyboard focus inside and is accessible", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Full-screen player" }).click();
@@ -90,7 +69,7 @@ test.describe("full-screen player", () => {
 	});
 
 	test("controls fade out after a few seconds and come back on movement", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -104,14 +83,14 @@ test.describe("full-screen player", () => {
 	});
 
 	test("the lyrics page opens straight into full-screen lyrics", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/lyrics");
 		await page.locator("#main").getByRole("button", { name: "Full-screen lyrics" }).click();
 		await expect(page.getByRole("dialog", { name: "Full-screen lyrics" })).toBeVisible();
 	});
 
 	test("stays still with reduced motion", async ({ page }) => {
-		await demo(page, { motion: "reduced" });
+		await seedDemo(page, { motion: "reduced" });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -127,7 +106,7 @@ test.describe("full-screen player", () => {
 	});
 
 	test("follows a track change while open", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -153,7 +132,7 @@ test.describe("when WebGL can't help", () => {
 				(args[6] as Uint8Array).fill(0);
 			} as typeof WebGLRenderingContext.prototype.readPixels;
 		});
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -168,7 +147,7 @@ test.describe("when WebGL can't help", () => {
 				return type === "webgl" ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
 			} as typeof HTMLCanvasElement.prototype.getContext;
 		});
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
@@ -180,7 +159,7 @@ test.describe("album colour background", () => {
 	const backdrop = (page: Page) => page.getByTestId("album-backdrop");
 
 	test("by default it appears only when the window is full screen", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await expect(backdrop(page)).toHaveCount(0);
@@ -194,7 +173,7 @@ test.describe("album colour background", () => {
 	});
 
 	test("can be on everywhere, or off, from Settings", async ({ page }) => {
-		await demo(page);
+		await seedDemo(page);
 		await page.goto("/settings");
 		const choice = page.getByRole("radiogroup", { name: "Album colour background" });
 		await choice.getByRole("radio", { name: "Always" }).click();
@@ -208,7 +187,7 @@ test.describe("album colour background", () => {
 	});
 
 	test("in transparent mode it tints at the chosen transparency and drifts slowly", async ({ page }) => {
-		await demo(page, { transparency: true, transparencyLevel: 70, ambient: true });
+		await seedDemo(page, { transparency: true, transparencyLevel: 70, ambient: true });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await expect(backdrop(page)).toHaveCSS("opacity", "0.3");
@@ -220,7 +199,7 @@ test.describe("album colour background", () => {
 	});
 
 	test("is never used with High contrast", async ({ page }) => {
-		await demo(page, { theme: "contrast", albumBackground: "always" });
+		await seedDemo(page, { theme: "contrast", albumBackground: "always" });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await expect(backdrop(page)).toHaveCount(0);

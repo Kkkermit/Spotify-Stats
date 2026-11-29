@@ -1,31 +1,13 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
+import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * Signed-in (real API) code path against a fake Spotify: empty accounts, failures, auth edge
  * cases, hostile data and large libraries. Runs on the desktop project unless noted.
  */
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
-
-async function noSeriousA11y(page: Page, label: string) {
-	await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
-	const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
-	expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
-}
+desktopOnlyUnlessAllSizes();
 
 test.describe("signed in", () => {
 	test("overview, charts, library and playlist use real API shapes", async ({ page }) => {

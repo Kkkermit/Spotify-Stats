@@ -1,24 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
+import { desktopOnlyUnlessAllSizes, settled, trackErrors } from "./helpers";
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
-
-/** The figures update just after the controls (a deferred render): wait for them to catch up. */
-const settled = (page: Page) => expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+desktopOnlyUnlessAllSizes();
 
 const tile = (page: Page, label: string) => page.getByRole("region", { name: "Totals" }).locator("div.card").filter({ hasText: label }).locator("p.text-3xl");
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
 
 test.describe("streams (demo history)", () => {
 	test.beforeEach(async ({ page }) => {

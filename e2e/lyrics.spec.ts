@@ -1,36 +1,18 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
+import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * Lyrics against a fake LRCLIB and a fake Spotify player. The player starts paused at 0:30,
  * where the test lyrics are on "one two three" (word-synced) or "Sing it from the top".
  */
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
+desktopOnlyUnlessAllSizes();
 
 const FULL_MOTION = { motion: "full" };
 const activeLine = (page: Page) => page.locator('.lyric-line[data-status="active"]');
 /** Word states on the current line: 0 not yet, 1 being sung, 2 sung. */
 const wordStates = (page: Page) => activeLine(page).locator("[data-w]").evaluateAll((els) => els.map((e) => e.getAttribute("data-s") ?? "0").join(""));
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
-
-async function noSeriousA11y(page: Page, label: string) {
-	await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
-	const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
-	expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
-}
 
 test.describe("lyrics", () => {
 	test("word-synced lyrics light up the exact word being sung", async ({ page }) => {

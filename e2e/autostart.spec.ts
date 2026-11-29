@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify, type Scenario } from "./mock-spotify";
 import { allDevices, fakeConnect, fakeDesktop, PHONE, THIS_PC, type ConnectOptions, type FakeConnect, type FakeDesktop, type LaunchBehaviour } from "./fake-desktop";
+import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * "Start Spotify hidden automatically" in the desktop app, end to end: the web build runs with
@@ -10,25 +10,7 @@ import { allDevices, fakeConnect, fakeDesktop, PHONE, THIS_PC, type ConnectOptio
  * Runs on the desktop project unless the title says [all sizes].
  */
 
-// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-test.beforeEach(({}, info) => {
-	if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-});
-
-function trackErrors(page: Page) {
-	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	page.on("console", (m) => {
-		if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(m.text());
-	});
-	return errors;
-}
-
-async function noSeriousA11y(page: Page, label: string) {
-	await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
-	const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
-	expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
-}
+desktopOnlyUnlessAllSizes();
 
 interface SetupOptions {
 	launch?: LaunchBehaviour;
@@ -354,8 +336,9 @@ test.describe("when Spotify can't be started", () => {
 	});
 
 	test("the wait gives up after 25 s even if a devices request hangs", async ({ page }) => {
-		// autostart.ts only checks the deadline between polls; a request that never answers
-		// keeps "Starting Spotify…" up (and every Play press waiting on it) indefinitely.
+		// Each devices request is raced against the deadline; if only the time between polls
+		// were checked, a request that never answers would keep "Starting Spotify…" up (and
+		// every Play press waiting on it) indefinitely.
 		const ctx = await setup(page, { clock: true, connect: { pcOnlineAfterMs: null, slowDevicesAfterLaunch: { ms: 120_000, count: 1 } } });
 		await playButton(page).click();
 		await expect.poll(() => ctx.desktop.launches.length).toBe(1);

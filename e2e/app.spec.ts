@@ -1,25 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-
-/** Start every test in demo mode, skipping the landing page. */
-async function enterDemo(page: Page, path = "/") {
-	await page.addInitScript(() => localStorage.setItem("ss.demo", "true"));
-	await page.goto(path);
-}
-
-/** Let entrance animations finish so contrast is measured at full opacity. */
-async function settle(page: Page) {
-	await page.waitForFunction(() =>
-		document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
-	);
-}
-
-async function expectAccessible(page: Page, label: string) {
-	await settle(page);
-	const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude("iframe").analyze();
-	const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-	expect(serious.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")} – ${v.help}`)).toEqual([]);
-}
+import { enterDemo, noSeriousA11y } from "./helpers";
 
 async function expectNoHorizontalScroll(page: Page) {
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -30,13 +10,13 @@ test.describe("first run", () => {
 	test("landing page explains the app and offers sign-in or demo", async ({ page }) => {
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1, name: /by the numbers/i })).toBeVisible();
-		await expectAccessible(page, "landing");
+		await noSeriousA11y(page, "landing");
 		await expectNoHorizontalScroll(page);
 		await page.getByRole("button", { name: "Connect Spotify" }).click();
 		await expect(page).toHaveURL(/\/setup$/);
 		await expect(page.getByRole("heading", { name: "Connect to Spotify" })).toBeVisible();
 		await expect(page.getByLabel("Redirect URI")).toHaveText("http://127.0.0.1:4173/callback");
-		await expectAccessible(page, "setup");
+		await noSeriousA11y(page, "setup");
 		await page.getByLabel("Client ID").fill("not-valid");
 		await page.getByRole("button", { name: "Save and sign in" }).click();
 		await expect(page.getByText(/doesn't look right/)).toBeVisible();
@@ -79,7 +59,7 @@ test.describe("every page", () => {
 			await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeAttached();
 			await page.waitForLoadState("networkidle");
 			await page.waitForTimeout(400);
-			await expectAccessible(page, path);
+			await noSeriousA11y(page, path);
 			await expectNoHorizontalScroll(page);
 			expect(errors).toEqual([]);
 		});
@@ -197,7 +177,7 @@ test.describe("settings & keyboard", () => {
 		await slider.focus();
 		await slider.press("ArrowRight");
 		expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--bg-alpha"))).toBe("0.6");
-		await expectAccessible(page, "settings (light)");
+		await noSeriousA11y(page, "settings (light)");
 		await page.reload();
 		await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 	});

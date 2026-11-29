@@ -13,7 +13,7 @@ import { liveProgress, usePlayer } from "../player/store";
 import { useSettings } from "../settings/store";
 
 /** Highlight a hair early: a word lit right as it is heard feels late. */
-export const LEAD_MS = 80;
+const LEAD_MS = 80;
 /** Differences bigger than this are a seek or skip, not drift. */
 const SNAP_MS = 1_200;
 /** Time constant for easing in small corrections. */

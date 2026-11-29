@@ -17,9 +17,6 @@ const MIN_INTRO_MS = 4_000;
 /** How long a line stays fully lit before a following gap placeholder takes over. */
 const GAP_HOLD_MS = 400;
 
-// ---------------------------------------------------------------------------------------------
-// LRC
-
 const STAMP = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/y;
 const META = /^\[([a-z#]+):(.*)\]$/i;
 const WORD_TAG = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g;
@@ -30,8 +27,10 @@ function stampMs(min: string, sec: string, frac: string | undefined): number {
 	return Number(min) * 60_000 + Number(sec) * 1_000 + ms;
 }
 
-/** Split text into highlightable units: words, or single characters for CJK scripts. */
+/** Kana, CJK ideographs and half-width katakana: written without spaces, so lit per character. */
 const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]/;
+
+/** Split text into highlightable units: words, or single characters for CJK scripts. */
 export function tokenize(text: string): { text: string; space: boolean }[] {
 	const out: { text: string; space: boolean }[] = [];
 	const parts = text.split(/(\s+)/);
@@ -125,9 +124,6 @@ export function parseLrc(input: string): RawLine[] {
 		.sort((a, b) => a.time - b.time);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Timeline
-
 const letters = (word: string) => word.replace(/[^\p{L}\p{N}]/gu, "").length || 1;
 
 /** Rough singing time for a line: a little per word plus a little per letter. */
@@ -152,10 +148,12 @@ function interpolatedLine(text: string, start: number, gap: number): { words: Ti
 	return { words, end: Math.round(start + duration) };
 }
 
-function timedLine(raw: RawLine, next: number): { words: TimedWord[]; end: number; start: number } {
-	const words = raw.words!;
-	const lastStart = words[words.length - 1].start;
-	const fallbackEnd = Math.min(next, lastStart + Math.min(2_000, Math.max(350, letters(words[words.length - 1].text) * 80 + 250)));
+/** A line with real word timing: each word lasts until the next one starts. */
+function timedLine(raw: RawLine, words: RawWord[], next: number): { words: TimedWord[]; end: number; start: number } {
+	const last = words[words.length - 1];
+	const lastStart = last.start;
+	// No end time given: the last word lasts about as long as it takes to sing.
+	const fallbackEnd = Math.min(next, lastStart + Math.min(2_000, Math.max(350, letters(last.text) * 80 + 250)));
 	const end = raw.end !== null && raw.end > lastStart ? Math.min(raw.end, Math.max(next, lastStart)) : fallbackEnd;
 	return {
 		start: Math.min(raw.time, words[0].start),
@@ -181,7 +179,7 @@ export function buildTimeline(raw: RawLine[], durationMs: number): TimelineItem[
 		let j = i + 1;
 		while (j < lines.length && lines[j].time === r.time) j++;
 		const next = j < lines.length ? lines[j].time : durationMs > r.time ? durationMs : r.time + 8_000;
-		const laid = r.words?.length ? timedLine(r, next) : { start: r.time, ...interpolatedLine(r.text, r.time, next - r.time) };
+		const laid = r.words?.length ? timedLine(r, r.words, next) : { start: r.time, ...interpolatedLine(r.text, r.time, next - r.time) };
 		textual.push({ kind: "line", start: laid.start, end: laid.end, text: r.text, sub: null, words: laid.words });
 	}
 	if (!textual.length) return items;
@@ -216,9 +214,7 @@ export function progressOf(span: { start: number; end: number }, ms: number): nu
 	return (ms - span.start) / (span.end - span.start);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Record -> displayable lyrics
-
+/** Plain lyrics as trimmed lines, with runs of blank lines collapsed to one stanza break. */
 export function plainLines(text: string): string[] {
 	const lines = text
 		.slice(0, LIMITS.chars)

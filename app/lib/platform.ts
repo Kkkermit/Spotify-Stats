@@ -132,7 +132,7 @@ export type TrayAction = "play-pause" | "next" | "previous";
 export async function onTrayAction(handler: (action: TrayAction) => void): Promise<() => void> {
 	if (!IS_DESKTOP) return () => {};
 	const { listen } = await import("@tauri-apps/api/event");
-	return listen<string>("tray-action", (event) => handler(event.payload as TrayAction));
+	return listen<TrayAction>("tray-action", (event) => handler(event.payload));
 }
 
 let trayTooltip: string | null = null;
@@ -147,9 +147,9 @@ export async function setTrayTooltip(text: string): Promise<void> {
 	}
 }
 
+/** Windows 11 backdrop material behind the (transparent) window. */
 export type DesktopEffect = "mica" | "acrylic" | "none";
 
-/** Windows 11 backdrop material behind the (transparent) window. */
 /**
  * The material Windows draws behind the window. "blur" is plain blur-behind: unlike Acrylic and
  * Mica, Windows keeps drawing it while the window isn't active, so it stands in for Acrylic then.

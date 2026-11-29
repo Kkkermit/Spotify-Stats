@@ -55,8 +55,8 @@ export const useResume = create<ResumeStore>()(
 			last: null,
 			remember: (uri, ms, durationMs, now = Date.now()) =>
 				set((s) => {
-					const songs = { ...s.songs };
 					if (!isSong(uri)) return s;
+					const songs = { ...s.songs };
 					if (!unfinished(ms, durationMs)) delete songs[uri];
 					else songs[uri] = { ms: Math.round(ms), at: now };
 					const keys = Object.keys(songs);

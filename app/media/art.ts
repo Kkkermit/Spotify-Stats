@@ -180,8 +180,9 @@ function enqueue(key: string, job: () => Promise<void>) {
 }
 
 function pump() {
-	while (running < CONCURRENCY && queue.length) {
-		const job = queue.shift()!;
+	while (running < CONCURRENCY) {
+		const job = queue.shift();
+		if (!job) return;
 		running++;
 		void job().finally(() => {
 			running--;
@@ -242,20 +243,11 @@ function resolve(subject: ArtSubject): { images: SpotifyImage[] | undefined; nex
 		if (t?.img.length) return { images: asImages(t.img), next: null };
 		return { images: undefined, next: fresh(t) ? null : () => requestTrack(id) };
 	}
-	const name = norm(subject.name);
-	let artistId: string | undefined = cache.names[name];
-	if (!artistId) {
-		const id = trackIdOf(subject.uri);
-		if (!id) return { images: undefined, next: null };
-		const t = cache.tracks[id];
-		if (!t) return { images: undefined, next: () => requestTrack(id) };
-		artistId = (t.artists.find(([, n]) => norm(n) === name) ?? t.artists[0])?.[0];
-		if (!artistId) return { images: undefined, next: null };
-	}
+	const { id: artistId, next } = artistIdOf(subject.name, subject.uri);
+	if (!artistId) return { images: undefined, next };
 	const a = cache.artists[artistId];
 	if (a?.img.length) return { images: asImages(a.img), next: null };
-	const target = artistId;
-	return { images: undefined, next: fresh(a) ? null : () => requestArtist(target) };
+	return { images: undefined, next: fresh(a) ? null : () => requestArtist(artistId) };
 }
 
 /** The artist's Spotify id from the name, or the step needed to learn it (a track lookup). */
@@ -360,9 +352,4 @@ export function useArtistGenres(
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [key, v, online]);
 	return { known, pending: online ? pending : 0 };
-}
-
-/** For tests: the cache as it stands. */
-export function _artCacheForTests(): Cache {
-	return cache;
 }

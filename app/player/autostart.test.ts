@@ -243,7 +243,7 @@ describe("startSpotifyHidden", () => {
 		await expect(outcome).resolves.toHaveProperty("device");
 		// The developer log batches its updates into the next frame.
 		await advance(100);
-		// Each poll's deadline guard used to stay scheduled for the rest of the 25-second wait.
+		// Each poll's deadline guard is cleared once that poll answers, not left for the full wait.
 		expect(vi.getTimerCount()).toBe(0);
 	});
 

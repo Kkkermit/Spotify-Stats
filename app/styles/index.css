@@ -2,12 +2,11 @@
 @import "@fontsource-variable/figtree";
 
 /*
- * Design tokens
- * -------------
- * Every colour is a role, defined per theme on <html data-theme>. Contrast pairs were measured
- * (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface. Accent tokens (accent, its
- * text, ink, charts, heatmap) are computed for any colour by settings/accent.ts, which checks
- * them against each theme's surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1, charts >= 3:1.
+ * Design tokens: every colour is a role, defined per theme on <html data-theme>. Contrast pairs
+ * were measured (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface. Accent tokens
+ * (accent, its text, ink, charts, heatmap) are computed for any colour by settings/accent.ts,
+ * which checks them against each theme's surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1,
+ * charts >= 3:1.
  */
 
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
@@ -116,8 +115,6 @@
 	}
 }
 
-/* ---------- Themes ---------- */
-
 :root,
 [data-theme="midnight"] {
 	--bg: #070707;
@@ -212,10 +209,9 @@
 	--scrim: 0 0 0;
 }
 
-/* ---------- Accent ----------
- * The logo's green, for the very first paint. The accent the user picks (a preset or any colour)
- * is turned into these same tokens for the current theme by settings/accent.ts, contrast-checked
- * against that theme's surfaces, and set on <html>. */
+/* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any
+ * colour) is turned into these same tokens for the current theme by settings/accent.ts,
+ * contrast-checked against that theme's surfaces, and set on <html>. */
 
 :root {
 	--accent: #7ed957;
@@ -236,9 +232,7 @@
 }
 
 /*
- * Transparency
- * ------------
- * --bg-alpha / --surface-alpha are written by the settings store (0..1).
+ * Transparency: --bg-alpha / --surface-alpha are written by the settings store (0..1).
  * The ambient backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the
  * desktop app) shows through the canvas. Surfaces stay more opaque than the canvas so text
  * keeps its contrast.
@@ -305,7 +299,6 @@
 		user-select: none;
 	}
 
-	/* Thin, theme-aware scrollbars */
 	* {
 		scrollbar-width: thin;
 		scrollbar-color: var(--surface-3) transparent;
@@ -375,10 +368,6 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.text-balance {
-		text-wrap: balance;
-	}
-
 	.sr-only-focusable:not(:focus):not(:focus-within) {
 		@apply sr-only;
 	}
@@ -432,7 +421,6 @@
 		border-radius: 999px;
 		background: var(--accent);
 	}
-	/* The accent picker's hue slider: the whole colour wheel along the track. */
 	.hue-range {
 		-webkit-appearance: none;
 		appearance: none;
@@ -473,9 +461,7 @@
 }
 
 /*
- * Lyrics
- * ------
- * Lines are dim until they play. On the current line each word lights up as it is sung: the
+ * Lyrics: lines are dim until they play. On the current line each word lights up as it is sung: the
  * word being sung fills left to right (a gradient clipped to the text, driven by --p from 0 to
  * 1), and sung words glow faintly in the accent colour. JavaScript only writes --p and a
  * data-s state on the one or two words that change each frame; everything else is CSS.
@@ -663,7 +649,6 @@ html:has(#main) {
 	text-shadow: 0 0 3px rgb(255 255 255 / 0.85);
 }
 
-/* Immersive player: bigger lyrics, and a soft shadow keeps text readable over see-through colour. */
 .immersive .lyrics ol {
 	font-size: clamp(2rem, 4.6cqi, 4.25rem);
 }
@@ -677,16 +662,13 @@ html:has(#main) {
 .immersive .lyrics-scroller::-webkit-scrollbar {
 	display: none;
 }
+/* A soft shadow keeps the immersive player's text readable over see-through colour. */
 [data-transparent="true"][data-scheme="dark"] .immersive {
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }
 
-/* Performance mode and reduced motion: no blur, no ambient animation, minimal transitions. */
 [data-perf="true"] {
 	--glass-blur: 0px !important;
-}
-[data-perf="true"] .ambient-layer {
-	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -714,7 +696,7 @@ html:has(#main) {
 	}
 }
 
-/* Desktop shell: draggable custom title bar */
+/* Dragging the desktop app's custom title bar mustn't select its text. */
 [data-tauri-drag-region] {
 	-webkit-user-select: none;
 	user-select: none;

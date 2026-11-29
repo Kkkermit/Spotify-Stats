@@ -37,10 +37,6 @@ export function formatListening(ms: number): string {
 	return restHours ? `${days} d ${restHours} h` : `${days} d`;
 }
 
-export function msToMinutes(ms: number): number {
-	return Math.round(ms / 60000);
-}
-
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
 export function formatRelative(date: Date | number, now = Date.now()): string {
@@ -88,7 +84,7 @@ export function formatReleaseDate(value: string): string {
 }
 
 export function formatTime(date: Date | number): string {
-	return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+	return formatDate(date, { hour: "numeric", minute: "2-digit" });
 }
 
 export function dayLabel(date: Date, now = new Date()): string {
@@ -96,7 +92,7 @@ export function dayLabel(date: Date, now = new Date()): string {
 	const diff = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
 	if (diff === 0) return "Today";
 	if (diff === 1) return "Yesterday";
-	if (diff < 7) return new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+	if (diff < 7) return formatDate(date, { weekday: "long" });
 	return formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
@@ -115,5 +111,5 @@ export function pluralize(n: number, one: string, many = `${one}s`): string {
 export const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function hourLabel(hour: number): string {
-	return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2024, 0, 1, hour));
+	return formatDate(new Date(2024, 0, 1, hour), { hour: "numeric" });
 }

@@ -3,7 +3,7 @@
  *
  * The app is a remote control for whichever Spotify device is active, normally the Spotify
  * desktop app on the same PC, so playing music costs this app almost no CPU or memory.
- * State is polled gently (5 s visible, 30 s hidden) and progress is interpolated locally.
+ * State is polled (by the app shell) and progress is interpolated locally between polls.
  */
 import { create } from "zustand";
 import { announce, toast } from "../lib/notify";
@@ -77,9 +77,15 @@ export function setResumeFallback(fn: typeof resumeFallback): void {
 	resumeFallback = fn;
 }
 
+/** Spotify applies a command a moment after accepting it: look again shortly after, twice. */
 function scheduleRefresh(get: () => PlayerStore) {
 	refreshTimers.forEach((t) => window.clearTimeout(t));
 	refreshTimers = [450, 1600].map((ms) => window.setTimeout(() => void get().refresh(), ms));
+}
+
+/** Refetch the cached device list or queue. Query keys are [session scope, kind, ...]. */
+function invalidate(kind: "devices" | "queue"): void {
+	void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === kind });
 }
 
 function pickDevice(devices: Device[], preferredId: string | null): Device | undefined {
@@ -166,11 +172,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			return await startSpotifyHidden(() => gen !== generation);
 		} finally {
 			if (gen === generation) set({ launching: false });
-			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "devices" });
+			invalidate("devices");
 		}
 	}
 
 	function handleError(err: unknown): false {
+		// The local change didn't happen, so no poll is too old to show any more.
 		lastLocalChange = 0;
 		if (err instanceof SpotifyError) {
 			if (err.code === "premium_required") set({ issue: "premium" });
@@ -306,7 +313,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 				ok = handleError(err);
 			}
 			scheduleRefresh(get);
-			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "devices" });
+			invalidate("devices");
 			return ok;
 		},
 
@@ -347,7 +354,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		addToQueue: async (track) => {
 			const ok = await withDevice(() => api.addToQueue(track.uri));
 			if (ok) toast(`Added “${track.name}” to the queue`, { tone: "success" });
-			void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "queue" });
+			invalidate("queue");
 		},
 
 		openSpotifyApp: async () => {

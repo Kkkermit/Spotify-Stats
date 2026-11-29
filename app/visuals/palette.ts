@@ -120,7 +120,7 @@ export const toHex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, "0"
 const cache = new Map<string, Promise<RGB[]>>();
 
 /** Read an artwork's palette. Resolves to the fallback if the image can't be loaded or read. */
-export function loadPalette(url: string): Promise<RGB[]> {
+function loadPalette(url: string): Promise<RGB[]> {
 	let pending = cache.get(url);
 	if (!pending) {
 		pending = (async () => {

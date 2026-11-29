@@ -69,8 +69,7 @@ export function useInterval(callback: () => void, ms: number | null): void {
 
 /** True for keyboard events that originate from a text field (so shortcuts stay out of the way). */
 export function isTypingTarget(target: EventTarget | null): boolean {
-	const el = target as HTMLElement | null;
-	if (!el) return false;
-	const tag = el.tagName;
-	return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+	if (!(target instanceof HTMLElement)) return false;
+	const tag = target.tagName;
+	return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }

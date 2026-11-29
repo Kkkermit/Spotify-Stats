@@ -5,7 +5,6 @@
 
 export const DESKTOP_OAUTH_PORT = 43821;
 export const DESKTOP_REDIRECT_URI = `http://127.0.0.1:${DESKTOP_OAUTH_PORT}/callback`;
-export const WEB_DEV_REDIRECT_URI = "http://127.0.0.1:5173/callback";
 
 export const SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard";
 export const SPOTIFY_DATA_REQUEST_URL = "https://www.spotify.com/account/privacy/";
@@ -16,7 +15,7 @@ export const IS_DESKTOP: boolean =
 	typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || Boolean(import.meta.env.TAURI_ENV_PLATFORM));
 
 export function envClientId(): string | undefined {
-	const id = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
+	const id = import.meta.env.VITE_SPOTIFY_CLIENT_ID;
 	return id && isValidClientId(id) ? id.trim() : undefined;
 }
 
@@ -26,7 +25,7 @@ export function isValidClientId(id: string): boolean {
 
 /** Redirect URI for the browser build. Overridable for hosted deployments. */
 export function webRedirectUri(): string {
-	const override = import.meta.env.VITE_SPOTIFY_REDIRECT_URI as string | undefined;
+	const override = import.meta.env.VITE_SPOTIFY_REDIRECT_URI;
 	if (override) return override;
 	return `${window.location.origin}/callback`;
 }

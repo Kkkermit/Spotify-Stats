@@ -8,14 +8,16 @@ import { IS_DESKTOP } from "../lib/env";
 
 export type ImmersiveView = "cover" | "lyrics" | "both";
 
-export const IMMERSIVE_VIEWS: readonly ImmersiveView[] = ["cover", "lyrics", "both"];
+const IMMERSIVE_VIEWS: readonly string[] = ["cover", "lyrics", "both"] satisfies ImmersiveView[];
 const VIEW_KEY = "ss.fullscreenView";
+
+const isImmersiveView = (v: string | null): v is ImmersiveView => v !== null && IMMERSIVE_VIEWS.includes(v);
 
 /** The view chosen last time, so F opens the one you like. */
 function rememberedView(): ImmersiveView {
 	try {
 		const v = localStorage.getItem(VIEW_KEY);
-		return IMMERSIVE_VIEWS.includes(v as ImmersiveView) ? (v as ImmersiveView) : "cover";
+		return isImmersiveView(v) ? v : "cover";
 	} catch {
 		return "cover";
 	}
@@ -78,6 +80,8 @@ export function toggleWindowFullscreen(): Promise<boolean> {
 	return setWindowFullscreen(!useFullscreen.getState().windowFullscreen);
 }
 
+let returnFocus: HTMLElement | null = null;
+
 /**
  * Open the immersive player, taking the window full screen for it. With no view, it opens the
  * one used last. Asking for the cover or the lyrics while "both" is the favourite opens both,
@@ -93,8 +97,6 @@ export async function openImmersive(view?: ImmersiveView): Promise<void> {
 	useFullscreen.setState({ view: chosen, enteredForView: current ? enteredForView : !wasFullscreen });
 	if (!wasFullscreen) await setWindowFullscreen(true);
 }
-
-let returnFocus: HTMLElement | null = null;
 
 /** The element that had focus before the player opened (once; it's forgotten after). */
 export function takeReturnFocus(): HTMLElement | null {

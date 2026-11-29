@@ -9,7 +9,7 @@ import { buildLyrics } from "./timeline";
 import type { Lyrics, LyricsRecord } from "./types";
 
 /** Cache key: the Spotify track, or (for local files) what identifies the song. */
-export function lyricsKey(track: Pick<Track, "id" | "name" | "artists" | "durationMs">): string {
+function lyricsKey(track: Pick<Track, "id" | "name" | "artists" | "durationMs">): string {
 	return track.id ? `t:${track.id}` : `l:${track.artists[0]?.name ?? ""}|${track.name}|${Math.round(track.durationMs / 1000)}`;
 }
 
@@ -32,7 +32,10 @@ export function useLyrics(track: Track | null | undefined) {
 	const query = useQuery({
 		queryKey: ["lyrics", demo ? "demo" : "lrclib", track ? lyricsKey(track) : null],
 		enabled: enabled && usable,
-		queryFn: ({ signal }) => (demo ? import("./demo").then((m) => m.demoLyrics(track!)) : loadLyrics(track!, signal)),
+		queryFn: ({ signal }) => {
+			if (!track) return null;
+			return demo ? import("./demo").then((m) => m.demoLyrics(track)) : loadLyrics(track, signal);
+		},
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: 30 * 60_000,
 		retry: (count, err) => count < 2 && err instanceof LyricsError && err.code !== "unavailable",

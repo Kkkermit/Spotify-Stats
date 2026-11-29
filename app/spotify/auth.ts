@@ -204,20 +204,33 @@ const OAUTH_ERRORS: Record<string, string> = {
 	temporarily_unavailable: "Spotify is temporarily unavailable. Please try again shortly.",
 };
 
+/**
+ * A token request still unanswered after this long counts as failed. Every API call waits for a
+ * refresh in flight, so one that hung on a dropped connection would stall the whole app.
+ */
+const TOKEN_TIMEOUT_MS = 20_000;
+
 /** POST to the token endpoint. The body is whatever JSON came back ({} if none). */
 async function requestToken(params: Record<string, string>, offlineMessage: string): Promise<{ response: Response; data: Record<string, unknown> }> {
-	let response: Response;
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), TOKEN_TIMEOUT_MS);
 	try {
-		response = await fetch(TOKEN_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams(params),
-		});
-	} catch {
-		throw new AuthError(offlineMessage, "network");
+		let response: Response;
+		try {
+			response = await fetch(TOKEN_URL, {
+				method: "POST",
+				headers: { "Content-Type": "application/x-www-form-urlencoded" },
+				body: new URLSearchParams(params),
+				signal: controller.signal,
+			});
+		} catch {
+			throw new AuthError(offlineMessage, "network");
+		}
+		const data: unknown = await response.json().catch(() => ({}));
+		return { response, data: data && typeof data === "object" ? (data as Record<string, unknown>) : {} };
+	} finally {
+		clearTimeout(timer);
 	}
-	const data: unknown = await response.json().catch(() => ({}));
-	return { response, data: data && typeof data === "object" ? (data as Record<string, unknown>) : {} };
 }
 
 const expiresAt = (data: Record<string, unknown>) => Date.now() + (Number(data.expires_in) || 3600) * 1000;

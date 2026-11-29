@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
 import { completeLogin, enterDemo, getAccessToken, signOut, useAuth } from "./auth";
-import { buildPath, collectPages, spotify, SpotifyError } from "./client";
+import { buildPath, collectPages, REQUEST_TIMEOUT_MS, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
 
@@ -217,6 +217,45 @@ describe("API client", () => {
 		controller.abort();
 		await expect(within(500, request)).rejects.toMatchObject({ name: "AbortError" });
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	/** Like a dropped connection: no answer, ever, until the request is aborted. */
+	const neverAnswers = (_url: unknown, init?: RequestInit) =>
+		new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))));
+
+	it("gives up on a read Spotify never answers instead of waiting forever", async () => {
+		vi.useFakeTimers();
+		try {
+			signIn();
+			const fetchMock = vi.fn(neverAnswers);
+			vi.stubGlobal("fetch", fetchMock);
+			const request = spotify("/me").catch((e: unknown) => e);
+			await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 100);
+			expect(await request).toMatchObject({ code: "network" });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a token refresh that never answers fails as offline, and the next request refreshes again", async () => {
+		vi.useFakeTimers();
+		try {
+			signIn(-1000);
+			const fetchMock = vi
+				.fn()
+				.mockImplementationOnce(neverAnswers)
+				.mockResolvedValueOnce(json({ access_token: "new", expires_in: 3600 }))
+				.mockResolvedValueOnce(json({ id: "me" }));
+			vi.stubGlobal("fetch", fetchMock);
+			const first = spotify("/me").catch((e: unknown) => e);
+			await vi.advanceTimersByTimeAsync(25_000);
+			expect(await first).toMatchObject({ code: "network" });
+			await expect(spotify("/me")).resolves.toEqual({ id: "me" });
+			expect((fetchMock.mock.calls[2][1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer new" });
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it.each([

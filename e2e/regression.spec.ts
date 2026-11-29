@@ -116,6 +116,19 @@ test("a page that couldn't load while offline loads by itself when the connectio
 	await expect(page.getByRole("alert").filter({ hasText: "You're offline" })).toHaveCount(0);
 });
 
+test("a token refresh lost on a dropped connection doesn't freeze the app", async ({ page }) => {
+	await mockSpotify(page, { expired: true });
+	let refreshes = 0;
+	await page.route("https://accounts.spotify.com/api/token", async (route) => {
+		// The first refresh never gets an answer; the next one does.
+		if (refreshes++ === 0) return;
+		await route.fallback();
+	});
+	await page.goto("/");
+	await expect(page.getByRole("table", { name: "Top tracks this month" })).toBeVisible({ timeout: 35_000 });
+	expect(refreshes).toBe(2);
+});
+
 test("search opened while the next page is still downloading keeps the focus", async ({ page, isMobile }) => {
 	test.skip(isMobile, "Keyboard shortcuts are for physical keyboards");
 	await seedDemo(page);

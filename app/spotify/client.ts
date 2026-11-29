@@ -4,7 +4,7 @@
  * explain. In demo mode every call is answered by the local mock API instead of the network.
  */
 import { log } from "../lib/devlog";
-import { getAccessToken, isDemo } from "./auth";
+import { AuthError, getAccessToken, isDemo } from "./auth";
 
 const API_BASE = "https://api.spotify.com/v1";
 
@@ -39,6 +39,40 @@ export interface RequestOptions {
 
 /** Longest Retry-After worth waiting out; asked to wait longer, the request fails instead. */
 const MAX_RETRY_AFTER_S = 30;
+
+/**
+ * A request still unanswered after this long fails as a network error: a connection that drops
+ * mid-request (Wi-Fi changing, a laptop waking up) can otherwise hang for minutes, with the view
+ * that waits for it stuck on its skeleton. It isn't retried here, having waited long enough
+ * already; the query layer tries a read once more.
+ */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
+/** The caller's signal, plus a deadline. */
+function withDeadline(signal: AbortSignal | undefined, ms = REQUEST_TIMEOUT_MS): { signal: AbortSignal; clear: () => void } {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(new DOMException("Spotify didn't answer in time.", "TimeoutError")), ms);
+	const forward = () => controller.abort(signal?.reason);
+	if (signal?.aborted) forward();
+	else signal?.addEventListener("abort", forward, { once: true });
+	return {
+		signal: controller.signal,
+		clear: () => {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", forward);
+		},
+	};
+}
+
+/** The access token; Spotify's accounts service being out of reach is a network error like any other. */
+async function bearer(forceRefresh = false): Promise<string> {
+	try {
+		return await getAccessToken(forceRefresh);
+	} catch (err) {
+		if (err instanceof AuthError && err.code === "network") throw new SpotifyError(err.message, 0, "network");
+		throw err;
+	}
+}
 
 /** Wait before a retry, giving up as soon as the request is aborted. */
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
@@ -127,30 +161,37 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 	let refreshed = false;
 	for (;;) {
 		attempt += 1;
-		const token = await getAccessToken();
+		const token = await bearer();
 		let response: Response;
+		let body: unknown;
+		const deadline = withDeadline(options.signal);
 		try {
 			response = await fetch(`${API_BASE}${fullPath}`, {
 				method,
-				signal: options.signal,
+				signal: deadline.signal,
 				headers: {
 					Authorization: `Bearer ${token}`,
 					...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
 				},
 				body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
 			});
+			// Under the same deadline: a stalled connection can hang while the body arrives, too.
+			body = response.status === 204 || response.status === 202 ? undefined : await readBody(response);
 		} catch (err) {
 			if (options.signal?.aborted) throw err;
-			if (method === "GET" && attempt < 3) {
+			// (Aborted here means the deadline passed.)
+			if (method === "GET" && attempt < 3 && !deadline.signal.aborted) {
 				await wait(600 * attempt, options.signal);
 				continue;
 			}
 			throw new SpotifyError("Can't reach Spotify. Check your internet connection.", 0, "network");
+		} finally {
+			deadline.clear();
 		}
 
 		if (response.status === 401 && !refreshed) {
 			refreshed = true;
-			await getAccessToken(true);
+			await bearer(true);
 			continue;
 		}
 		if (response.status === 429 && attempt < 4) {
@@ -167,8 +208,6 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 			continue;
 		}
 		if (response.status === 204 || response.status === 202) return undefined as T;
-
-		const body = await readBody(response);
 		if (!response.ok) throw errorFor(response, body);
 		return body as T;
 	}

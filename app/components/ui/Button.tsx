@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ComponentProps, type ReactN
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "outline" | "danger";
+type Variant = "primary" | "ghost" | "outline" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const base =
@@ -10,7 +10,6 @@ const base =
 
 const variants: Record<Variant, string> = {
 	primary: "bg-accent text-accent-ink hover:bg-accent-hover hover:shadow-glow",
-	secondary: "bg-fg text-canvas hover:opacity-90",
 	ghost: "text-muted hover:text-fg hover:bg-surface-2",
 	outline: "border border-line-strong text-fg hover:border-fg hover:bg-surface-2",
 	danger: "border border-danger/50 text-danger hover:bg-danger/10",

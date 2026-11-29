@@ -15,7 +15,7 @@ export function useTrackMenuItems(track: Track): MenuItem[] {
 	const addToQueue = usePlayer((s) => s.addToQueue);
 	const preview = usePreview((s) => s.open);
 	const hasHistory = useHistory((s) => Boolean(s.dataset?.ts.length));
-	const showStats = () => void openTrackStats(track);
+	const showStats = () => openTrackStats(track);
 	return [
 		...(hasHistory && track.kind === "track" ? [{ label: "Your listening stats", icon: <ChartNoAxesColumn />, onSelect: showStats }] : []),
 		{ label: "Play 30-second preview", icon: <Headphones />, onSelect: () => preview(track) },

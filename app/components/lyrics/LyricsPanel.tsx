@@ -185,7 +185,7 @@ function LyricsCredit({ source }: { source: "lrclib" | "demo" }) {
  * Nudge the playing song's lyric timing, when its lyrics run a little early or late. Saved for that
  * song only, on top of the default timing for all songs in Settings.
  */
-export function LyricsTiming({ className }: { className?: string }) {
+export function LyricsTiming() {
 	const { ms: offset, set } = useSongOffset();
 	const defaultMs = useSettings((s) => s.lyricsOffsetMs);
 	const change = (delta: number) => set(offset + delta);
@@ -193,7 +193,7 @@ export function LyricsTiming({ className }: { className?: string }) {
 	const label = offset === 0 ? "In time" : offset > 0 ? `${seconds} s sooner` : `${seconds} s later`;
 	const onTopOf = defaultMs ? `, on top of your default (${Math.abs(defaultMs / 1000).toFixed(1)} s ${defaultMs > 0 ? "sooner" : "later"})` : "";
 	return (
-		<div role="group" aria-label="Lyrics timing" className={cn("inline-flex h-9 items-center rounded-full border border-line bg-surface-2/70 text-sm", className)}>
+		<div role="group" aria-label="Lyrics timing" className="inline-flex h-9 items-center rounded-full border border-line bg-surface-2/70 text-sm">
 			<button
 				type="button"
 				aria-label="Show lyrics later"

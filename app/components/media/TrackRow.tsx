@@ -21,10 +21,10 @@ function clippingLine(el: Element): HTMLElement | null {
 	return null;
 }
 
-export function ArtistLinks({ track, className }: { track: Track; className?: string }) {
+export function ArtistLinks({ track }: { track: Track }) {
 	return (
 		<span
-			className={cn("truncate", className)}
+			className="truncate"
 			// A second or third artist can sit past the "…" of a truncated line. Tabbing to it slides
 			// the line along so the focused link (and its focus ring) is on screen, then back.
 			onFocus={(e) => {
@@ -139,7 +139,7 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 						{hasHistory && track.kind === "track" ? (
 							<button
 								type="button"
-								onClick={() => void openTrackStats(track)}
+								onClick={() => openTrackStats(track)}
 								data-tip="Your stats for this song"
 								className="truncate text-left underline-offset-2 hover:underline focus-visible:underline"
 							>

@@ -49,7 +49,7 @@ export default function Landing() {
 				</div>
 
 				<header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-					<Wordmark className="text-lg" />
+					<Wordmark />
 					<Button variant="ghost" size="sm" onClick={demo}>
 						Try the demo
 					</Button>

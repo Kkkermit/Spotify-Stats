@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui
 import { Page } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { formatDate, formatDuration, formatListening, formatNumber, formatPercent } from "../lib/format";
-import { useDebounced, useDocumentTitle } from "../lib/hooks";
+import { useDebounced } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
 import { usePlaylistSort, type PlaylistSort } from "../settings/playlistPrefs";
@@ -82,7 +82,6 @@ function PlaylistView({ id }: { id: string | undefined }) {
 	const shelf = useShelf();
 	const togglePin = usePinToggle();
 	const query = useDebounced(q, 120).trim();
-	useDocumentTitle(playlist.data?.name ?? "Playlist");
 
 	const all = useMemo(() => items.data ?? [], [items.data]);
 	const view = useMemo(() => sortItems(all.filter((i) => matchesTrack(i.track, query)), sort, desc), [all, query, sort, desc]);

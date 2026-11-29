@@ -145,7 +145,6 @@ function TopArtists({ range }: { range: TimeRange }) {
 					rank={i + 1}
 					priority={i < 6}
 					onPlay={() => void playContext(a.uri)}
-					playLabel={`Play ${a.name}`}
 				/>
 			))}
 		</CardGrid>

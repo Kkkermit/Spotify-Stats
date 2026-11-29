@@ -6,7 +6,6 @@ import { Button } from "../components/ui/Button";
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { formatListening, formatReleaseDate } from "../lib/format";
-import { useDocumentTitle } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
 import { useAlbum } from "../spotify/queries";
@@ -16,7 +15,6 @@ export default function Album() {
 	const album = useAlbum(id);
 	const playContext = usePlayer((s) => s.playContext);
 	const al = album.data;
-	useDocumentTitle(al?.name ?? "Album");
 	if (album.isError) return <Page title="Album"><ErrorState pageHeading error={album.error} onRetry={() => void album.refetch()} /></Page>;
 	const total = al?.tracks.reduce((n, t) => n + t.durationMs, 0) ?? 0;
 

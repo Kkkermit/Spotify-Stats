@@ -17,7 +17,6 @@ export function MediaCard({
 	round,
 	rank,
 	onPlay,
-	playLabel,
 	badge,
 	priority,
 	menu,
@@ -29,7 +28,6 @@ export function MediaCard({
 	round?: boolean;
 	rank?: number;
 	onPlay?: () => void;
-	playLabel?: string;
 	badge?: ReactNode;
 	priority?: boolean;
 	/** A menu button (top right of the artwork), shown on hover and keyboard focus. */
@@ -49,7 +47,7 @@ export function MediaCard({
 				{onPlay ? (
 					<button
 						type="button"
-						aria-label={playLabel ?? `Play ${title}`}
+						aria-label={`Play ${title}`}
 						onClick={(e) => {
 							e.preventDefault();
 							onPlay();
@@ -71,13 +69,12 @@ export function MediaCard({
 	);
 }
 
-export function CardGrid({ children, className, dense }: { children: ReactNode; className?: string; dense?: boolean }) {
+export function CardGrid({ children, dense }: { children: ReactNode; dense?: boolean }) {
 	return (
 		<div
 			className={cn(
 				"grid gap-2 sm:gap-3",
 				dense ? "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]",
-				className,
 			)}
 		>
 			{children}

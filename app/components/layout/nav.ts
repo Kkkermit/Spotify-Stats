@@ -1,5 +1,4 @@
 import { Activity, ChartColumn, Disc3, History, House, Library, Search, Settings, Trophy, Upload, type LucideIcon } from "lucide-react";
-import { useMediaQuery } from "../../lib/hooks";
 
 interface NavItem {
 	to: string;
@@ -21,11 +20,6 @@ export const NAV: NavItem[] = [
 	{ to: "/import", label: "Import history", icon: Upload, group: "App" },
 	{ to: "/settings", label: "Settings", icon: Settings, group: "App" },
 ];
-
-/** True while the sidebar shows icons without labels (collapsed, or below lg), so links need tooltips. */
-export function useSidebarIconOnly(collapsed: boolean): boolean {
-	return !useMediaQuery("(min-width: 64rem)") || collapsed;
-}
 
 /** Colours of a sidebar link (pages and pins): the current page stands out. */
 export const sideLinkTone = (active: boolean): string => (active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg");

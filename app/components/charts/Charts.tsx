@@ -51,8 +51,6 @@ interface BarItem {
 	href?: string;
 	/** Opens details (a button instead of a link). */
 	onSelect?: () => void;
-	/** Accessible name for the button, when the label alone isn't enough. */
-	selectLabel?: string;
 	leading?: ReactNode;
 }
 
@@ -89,7 +87,6 @@ export function BarList({ items, max, label }: { items: BarItem[]; max?: number;
 							<button
 								type="button"
 								onClick={item.onSelect}
-								aria-label={item.selectLabel}
 								className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
 							>
 								{content}

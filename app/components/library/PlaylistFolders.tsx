@@ -39,7 +39,7 @@ function FolderNameForm({ initial, submitLabel, onSubmit }: { initial?: string; 
 }
 
 /** Create a folder, or rename one. */
-export function FolderNameDialog({ open, onClose, folder, onCreated }: { open: boolean; onClose: () => void; folder?: Folder; onCreated?: (folder: Folder) => void }) {
+export function FolderNameDialog({ open, onClose, folder }: { open: boolean; onClose: () => void; folder?: Folder }) {
 	const shelf = useShelf();
 	return (
 		<Dialog open={open} onClose={onClose} title={folder ? "Rename folder" : "New folder"} description={folder ? undefined : "Group playlists your way. Folders live in Statsify, on this device."}>
@@ -54,10 +54,7 @@ export function FolderNameDialog({ open, onClose, folder, onCreated }: { open: b
 						} else {
 							const created = shelf.createFolder(name);
 							if (!created) toast("Couldn't create the folder", { description: "You have the most folders Statsify keeps (50).", tone: "error" });
-							else {
-								toast(`Created ${created.name}`, { tone: "success" });
-								onCreated?.(created);
-							}
+							else toast(`Created ${created.name}`, { tone: "success" });
 						}
 						onClose();
 					}}

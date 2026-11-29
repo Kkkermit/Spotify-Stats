@@ -14,7 +14,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
 /** Spotify adds at most this many in one playlist save here (and plays at most 100 at once). */
-export const INSTANT_PLAYLIST_MAX = 100;
+const INSTANT_PLAYLIST_MAX = 100;
 
 const isTrackUri = (uri: string | null | undefined): uri is string => typeof uri === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(uri);
 

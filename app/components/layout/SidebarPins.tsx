@@ -7,7 +7,7 @@ import { announce } from "../../lib/notify";
 import { useReducedMotion } from "../../settings/apply";
 import { Artwork } from "../media/Artwork";
 import { Menu } from "../ui/Menu";
-import { sideLinkTone, useSidebarIconOnly } from "./nav";
+import { sideLinkTone } from "./nav";
 
 const ROW = "group/pin relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150";
 const OPEN_KEY = "ss.sidebar-open-folders";
@@ -65,11 +65,10 @@ function PinMenu({ name, actions, collapsed }: { name: string; actions: PinActio
 
 function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: string; label?: PlaylistLabel; collapsed: boolean; nested?: boolean; reorderable?: boolean }) {
 	const name = label?.name ?? "Playlist";
-	const iconOnly = useSidebarIconOnly(collapsed);
 	return (
 		<NavLink
 			to={`/playlist/${id}`}
-			data-tip={iconOnly ? name : undefined}
+			data-tip={collapsed ? name : undefined}
 			aria-describedby={reorderable ? "pin-reorder-hint" : undefined}
 			aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 			className={({ isActive }) =>
@@ -104,14 +103,13 @@ function FolderRow({
 	const location = useLocation();
 	const active = location.pathname === "/library" && new URLSearchParams(location.search).get("folder") === folder.id;
 	const listId = `pinned-folder-${folder.id}`;
-	const iconOnly = useSidebarIconOnly(collapsed);
 	return (
 		<li className={className} {...itemProps}>
 			<div className="group/pin relative">
 				{/* A plain Link: NavLink would call every folder the current page anywhere on /library. */}
 				<Link
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
-					data-tip={iconOnly ? folder.name : undefined}
+					data-tip={collapsed ? folder.name : undefined}
 					aria-current={active ? "page" : undefined}
 					aria-describedby="pin-reorder-hint"
 					aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"

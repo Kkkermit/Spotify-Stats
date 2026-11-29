@@ -8,7 +8,7 @@ import { useReducedMotion } from "../../settings/apply";
 
 type Status = "past" | "active" | "future";
 
-const Item = memo(function Item({ item, status, onSeek, hintId }: { item: TimelineItem; status: Status; onSeek: ((ms: number) => void) | null; hintId: string }) {
+const Item = memo(function Item({ item, status, onSeek, hintId }: { item: TimelineItem; status: Status; onSeek: (ms: number) => void; hintId: string }) {
 	if (item.kind === "gap") {
 		return (
 			<li aria-hidden data-status={status} className="lyric-gap">
@@ -18,28 +18,19 @@ const Item = memo(function Item({ item, status, onSeek, hintId }: { item: Timeli
 			</li>
 		);
 	}
-	const content = (
-		<>
-			{item.words.map((w, i) => (
-				<Fragment key={i}>
-					<span data-w className="lyric-word">
-						{w.text}
-					</span>
-					{w.space ? " " : null}
-				</Fragment>
-			))}
-			{item.sub ? <span className="lyric-sub">{item.sub}</span> : null}
-		</>
-	);
 	return (
 		<li data-status={status} className="lyric-line" aria-current={status === "active" ? "true" : undefined}>
-			{onSeek ? (
-				<button type="button" onClick={() => onSeek(item.start)} aria-describedby={hintId}>
-					{content}
-				</button>
-			) : (
-				<p>{content}</p>
-			)}
+			<button type="button" onClick={() => onSeek(item.start)} aria-describedby={hintId}>
+				{item.words.map((w, i) => (
+					<Fragment key={i}>
+						<span data-w className="lyric-word">
+							{w.text}
+						</span>
+						{w.space ? " " : null}
+					</Fragment>
+				))}
+				{item.sub ? <span className="lyric-sub">{item.sub}</span> : null}
+			</button>
 		</li>
 	);
 });
@@ -60,7 +51,7 @@ export function SyncedLyrics({
 }: {
 	items: TimelineItem[];
 	variant: "full" | "card";
-	onSeek?: (ms: number) => void;
+	onSeek: (ms: number) => void;
 	footer?: ReactNode;
 	className?: string;
 }) {
@@ -143,7 +134,7 @@ export function SyncedLyrics({
 	const seek = useCallback(
 		(ms: number) => {
 			setFollowing(true);
-			onSeek?.(ms);
+			onSeek(ms);
 		},
 		[onSeek],
 	);
@@ -189,17 +180,15 @@ export function SyncedLyrics({
 						)}
 					>
 						{items.map((item, i) => (
-							<Item key={i} item={item} status={statusOf(i)} onSeek={onSeek ? seek : null} hintId={hintId} />
+							<Item key={i} item={item} status={statusOf(i)} onSeek={seek} hintId={hintId} />
 						))}
 					</ol>
 					{footer}
 				</div>
 			</div>
-			{onSeek ? (
-				<span id={hintId} className="sr-only">
-					Select a line to play from there.
-				</span>
-			) : null}
+			<span id={hintId} className="sr-only">
+				Select a line to play from there.
+			</span>
 			{full && !following ? (
 				<div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center">
 					<button

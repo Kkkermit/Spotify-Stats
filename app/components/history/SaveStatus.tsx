@@ -3,7 +3,6 @@ import { CircleAlert, Database, LoaderCircle, RefreshCw } from "lucide-react";
 import { useHistory } from "../../history/store";
 import { storageInfo } from "../../history/storage";
 import { syncRecentPlays, useSyncStatus } from "../../history/sync";
-import { cn } from "../../lib/cn";
 import { formatNumber, formatRelative } from "../../lib/format";
 import { useNow } from "../../lib/hooks";
 import { toast } from "../../lib/notify";
@@ -18,7 +17,7 @@ function formatBytes(n: number): string {
  * Where history is saved and when new plays were last picked up, with "Save new plays now".
  * Shown on the Streams and Import pages.
  */
-export function SaveStatus({ className }: { className?: string }) {
+export function SaveStatus() {
 	const owner = useHistory((s) => s.owner);
 	const updatedAt = useHistory((s) => s.dataset?.updatedAt ?? 0);
 	const storageError = useHistory((s) => s.storageError);
@@ -35,13 +34,7 @@ export function SaveStatus({ className }: { className?: string }) {
 	if (!owner) return null;
 	if (storageError) {
 		return (
-			<div
-				role="alert"
-				className={cn(
-					"flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm",
-					className,
-				)}
-			>
+			<div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm">
 				<CircleAlert aria-hidden className="size-4 shrink-0 text-danger" />
 				<span className="min-w-0 flex-1">
 					<span className="font-semibold text-fg">
@@ -61,7 +54,7 @@ export function SaveStatus({ className }: { className?: string }) {
 		);
 	}
 	if (owner === "demo") {
-		return <p className={cn("text-sm text-muted", className)}>Demo mode: this history is generated sample data.</p>;
+		return <p className="text-sm text-muted">Demo mode: this history is generated sample data.</p>;
 	}
 
 	const saveNow = async () => {
@@ -76,7 +69,7 @@ export function SaveStatus({ className }: { className?: string }) {
 	};
 
 	return (
-		<div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted", className)}>
+		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
 			<span className="inline-flex min-w-0 items-center gap-2">
 				<Database aria-hidden className="size-4 shrink-0 text-accent-text" />
 				{info.data ? (

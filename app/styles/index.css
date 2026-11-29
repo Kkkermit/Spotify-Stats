@@ -37,7 +37,6 @@
 	--color-grid: var(--chart-grid);
 
 	--radius-card: 1rem;
-	--radius-tile: 0.75rem;
 
 	--shadow-card: 0 1px 0 0 var(--border), 0 12px 32px -12px rgb(0 0 0 / 0.45);
 	--shadow-pop: 0 18px 48px -12px rgb(0 0 0 / 0.6);
@@ -134,7 +133,6 @@
 	--chart-muted: #3a3a3a;
 	--chart-grid: #2a2a2a;
 	--track: #6b6b6b;
-	--heat-0: #17211a;
 	--heat-1: #1d4a22;
 	--heat-2: #2b6b2b;
 	--heat-3: #3f8f35;
@@ -152,7 +150,6 @@
 	--border: rgb(255 255 255 / 0.09);
 	--border-strong: rgb(255 255 255 / 0.18);
 	--chart-grid: #222222;
-	--heat-0: #101710;
 	--scrim: 0 0 0;
 }
 
@@ -168,7 +165,6 @@
 	--chart-muted: #2c4031;
 	--chart-grid: #1f3324;
 	--track: #6b7a6e;
-	--heat-0: #142619;
 	--scrim: 8 18 11;
 }
 
@@ -188,7 +184,6 @@
 	--chart-muted: #d5dbd1;
 	--chart-grid: #e7ebe4;
 	--track: #7d857b;
-	--heat-0: #eef4ea;
 	--heat-1: #c9ebb5;
 	--heat-2: #9ad97a;
 	--heat-3: #6fbf4f;
@@ -526,7 +521,7 @@
 		transform: none;
 	}
 
-	.lyric-line > :is(button, p) {
+	.lyric-line > button {
 		display: block;
 		width: 100%;
 		margin-inline: -0.35em;

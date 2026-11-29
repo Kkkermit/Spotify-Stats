@@ -55,9 +55,9 @@ export function Logo({ className, animated = false, title = "Statsify" }: { clas
 }
 
 /** Logo and name. The name is one flex item, so the gap never splits "Stats" from "ify". */
-export function Wordmark({ className }: { className?: string }) {
+export function Wordmark() {
 	return (
-		<span className={cn("inline-flex items-center gap-2.5 font-extrabold tracking-tight", className)}>
+		<span className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
 			<Logo className="size-9" title={null} />
 			<span>
 				Stats<span className="text-accent-text">ify</span>

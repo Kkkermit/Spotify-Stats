@@ -31,7 +31,7 @@ export function PlayPauseButton({ size = "md" }: { size?: "md" | "lg" }) {
 	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
 	const toggle = usePlayer((s) => s.togglePlay);
 	return (
-		<IconButton label={playing ? "Pause" : "Play"} tone="solid" size={size === "lg" ? "lg" : "md"} onClick={() => void toggle()} aria-keyshortcuts="Space">
+		<IconButton label={playing ? "Pause" : "Play"} tone="solid" size={size} onClick={() => void toggle()} aria-keyshortcuts="Space">
 			{playing ? <Pause aria-hidden className="size-5 fill-current" /> : <Play aria-hidden className="size-5 translate-x-px fill-current" />}
 		</IconButton>
 	);
@@ -41,7 +41,6 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 	const shuffle = usePlayer((s) => Boolean(s.state?.shuffle));
 	const repeat = usePlayer((s) => s.state?.repeat ?? "off");
 	const p = usePlayer.getState();
-	const btn = size === "lg" ? "lg" : "md";
 	const icon = size === "lg" ? "size-6" : "size-5";
 	return (
 		<div className="flex items-center justify-center gap-1 sm:gap-2">
@@ -51,17 +50,17 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 				data-tip={shuffle ? "Shuffle is on" : "Shuffle"}
 				aria-pressed={shuffle}
 				active={shuffle}
-				size={btn}
+				size={size}
 				onClick={() => void p.toggleShuffle()}
 				aria-keyshortcuts="S"
 			>
 				<Shuffle aria-hidden className={icon} />
 			</IconButton>
-			<IconButton label="Previous" size={btn} onClick={() => void p.previous()} aria-keyshortcuts="Shift+ArrowLeft">
+			<IconButton label="Previous" size={size} onClick={() => void p.previous()} aria-keyshortcuts="Shift+ArrowLeft">
 				<SkipBack aria-hidden className={cn(icon, "fill-current")} />
 			</IconButton>
 			<PlayPauseButton size={size} />
-			<IconButton label="Next" size={btn} onClick={() => void p.next()} aria-keyshortcuts="Shift+ArrowRight">
+			<IconButton label="Next" size={size} onClick={() => void p.next()} aria-keyshortcuts="Shift+ArrowRight">
 				<SkipForward aria-hidden className={cn(icon, "fill-current")} />
 			</IconButton>
 			<IconButton
@@ -71,7 +70,7 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 				data-tip={repeat === "off" ? "Repeat" : repeat === "context" ? "Repeating all (again for one track)" : "Repeating this track"}
 				aria-pressed={repeat !== "off"}
 				active={repeat !== "off"}
-				size={btn}
+				size={size}
 				onClick={() => void p.cycleRepeat()}
 				aria-keyshortcuts="R"
 			>

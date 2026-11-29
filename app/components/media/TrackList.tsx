@@ -14,7 +14,6 @@ interface TrackListProps {
 	extra?: (track: Track, index: number) => ReactNode;
 	movement?: (track: Track) => number | null | undefined;
 	popularity?: boolean;
-	header?: ReactNode;
 	numbering?: (index: number) => number;
 }
 
@@ -23,10 +22,9 @@ interface TrackListProps {
  * playlist renders ~20 rows at a time.
  */
 export function TrackList(props: TrackListProps) {
-	const { tracks, label, header } = props;
+	const { tracks, label } = props;
 	return (
 		<div role="table" aria-label={label} aria-rowcount={tracks.length} className="@container">
-			{header}
 			<div role="rowgroup">{tracks.length > VIRTUALIZE_AFTER ? <VirtualRows {...props} /> : <PlainRows {...props} />}</div>
 		</div>
 	);

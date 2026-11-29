@@ -2,7 +2,7 @@ import { ChevronsLeft, LogIn, LogOut } from "lucide-react";
 import { Fragment, useRef } from "react";
 import { NavLink } from "react-router";
 import { cn } from "../../lib/cn";
-import { useScrollMore } from "../../lib/hooks";
+import { useMediaQuery, useScrollMore } from "../../lib/hooks";
 import { useShelf } from "../../library/shelf";
 import { useSettings } from "../../settings/store";
 import { signOut, useAuth } from "../../spotify/auth";
@@ -10,7 +10,7 @@ import { useSignIn } from "../../spotify/useSignIn";
 import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
-import { NAV, sideLinkTone, useSidebarIconOnly } from "./nav";
+import { NAV, sideLinkTone } from "./nav";
 import { SidebarPins } from "./SidebarPins";
 
 const GROUPS = ["Stats", "Music", "App"] as const;
@@ -21,8 +21,8 @@ export function Sidebar() {
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
 	const signIn = useSignIn();
-	// Below the lg breakpoint the sidebar shows icons only, whatever the setting.
-	const iconOnly = useSidebarIconOnly(collapsedSetting);
+	// Below the lg breakpoint the sidebar shows icons only, whatever the setting, so links need tooltips.
+	const iconOnly = !useMediaQuery("(min-width: 64rem)") || collapsedSetting;
 	// Its scrollbar is hidden, so a fade at the bottom says the pins below are there to scroll to.
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const pins = useShelf().pins.length;

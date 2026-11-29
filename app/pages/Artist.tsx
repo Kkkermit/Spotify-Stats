@@ -15,7 +15,6 @@ import { EmptyState, ErrorState, Skeleton, SkeletonGrid } from "../components/ui
 import { Page, Section } from "../components/ui/Layout";
 import { useHistory } from "../history/store";
 import { formatCompact, formatDate, formatListening, formatNumber, pluralize } from "../lib/format";
-import { useDocumentTitle } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
 import { useArtist, useArtistAlbums, useTopTracks } from "../spotify/queries";
@@ -32,7 +31,6 @@ export default function Artist() {
 	const playContext = usePlayer((s) => s.playContext);
 	const playTracks = usePlayer((s) => s.playTracks);
 	const a = artist.data;
-	useDocumentTitle(a?.name ?? "Artist");
 
 	const inTop = useMemo(() => {
 		const seen = new Set<string>();

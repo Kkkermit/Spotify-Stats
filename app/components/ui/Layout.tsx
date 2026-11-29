@@ -5,9 +5,9 @@ import { cn } from "../../lib/cn";
 import { useDocumentTitle } from "../../lib/hooks";
 
 /** Page wrapper: consistent gutters, max width and entrance animation. */
-export function Page({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+export function Page({ title, children }: { title: string; children: ReactNode }) {
 	useDocumentTitle(title);
-	return <div className={cn("mx-auto w-full max-w-[96rem] animate-rise px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-8", className)}>{children}</div>;
+	return <div className="mx-auto w-full max-w-[96rem] animate-rise px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-8">{children}</div>;
 }
 
 export function PageHeader({
@@ -86,8 +86,4 @@ export function Section({
 			{children}
 		</section>
 	);
-}
-
-export function Card({ children, className, as: As = "div", interactive }: { children: ReactNode; className?: string; as?: "div" | "section" | "article"; interactive?: boolean }) {
-	return <As className={cn("card p-5 sm:p-6", interactive && "card-interactive", className)}>{children}</As>;
 }

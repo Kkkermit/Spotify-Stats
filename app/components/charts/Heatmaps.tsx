@@ -56,9 +56,9 @@ function Swatch({ color }: { color: string | null }) {
 }
 
 /** "No listening" plus a Less → More scale, or labelled steps when amounts are given. */
-function Legend({ steps, className }: { steps?: string[]; className?: string }) {
+function Legend({ steps }: { steps?: string[] }) {
 	return (
-		<ul aria-label="Key" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted", className)}>
+		<ul aria-label="Key" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
 			<li className="inline-flex items-center gap-1.5">
 				<Swatch color={null} />
 				No listening

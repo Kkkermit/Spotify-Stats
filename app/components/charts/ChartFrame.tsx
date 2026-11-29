@@ -17,14 +17,12 @@ export function ChartFrame({
 	table,
 	children,
 	className,
-	actions,
 }: {
 	title: string;
 	description?: ReactNode;
 	table?: TableData;
 	children: ReactNode;
 	className?: string;
-	actions?: ReactNode;
 }) {
 	const [showTable, setShowTable] = useState(false);
 	return (
@@ -35,7 +33,6 @@ export function ChartFrame({
 					{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
 				</div>
 				<div className="flex shrink-0 items-center gap-1">
-					{actions}
 					{table ? (
 						// A toggle keeps its name: "Table, pressed" means the table is showing. Renaming it
 						// to "Chart" while pressed would tell a screen reader the opposite.

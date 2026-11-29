@@ -5,9 +5,9 @@ import { openDevlog } from "../../lib/devlog";
 import { errorMessage } from "../../lib/errors";
 import { Button } from "./Button";
 
-export function Spinner({ className, label = "Loading" }: { className?: string; label?: string }) {
+export function Spinner({ label = "Loading" }: { label?: string }) {
 	return (
-		<span role="status" className={cn("inline-flex items-center gap-2 text-muted", className)}>
+		<span role="status" className="inline-flex items-center gap-2 text-muted">
 			<LoaderCircle aria-hidden className="size-5 animate-spin" />
 			<span className="sr-only">{label}</span>
 		</span>
@@ -78,18 +78,16 @@ export function EmptyState({
 export function ErrorState({
 	error,
 	onRetry,
-	className,
 	pageHeading,
 }: {
 	error: unknown;
 	onRetry?: () => void;
-	className?: string;
 	/** The error is all the page shows: its title is the page's h1 (and takes focus on navigation). */
 	pageHeading?: boolean;
 }) {
 	const { title, detail } = errorMessage(error);
 	return (
-		<div role="alert" className={cn("flex flex-col items-center gap-3 px-6 py-12 text-center", className)}>
+		<div role="alert" className="flex flex-col items-center gap-3 px-6 py-12 text-center">
 			<div aria-hidden className="grid size-12 place-items-center rounded-2xl bg-danger/10 text-danger">
 				<CircleAlert className="size-6" />
 			</div>

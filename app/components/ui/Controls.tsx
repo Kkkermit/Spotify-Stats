@@ -53,14 +53,12 @@ export function Segmented<T extends string>({
 	options,
 	label,
 	size = "md",
-	className,
 }: {
 	value: T;
 	onChange: (value: T) => void;
 	options: SegmentOption<T>[];
 	label: string;
 	size?: "sm" | "md";
-	className?: string;
 }) {
 	const refs = useRef<(HTMLButtonElement | null)[]>([]);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -78,7 +76,7 @@ export function Segmented<T extends string>({
 			ref={boxRef}
 			role="radiogroup"
 			aria-label={label}
-			className={cn("inline-flex max-w-full min-w-0 overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]", className)}
+			className="inline-flex max-w-full min-w-0 overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]"
 		>
 			{options.map((opt, i) => {
 				const selected = opt.value === value;
@@ -219,13 +217,12 @@ export function Kbd({ children }: { children: ReactNode }) {
 	);
 }
 
-export function Badge({ children, tone = "default", className }: { children: ReactNode; tone?: "default" | "accent" | "warning"; className?: string }) {
+export function Badge({ children, tone = "default", className }: { children: ReactNode; tone?: "default" | "accent"; className?: string }) {
 	return (
 		<span
 			className={cn(
 				"inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
 				tone === "accent" && "bg-accent-soft text-accent-text",
-				tone === "warning" && "bg-warning/15 text-warning",
 				tone === "default" && "bg-surface-2 text-muted",
 				className,
 			)}

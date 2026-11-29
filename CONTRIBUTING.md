@@ -2,32 +2,27 @@
 
 Thanks for helping make Statsify better! Bug reports, ideas, docs fixes and code are all welcome.
 
-- **Found a bug or have an idea?** Open an [issue](https://github.com/kkkermit/spotify-stats/issues/new/choose).
+- **Found a bug or have an idea?** Open an [issue](https://github.com/Kkkermit/Spotify-Stats/issues/new/choose).
 - **Found a security problem?** Please don't open an issue; see [SECURITY.md](SECURITY.md).
-- **Want to write code?** Read on. For a tour of the codebase (architecture, conventions, how to
-  add a page, a setting or a desktop command), see [AGENTS.md](AGENTS.md). It is written for AI
-  coding agents and new contributors alike.
+- **Want to write code?** Read on. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers setting up
+  Windows, macOS or Linux, running, testing and debugging in detail. For a tour of the codebase
+  (architecture, conventions, how to add a page, a setting or a desktop command), see
+  [AGENTS.md](AGENTS.md). It is written for AI coding agents and new contributors alike.
+- **Want to help another way?** Star the repository, answer an issue, improve the docs, or
+  [buy me a coffee](https://buymeacoffee.com/Kkermit).
 
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 
-You need:
-
-- [Node.js](https://nodejs.org/) 22.12 or newer (`.nvmrc` pins the major version) and npm.
-- For the desktop app only: [Rust](https://rustup.rs/) (stable, 1.89 or newer) and the
-  [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS:
-  - **Windows:** Visual Studio Build Tools with _Desktop development with C++_ (WebView2 ships
-    with Windows 11).
-  - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
-  - **Linux (Debian/Ubuntu):**
-    `sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`
-
-Then:
+You need [Node.js](https://nodejs.org/) 22.12 or newer and npm; for the desktop app, also
+[Rust](https://rustup.rs/) 1.89 or newer and your system's Tauri prerequisites (the packages for
+Windows, macOS and each Linux family are listed in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites)). Then:
 
 ```bash
-git clone https://github.com/kkkermit/spotify-stats.git
-cd spotify-stats
+git clone https://github.com/Kkkermit/Spotify-Stats.git
+cd Spotify-Stats
 npm ci
 npm run dev            # web app on http://127.0.0.1:5173
 npm run desktop:dev    # or the desktop app, with hot reload
@@ -52,18 +47,19 @@ keep your own ID in `.env.local` rather than in code.
 
 ## Scripts
 
-| Command                             | What it does                                                            |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| `npm run dev`                       | Web dev server on `http://127.0.0.1:5173` (Spotify rejects `localhost`) |
-| `npm run desktop:dev`               | Desktop app with hot reload                                             |
-| `npm run desktop:build`             | Desktop installers for your OS (`src-tauri/target/release/bundle/`)     |
-| `npm run typecheck`                 | TypeScript (`tsc -b`)                                                   |
-| `npm run lint`                      | ESLint                                                                  |
-| `npm test` / `npm run test:watch`   | Unit and component tests (Vitest)                                       |
-| `npm run test:coverage`             | Unit tests with a coverage report in `coverage/`                        |
-| `npm run build` / `npm run preview` | Production web build, and serving it on `http://127.0.0.1:4173`         |
-| `npm run e2e`                       | End-to-end tests with accessibility checks (Playwright)                 |
-| `npm run check`                     | typecheck + lint + unit tests + build (what to run before a PR)         |
+| Command                             | What it does                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                       | Web dev server on `http://127.0.0.1:5173` (Spotify rejects `localhost`)   |
+| `npm run desktop:dev`               | Desktop app with hot reload                                               |
+| `npm run desktop:build`             | Desktop installers for your OS (`src-tauri/target/release/bundle/`)       |
+| `npm run typecheck`                 | TypeScript (`tsc -b`)                                                     |
+| `npm run lint`                      | ESLint                                                                    |
+| `npm test` / `npm run test:watch`   | Unit and component tests (Vitest)                                         |
+| `npm run test:coverage`             | Unit tests with a coverage report in `coverage/`                          |
+| `npm run build` / `npm run preview` | Production web build, and serving it on `http://127.0.0.1:4173`           |
+| `npm run e2e`                       | End-to-end tests with accessibility checks (Playwright)                   |
+| `npm run check`                     | typecheck + lint + unit tests + build (what to run before a PR)           |
+| `npm run version:set -- 1.2.0`      | Set the version in all six places (see [RELEASING.md](docs/RELEASING.md)) |
 
 Rust checks run inside `src-tauri/`. They compile the app, which embeds the built web app from
 `dist/`, so build it first (`npm run build`) or create a placeholder like CI does:
@@ -133,6 +129,26 @@ Before opening a pull request:
 
 Keep pull requests focused; a small PR gets reviewed sooner. Describe what changed and why, how
 you tested it, and include screenshots for visible changes.
+
+**Title the pull request like a commit** (`feat(lyrics): ...`, `fix: ...`). A bot labels it from
+that type and from the files it changes, and the release notes group changes by those labels;
+the maintainer may adjust them.
+
+**What CI checks.** Every pull request runs:
+
+- **CI:** typecheck, lint, unit tests, the build, the end-to-end tests at three screen sizes with
+  axe accessibility checks, and `cargo fmt`, `clippy` and `cargo test`.
+- **Desktop app** (when the app's code changes): the installers build on Windows, Linux and macOS.
+  Each run's installers can be downloaded from its page, handy for testing a pull request.
+- **CodeQL:** security scanning of the TypeScript, the Rust and the workflows.
+
+All of them must pass before merging. If an end-to-end test fails, the run's `e2e-failures`
+artifact has screenshots of the failure.
+
+## Releases
+
+Maintainers release by tagging `main`; the pipeline builds, checks and drafts everything. See
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Code style
 

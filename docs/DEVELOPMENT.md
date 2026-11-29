@@ -1,0 +1,218 @@
+# Developing Statsify
+
+How to set up a computer to work on Statsify, run it, test it and debug it. For how the code is
+organised and the rules it follows, read [AGENTS.md](../AGENTS.md); for branches, commits and pull
+requests, [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Prerequisites
+
+**For the web app** (most of the work: every page, the player, lyrics, stats):
+
+- [Git](https://git-scm.com/)
+- [Node.js](https://nodejs.org/) **22.12 or newer**, with npm. `.nvmrc` names the version, so
+  `nvm use` or `fnm use` picks it.
+
+**For the desktop app**, also:
+
+- [Rust](https://rustup.rs/) stable, **1.89 or newer** (`rustup update stable`).
+- Your system's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (that page is
+  the source of truth if anything below has changed):
+
+| System               | Install                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows 10 / 11      | [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**. WebView2 is part of Windows 11; on Windows 10 install the Evergreen runtime if it's missing. |
+| macOS                | Xcode Command Line Tools: `xcode-select --install`                                                                                                                                                                          |
+| Debian, Ubuntu, Mint | `sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`                                                                                     |
+| Fedora               | `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` and `sudo dnf group install "c-development"`                                                     |
+| Arch, Manjaro        | `sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool`                                                                                          |
+
+**For the end-to-end tests**, Playwright's Chromium: `npx playwright install chromium` (on Linux,
+`npx playwright install --with-deps chromium` also installs the libraries it needs).
+
+You don't need a Spotify account for most work: demo mode runs the whole app on fictional data,
+with no network.
+
+## Get the code
+
+```bash
+git clone https://github.com/Kkkermit/Spotify-Stats.git
+cd Spotify-Stats
+npm ci
+```
+
+`npm ci` installs the exact versions in `package-lock.json`. To add or upgrade a dependency, use
+`npm install <package>`: `.npmrc` saves exact versions (no `^`), and the lockfile change goes in
+the same commit.
+
+## Run it
+
+### Web app
+
+```bash
+npm run dev        # http://127.0.0.1:5173
+```
+
+Click **Explore the demo** to use fictional data. Always open `127.0.0.1`, not `localhost`:
+Spotify rejects `localhost` as a redirect address, and sign-in state is kept per address.
+
+### With your own Spotify account
+
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), **Create app**.
+   Tick **Web API** and **Web Playback SDK**, and add the redirect URIs you'll use:
+   - `http://127.0.0.1:5173/callback` for `npm run dev`
+   - `http://127.0.0.1:4173/callback` for `npm run preview`
+   - `http://127.0.0.1:43821/callback` for the desktop app
+2. Under **User Management**, add your Spotify account (Development Mode allows five; the app's
+   owner needs Premium).
+3. Paste the **Client ID** into the app's setup screen, or skip that screen every time:
+
+   ```bash
+   cp .env.example .env.local   # then fill in VITE_SPOTIFY_CLIENT_ID
+   ```
+
+The Client ID is public by design and there is no client secret (sign-in uses PKCE), but keep your
+own ID in `.env.local` (git-ignored) rather than in code.
+
+### Desktop app
+
+```bash
+npm run desktop:dev      # starts the web dev server and the desktop window, with hot reload
+```
+
+The first run compiles the Rust side and its dependencies, which takes a few minutes; later runs
+take seconds. Changes to `app/` reload the window; changes to `src-tauri/` rebuild and restart it.
+
+```bash
+npm run desktop:build    # installers for this system
+```
+
+| System  | Output in `src-tauri/target/release/`                                         |
+| ------- | ----------------------------------------------------------------------------- |
+| Windows | `spotify-stats.exe` (portable), `bundle/nsis/*-setup.exe`, `bundle/msi/*.msi` |
+| macOS   | `bundle/dmg/*.dmg`, `bundle/macos/Statsify.app`                               |
+| Linux   | `bundle/deb/*.deb`, `bundle/appimage/*.AppImage`                              |
+
+The release pipeline builds one macOS app for both Apple silicon and Intel; to do that yourself:
+`rustup target add aarch64-apple-darwin x86_64-apple-darwin`, then
+`npm run desktop:build -- --target universal-apple-darwin` (output in
+`src-tauri/target/universal-apple-darwin/release/`).
+
+### Production web build
+
+```bash
+npm run build      # type-checks, then builds into dist/
+npm run preview    # serves dist/ on http://127.0.0.1:4173
+```
+
+`dist/` is a static site: any host that serves files over HTTPS works. Add
+`https://<your-domain>/callback` as a redirect URI, and set `VITE_SPOTIFY_REDIRECT_URI` at build
+time if the app doesn't live at the root of the domain.
+
+### Ports and settings
+
+The ports are fixed (`strictPort`), because Spotify needs the exact redirect address. If one is
+taken, stop whatever uses it rather than picking another port.
+
+| Port  | Used by                                    |
+| ----- | ------------------------------------------ |
+| 5173  | `npm run dev` (and `npm run desktop:dev`)  |
+| 4173  | `npm run preview` and the end-to-end tests |
+| 43821 | The desktop app's sign-in listener         |
+
+| Variable                    | What it does                                                                |
+| --------------------------- | --------------------------------------------------------------------------- |
+| `VITE_SPOTIFY_CLIENT_ID`    | Fills in the Client ID (in `.env.local`, or in CI as a repository variable) |
+| `VITE_SPOTIFY_REDIRECT_URI` | Overrides the redirect address of a hosted web build                        |
+| `E2E_PORT`                  | Runs the end-to-end tests on another port, so two runs can share a machine  |
+
+## Test it
+
+Run `npm run check` (types, lint, unit tests, build) before every push, and `npm run e2e` when the
+change can affect what you see. CI runs both, plus the Rust checks.
+
+### Unit and component tests (Vitest)
+
+```bash
+npm test                         # everything, once
+npm run test:watch               # re-run on save
+npx vitest run app/analytics     # one folder (or one file)
+npx vitest run -t "streak"       # tests whose name matches
+npm run test:coverage            # with a coverage report in coverage/
+```
+
+Tests sit next to the code (`*.test.ts`, `*.test.tsx`) and run in jsdom with a fake IndexedDB
+(`scripts/setupTests.ts`).
+
+### End-to-end tests (Playwright)
+
+```bash
+npm run e2e                                            # build, serve on :4173, run every project
+npx playwright test e2e/lyrics.spec.ts                 # one spec
+npx playwright test -g "pins" --project=desktop        # tests matching a title, one screen size
+npx playwright test --ui                               # pick and watch tests interactively
+npx playwright test e2e/a11y.spec.ts --headed --debug  # step through in a visible browser
+E2E_PORT=4801 npm run e2e                              # on another port
+```
+
+There are three projects: `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone`
+(Pixel 7). Specs run on `desktop` only unless the test's title contains `[all sizes]`. To see why a
+test failed, run it again with `--trace on` and open the trace with `npx playwright show-trace`.
+
+Outside CI, Playwright reuses a server already listening on the port. After changing code, stop an
+old `npm run preview` (or use `E2E_PORT`) so the tests build and serve the new code.
+
+### Rust checks
+
+The Rust crate embeds the built web app, so `dist/` must exist first: run `npm run build`, or make a
+placeholder as CI does.
+
+```bash
+mkdir -p dist && echo '<!doctype html><title>ci</title>' > dist/index.html
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+## Debug it
+
+- **Developer log:** right-click anywhere → **Developer log** (or <kbd>Ctrl</kbd> <kbd>Shift</kbd>
+  <kbd>L</kbd>). It records errors, console output, every API call with its timing and data,
+  desktop commands, navigation and system details, with tokens masked. Export it as JSON to attach
+  to an issue.
+- **Browser devtools:** in the web app as usual. In the desktop app, <kbd>F12</kbd> (or **Developer
+  tools** in the right-click menu) opens the WebView's inspector, in release builds too.
+- **Rust output:** `npm run desktop:dev` prints the Rust side's errors and panics in its terminal.
+- **The history database:** a plain SQLite file you can open with any SQLite tool while the app is
+  closed. [DATABASE.md](DATABASE.md) gives its location on each system and its schema.
+- **Start over:** **Settings → Account → Sign out and erase data** removes this account's local
+  data. In the browser you can also clear the site's data for `127.0.0.1:5173`.
+
+### Common problems
+
+| Problem                                                        | Fix                                                                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Spotify says `INVALID_CLIENT: Invalid redirect URI`            | Add the exact address from the table above to your Spotify app, `127.0.0.1` and all.                                       |
+| Spotify says the user isn't registered, or answers 403         | Add the account under **User Management** in the Spotify dashboard.                                                        |
+| Playback buttons say Premium is required                       | A Spotify rule for every third-party app: playback control needs Premium. Stats, previews and the library work without it. |
+| `Port 5173 is already in use`                                  | Another dev server is running; stop it.                                                                                    |
+| Cargo can't find `../dist`                                     | Build the web app first, or make the placeholder (see [Rust checks](#rust-checks)).                                        |
+| Linux build can't find `webkit2gtk-4.1` or `javascriptcoregtk` | Install the Linux packages from [Prerequisites](#prerequisites).                                                           |
+| Playwright says the browser executable doesn't exist           | `npx playwright install chromium`                                                                                          |
+| End-to-end tests see old behaviour                             | An old preview server is still on port 4173; stop it, or run with `E2E_PORT`.                                              |
+
+## Continuous integration
+
+Every workflow is in `.github/workflows/`. Actions are pinned to commit SHAs; Dependabot updates
+them, and npm and Cargo dependencies, every week (`.github/dependabot.yml`).
+
+| Workflow                                | When                                                               | What it does                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| **CI** (`ci.yml`)                       | Pushes to `main` and `feature/**`, pull requests                   | Typecheck, lint, unit tests, build, end-to-end tests with axe, then `cargo fmt`, `clippy` and `cargo test`     |
+| **Desktop app** (`desktop.yml`)         | Pushes and pull requests that change the app                       | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days         |
+| **Release** (`release.yml`)             | Version tags (`v1.2.0`); dry runs when the workflow itself changes | Checks the version, runs CI and the desktop builds, and drafts a GitHub Release ([RELEASING.md](RELEASING.md)) |
+| **CodeQL** (`codeql.yml`)               | Pushes to `main` and `feature/**`, pull requests, weekly           | Security scanning of the TypeScript, the Rust and the workflows                                                |
+| **Label pull requests** (`labeler.yml`) | Pull requests                                                      | Labels each pull request by its files and its title's type, for the release notes                              |
+
+A failed end-to-end run uploads its screenshots as the `e2e-failures` artifact, and every CI run
+keeps the web build as `statsify-web`.

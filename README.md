@@ -11,6 +11,20 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/ci.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop app build" /></a>
+  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/codeql.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL" /></a>
+  <a href="https://github.com/Kkkermit/Spotify-Stats/releases/latest"><img src="https://img.shields.io/github/v/release/Kkkermit/Spotify-Stats?include_prereleases&sort=semver" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Kkkermit/Spotify-Stats" alt="Licence: Apache-2.0" /></a>
+  <br />
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20web-blue" alt="Platforms: Windows, macOS, Linux and web" />
+  <a href="https://v2.tauri.app"><img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" alt="Built with Tauri 2" /></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" /></a>
+  <img src="https://img.shields.io/badge/accessibility-WCAG%202.2%20AA-success" alt="Accessibility: WCAG 2.2 AA" />
+  <a href="https://buymeacoffee.com/Kkermit"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-Kkermit-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/overview.webp" alt="Overview: now playing, 30-day listening time, plays, top artist, streak, top tracks and recent plays" width="900" />
 </p>
 
@@ -36,21 +50,34 @@
   <img src="docs/screenshots/playlist.webp" alt="Playlist page with search, sort and track list" width="440" />
 </p>
 
-## Install (Windows 11)
+## Install
 
-1. Open the **Actions** tab → **Desktop app** workflow → latest run → download `statsify-Windows`.
-   (Tagged releases also appear under **Releases**.)
-2. Run `Statsify_<version>_x64-setup.exe`. It installs per-user (no admin needed) and offers a
-   desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may show
-   *More info → Run anyway*.
-3. Launch **Statsify** and follow the one-time setup below, or click **Explore the demo**.
+Download the file for your system from the [latest release](https://github.com/Kkkermit/Spotify-Stats/releases/latest), then follow the
+[one-time Spotify setup](#one-time-spotify-setup-about-2-minutes) below, or click **Explore the
+demo** to look around with fictional data first.
 
-**macOS and Linux:** the same workflow builds `statsify-macOS` (`.dmg`) and `statsify-Linux`
-(`.deb` and `.AppImage`). They aren't signed or notarised yet, so macOS asks you to confirm the
-first launch (right-click the app → **Open**).
+| System                              | File                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Windows** 10 and 11               | `Statsify_<version>_x64-setup.exe`: installs for you only, no admin needed (or the `.msi`, or the portable `.exe`) |
+| **macOS** (Apple silicon and Intel) | `Statsify_<version>_universal.dmg`                                                                                 |
+| **Linux**                           | `Statsify_<version>_amd64.deb` (Debian, Ubuntu, Mint...) or `Statsify_<version>_amd64.AppImage` (any distribution) |
 
-**Upgrading from "Spotify Stats"** (the app's old name): install Statsify, then remove *Spotify
-Stats* in Windows Settings → Apps. Your history, settings and sign-in carry over, because both use
+`SHA256SUMS.txt` in the release lists every file's checksum (`sha256sum -c SHA256SUMS.txt`). The
+installers aren't code-signed yet, so each system asks once:
+
+- **Windows:** SmartScreen says "Windows protected your PC": choose **More info → Run anyway**.
+- **macOS:** open the `.dmg`, drag Statsify to Applications, then right-click it → **Open** → **Open**.
+  If macOS says the app "is damaged" or offers no Open button, go to **System Settings → Privacy &
+  Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Statsify.app`.
+- **Linux:** `sudo apt install ./Statsify_<version>_amd64.deb`, or make the AppImage executable
+  (`chmod +x Statsify_*.AppImage`) and run it. The tray icon needs an AppIndicator-capable desktop
+  (on GNOME, the _AppIndicator and KStatusNotifierItem Support_ extension).
+
+Builds of the latest changes on `main` are under [Actions → Desktop app](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml)
+(open a run, then download `statsify-Windows`, `statsify-macOS` or `statsify-Linux`).
+
+**Upgrading from "Spotify Stats"** (the app's old name): install Statsify, then remove _Spotify
+Stats_ in Windows Settings → Apps. Your history, settings and sign-in carry over, because both use
 the same data folder, so **leave "Delete the application data" unticked** when uninstalling the
 old one.
 
@@ -67,14 +94,15 @@ free one. The app walks you through it:
 
    Spotify only accepts `https://` or loopback-IP addresses, so use `127.0.0.1`, not `localhost`.
    Tick **Web API** and **Web Playback SDK**.
+
 3. Under **User Management**, add the Spotify account(s) that will use it (Development Mode allows up
    to 5; the app owner needs Premium).
 4. Paste the **Client ID** into the app. It's a public identifier; there is **no client secret**
    (the app uses the PKCE flow).
 
 To get lifetime stats, request your data at
-[spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose *Extended streaming
-history*), then drop the zip onto the app's **Import history** page.
+[spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose _Extended streaming
+history_), then drop the zip onto the app's **Import history** page.
 
 ## Playing music (Spotify starts hidden)
 
@@ -91,53 +119,39 @@ play Spotify's protected audio on a PC. You never need to open Spotify's window,
 It needs the Spotify desktop app installed (from [spotify.com/download](https://www.spotify.com/download/)
 or the Microsoft Store) and signed in once, plus Spotify Premium for playback control. Turn it off in
 **Settings → Stats & playback → Start Spotify in the background**. For the smoothest start, you can
-also let Spotify open with Windows: Spotify → Settings → *Open Spotify automatically after you log
-into the computer* → **Minimized**. More in the [user guide](docs/GUIDE.md).
+also let Spotify open with Windows: Spotify → Settings → _Open Spotify automatically after you log
+into the computer_ → **Minimized**. More in the [user guide](docs/GUIDE.md).
 
 ## Build from source
 
-Prerequisites on Windows 11:
-
-- [Node.js 22 LTS](https://nodejs.org/)
-- [Rust](https://rustup.rs/) (default MSVC toolchain)
-- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**
-- WebView2 (already part of Windows 11)
-
-```powershell
-git clone https://github.com/kkkermit/spotify-stats.git
-cd spotify-stats
-npm ci
-
-npm run desktop:dev     # run the desktop app with hot reload
-npm run desktop:build   # build the installer
-```
-
-The build produces:
-
-- `src-tauri\target\release\spotify-stats.exe` (portable app)
-- `src-tauri\target\release\bundle\nsis\Statsify_1.0.0_x64-setup.exe` (installer)
-- `src-tauri\target\release\bundle\msi\Statsify_1.0.0_x64_en-US.msi`
-
-macOS and Linux work the same way; see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
-and [CONTRIBUTING.md](CONTRIBUTING.md#set-up) for the packages to install.
-
-### Browser mode (development)
+You need [Node.js](https://nodejs.org/) 22.12 or newer, and for the desktop app
+[Rust](https://rustup.rs/) plus the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+for your system ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites) lists them).
 
 ```bash
-npm run dev    # http://127.0.0.1:5173 (use 127.0.0.1; Spotify rejects "localhost")
+git clone https://github.com/Kkkermit/Spotify-Stats.git
+cd Spotify-Stats
+npm ci
+
+npm run dev             # the web app on http://127.0.0.1:5173 (use 127.0.0.1: Spotify rejects "localhost")
+npm run desktop:dev     # the desktop app, with hot reload
+npm run desktop:build   # installers for this system, in src-tauri/target/release/bundle/
 ```
 
-Optionally copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID` to skip the setup screen.
+Optionally copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID` to skip the setup
+screen. Everything else (tests, debugging, the desktop shell, the project layout) is in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ### Scripts
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Web dev server |
-| `npm run desktop:dev` / `desktop:build` | Desktop app dev / installers |
-| `npm run typecheck` · `lint` · `test` | TypeScript, ESLint, Vitest |
-| `npm run e2e` | Playwright end-to-end + axe accessibility (demo mode, 3 screen sizes) |
-| `npm run check` | Everything except E2E |
+| Command                                 | What it does                                                          |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`                           | Web dev server                                                        |
+| `npm run desktop:dev` / `desktop:build` | Desktop app with hot reload / installers                              |
+| `npm run typecheck` · `lint` · `test`   | TypeScript, ESLint, Vitest                                            |
+| `npm run e2e`                           | Playwright end-to-end + axe accessibility (demo mode, 3 screen sizes) |
+| `npm run check`                         | Everything except E2E                                                 |
+| `npm run version:set -- 1.2.0`          | Set the version everywhere before a release                           |
 
 ## Project structure
 
@@ -152,11 +166,30 @@ docs/           user guide, history database format
 
 [AGENTS.md](AGENTS.md) maps every folder and explains the architecture, conventions and checks.
 
+## Documentation
+
+| Document                              | For                                                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [User guide](docs/GUIDE.md)           | Playing music, All time, full screen, themes, pins and folders, instant playlists, the developer log |
+| [Development](docs/DEVELOPMENT.md)    | Setting up on Windows, macOS or Linux, running, testing and debugging                                |
+| [Contributing](CONTRIBUTING.md)       | Branches, commits, pull requests and code style                                                      |
+| [Architecture (AGENTS.md)](AGENTS.md) | How the app works, every folder, conventions; for people and AI agents                               |
+| [History database](docs/DATABASE.md)  | The SQLite file's schema, for your own queries                                                       |
+| [Releasing](docs/RELEASING.md)        | Versioning, tagging and the release pipeline                                                         |
+| [Security policy](SECURITY.md)        | Reporting a vulnerability privately                                                                  |
+
 ## Contributing
 
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, running the
 tests and opening a pull request, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 Found a security problem? Report it privately as described in [SECURITY.md](SECURITY.md).
+
+## Support
+
+- **Questions and bugs:** open an [issue](https://github.com/Kkkermit/Spotify-Stats/issues/new/choose); the bug form asks for the
+  details that help (and the developer log can export them, with tokens masked).
+- **Like Statsify?** Star the repository, tell a friend, or
+  [buy me a coffee](https://buymeacoffee.com/Kkermit).
 
 ## Roadmap
 

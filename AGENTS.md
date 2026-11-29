@@ -3,8 +3,10 @@
 A guide to the Statsify codebase for AI coding agents and new contributors: what the app is, where
 things live, how data flows, the rules the code follows, and what "done" means. Read it before
 changing code. Human-facing docs: [README.md](README.md) (install and setup),
-[docs/GUIDE.md](docs/GUIDE.md) (user guide), [docs/DATABASE.md](docs/DATABASE.md) (history file
-format), [CONTRIBUTING.md](CONTRIBUTING.md) (workflow), [SECURITY.md](SECURITY.md).
+[docs/GUIDE.md](docs/GUIDE.md) (user guide), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (setting
+up, running, testing, debugging), [docs/DATABASE.md](docs/DATABASE.md) (history file format),
+[docs/RELEASING.md](docs/RELEASING.md) (versions and the release pipeline),
+[CONTRIBUTING.md](CONTRIBUTING.md) (workflow), [SECURITY.md](SECURITY.md).
 
 ## What Statsify is
 
@@ -39,7 +41,7 @@ with no account and no network; the end-to-end tests use it.
 | Desktop       | Tauri 2 (Rust 2021, MSRV 1.89), `rusqlite` (bundled SQLite), `tiny_http`                |
 | Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
-| CI            | GitHub Actions: `ci.yml` (checks + e2e + Rust), `desktop.yml` (installers, releases)    |
+| CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
 
 Node 22.12+ (`.nvmrc`), npm with exact versions (`.npmrc` `save-exact`).
 
@@ -58,6 +60,7 @@ npm run preview           # serve dist/ on http://127.0.0.1:4173
 npm run e2e               # Playwright: builds, previews on :4173, runs desktop/tablet/phone
 E2E_PORT=4801 npm run e2e # the same on another port (several runs on one machine)
 npm run check             # typecheck + lint + test + build
+npm run version:set -- 1.2.0  # set the version in all six places (--check 1.2.0, --print)
 
 # Rust (inside src-tauri/). The crate embeds dist/, so build the web app first or create a
 # placeholder: mkdir -p dist && echo '<!doctype html><title>ci</title>' > dist/index.html
@@ -74,10 +77,10 @@ Ports are fixed (`strictPort`): 5173 dev, 4173 preview/e2e, 43821 desktop sign-i
 app/                 the React app (web and desktop UI)
 src-tauri/           the desktop shell (Rust, Tauri 2)
 e2e/                 Playwright specs and their fakes
-scripts/             test set-up and repository-wide checks
+scripts/             test set-up, repository-wide checks, the version script
 docs/                user guide, database format, screenshots
 public/              static files served as-is (icons, web manifest, logo)
-.github/             CI workflows, issue and PR templates, Dependabot
+.github/             workflows, release-notes and PR-label config, funding, CODEOWNERS, issue and PR templates, Dependabot
 index.html           entry page; its inline script applies the saved theme before first paint
 ```
 
@@ -124,8 +127,11 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
   the Tauri bridge and Spotify Connect devices; `helpers.ts` has the shared helpers.
 - `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
   `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
-  differ only by case (they would clash on Windows and macOS).
-- `docs/GUIDE.md` user guide, `docs/DATABASE.md` the SQLite schema and binary format,
+  differ only by case (they would clash on Windows and macOS). `scripts/set-version.mjs`: sets or
+  checks the version in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and
+  `Cargo.lock` (`npm run version:set`).
+- `docs/GUIDE.md` user guide, `docs/DEVELOPMENT.md` developer set-up and debugging,
+  `docs/DATABASE.md` the SQLite schema and binary format, `docs/RELEASING.md` the release process,
   `docs/screenshots/` README images.
 
 ## Architecture and data flow
@@ -562,9 +568,22 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   (`tests/`), including rejecting remote origins and answering off the calling thread. Launcher
   tests use a fake `spotify` script and skip themselves if a real Spotify is installed at a fixed
   path.
-- CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build, e2e, and the three cargo
-  checks on every push to `main` or `feature/**` and on pull requests. `desktop.yml` builds the
-  installers on Windows, macOS and Linux and drafts a release with checksums for `v*` tags.
+- **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
+  current):
+  - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to
+    `main` or `feature/**` and on pull requests; uploads the web build (`statsify-web`) and, on
+    failure, e2e screenshots (`e2e-failures`). Also callable (`workflow_call`).
+  - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code changes;
+    also callable. Pre-release versions skip the MSI (WiX accepts numeric versions only).
+  - `release.yml`: on `v*.*.*` tags, checks the version (`scripts/set-version.mjs --check`, and
+    that a full release is on `main`), calls `ci.yml` and `desktop.yml`, packages the files with
+    `SHA256SUMS.txt` and drafts a GitHub Release with generated notes. Changes to it run a dry run.
+  - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
+  - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
+    release notes group by those labels (`.github/release.yml`). Uses `pull_request_target`, so it
+    must never check out or run the pull request's code.
+  - Concurrency groups include `github.workflow`, so a called run and a push run of the same
+    branch don't cancel each other; keep that when adding callable workflows.
 
 ## Security and privacy
 
@@ -656,7 +675,8 @@ A change is done when:
 - [ ] No secrets, personal data or new network hosts slipped in; anything secret-bearing is
       redacted in the developer log.
 - [ ] Docs match the code: README (features, setup), `docs/GUIDE.md` (user-visible behaviour),
-      `docs/DATABASE.md` (schema), and this file (architecture, commands, conventions).
+      `docs/DEVELOPMENT.md` (set-up, commands, CI), `docs/DATABASE.md` (schema), and this file
+      (architecture, commands, conventions).
 - [ ] Commits follow the [commit style](CONTRIBUTING.md#commits) on a `feature/<name>` branch.
 
 ## Performance budget

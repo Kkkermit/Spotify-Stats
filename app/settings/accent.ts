@@ -175,6 +175,12 @@ const WHITE: Rgb = [1, 1, 1];
 
 const rgba = (rgb: Rgb, alpha: number) => `rgb(${rgb.map((c) => Math.round(c * 255)).join(" ")} / ${alpha})`;
 
+/** How strong the soft accent tint is (`--accent-soft`). */
+const SOFT_ALPHA = { light: 0.1, dark: 0.14 } as const;
+
+/** `fg` at `alpha` over `bg`, as the browser composites it (in sRGB, then rounded to #rrggbb). */
+const over = (bg: Rgb, fg: Rgb, alpha: number): Rgb => hexToRgb(rgbToHex(bg.map((c, i) => c * (1 - alpha) + fg[i] * alpha) as Rgb));
+
 /** Black or white, whichever reads better on the colour. */
 function inkFor(fill: Rgb): Rgb {
 	return contrast(BLACK, fill) >= contrast(WHITE, fill) ? BLACK : WHITE;
@@ -204,6 +210,14 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 		text = ensureContrast(accent, all, 4.5, "lighter");
 	}
 
+	// Accent text also sits on the soft accent tint (badges, selected rows), which is darker on Light
+	// and lighter on dark themes than the bare surface: hold it to 4.5:1 there too. On Light the tint
+	// is made from the text itself, so settle it twice.
+	for (let pass = 0; pass < 2; pass++) {
+		const tinted = surfaces.map((s) => over(s, light ? text : accent, light ? SOFT_ALPHA.light : SOFT_ALPHA.dark));
+		text = ensureContrast(text, [...all, ...tinted], 4.5, light ? "darker" : "lighter");
+	}
+
 	// Text on the accent: black or white, at least 4.5:1 (lighten/darken the fill if neither is).
 	let ink = inkFor(accent);
 	if (contrast(ink, accent) < 4.5) {
@@ -228,7 +242,7 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 		"--accent-ink": rgbToHex(ink),
 		"--accent-text": rgbToHex(text),
 		"--accent-glow": rgba(accent, light ? 0.3 : 0.35),
-		"--accent-soft": light ? rgba(text, 0.1) : rgba(accent, 0.14),
+		"--accent-soft": light ? rgba(text, SOFT_ALPHA.light) : rgba(accent, SOFT_ALPHA.dark),
 		"--chart-1": rgbToHex(chart),
 		"--chart-ink": rgbToHex(inkFor(chart)),
 		...Object.fromEntries(heat.map((c, i) => [`--heat-${i}`, rgbToHex(c)])),

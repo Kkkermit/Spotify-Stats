@@ -11,6 +11,13 @@ const THEMES: Record<ResolvedTheme, string[]> = {
 };
 const ratio = (a: string, b: string) => contrast(hexToRgb(a), hexToRgb(b));
 
+/** A surface with an `rgb(r g b / a)` tint painted over it, as #rrggbb. */
+function tint(surface: string, rgba: string): string {
+	const [r, g, b, a] = (rgba.match(/[\d.]+/g) ?? []).map(Number);
+	const s = hexToRgb(surface);
+	return rgbToHex([r, g, b].map((c, i) => s[i] * (1 - a) + (c / 255) * a) as [number, number, number]);
+}
+
 // Presets, plus colours that are hard to make readable: black, white, pure blue, pure yellow, mid grey.
 const COLOURS = [...ACCENT_PRESETS.map((p) => p.color), "#000000", "#ffffff", "#0000ff", "#ffff00", "#808080", "#1a0033"];
 
@@ -32,8 +39,9 @@ describe("accent colours", () => {
 		for (const colour of COLOURS) {
 			const t = accentTokens(colour, theme);
 			const at = `${colour} on ${theme}`;
-			// Accent text: 4.5:1 on the canvas and every surface.
+			// Accent text: 4.5:1 on the canvas and every surface, bare or with the soft accent tint.
 			for (const s of [bg, ...surfaces]) expect(ratio(t["--accent-text"], s), at).toBeGreaterThanOrEqual(4.5);
+			for (const s of surfaces) expect(ratio(t["--accent-text"], tint(s, t["--accent-soft"])), `${at}, tinted`).toBeGreaterThanOrEqual(4.5);
 			// Text on accent buttons, and on chart bars: 4.5:1.
 			expect(ratio(t["--accent-ink"], t["--accent"]), at).toBeGreaterThanOrEqual(4.5);
 			expect(ratio(t["--chart-ink"], t["--chart-1"]), at).toBeGreaterThanOrEqual(4.5);

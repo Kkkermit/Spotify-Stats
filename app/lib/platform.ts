@@ -135,8 +135,11 @@ export async function onTrayAction(handler: (action: TrayAction) => void): Promi
 	return listen<string>("tray-action", (event) => handler(event.payload as TrayAction));
 }
 
+let trayTooltip: string | null = null;
+
 export async function setTrayTooltip(text: string): Promise<void> {
-	if (!IS_DESKTOP) return;
+	if (!IS_DESKTOP || text === trayTooltip) return;
+	trayTooltip = text;
 	try {
 		await invoke("set_tray_tooltip", { text });
 	} catch {
@@ -147,16 +150,32 @@ export async function setTrayTooltip(text: string): Promise<void> {
 export type DesktopEffect = "mica" | "acrylic" | "none";
 
 /** Windows 11 backdrop material behind the (transparent) window. */
-export async function setWindowEffect(effect: DesktopEffect): Promise<void> {
-	if (!IS_DESKTOP) return;
+/**
+ * The material Windows draws behind the window. "blur" is plain blur-behind: unlike Acrylic and
+ * Mica, Windows keeps drawing it while the window isn't active, so it stands in for Acrylic then.
+ */
+export type WindowEffect = DesktopEffect | "blur";
+
+let appliedEffect: WindowEffect | null = null;
+
+export async function setWindowEffect(effect: WindowEffect): Promise<void> {
+	if (!IS_DESKTOP || effect === appliedEffect) return;
+	appliedEffect = effect;
 	try {
 		const { getCurrentWindow, Effect } = await import("@tauri-apps/api/window");
 		const win = getCurrentWindow();
 		if (effect === "none") await win.clearEffects();
-		else await win.setEffects({ effects: [effect === "mica" ? Effect.Mica : Effect.Acrylic] });
+		else await win.setEffects({ effects: [effect === "mica" ? Effect.Mica : effect === "blur" ? Effect.Blur : Effect.Acrylic] });
 	} catch {
 		/* effects unsupported on this OS version */
 	}
+}
+
+/** Desktop: calls back with true/false as the window gains and loses focus. */
+export async function onWindowFocusChange(cb: (focused: boolean) => void): Promise<() => void> {
+	if (!IS_DESKTOP) return () => undefined;
+	const { getCurrentWindow } = await import("@tauri-apps/api/window");
+	return getCurrentWindow().onFocusChanged(({ payload }) => cb(payload));
 }
 
 export type LaunchResult = { ok: true; via: string } | { ok: false; reason: "not_installed" | "failed" | "unsupported"; message?: string };

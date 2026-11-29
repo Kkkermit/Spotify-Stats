@@ -39,16 +39,48 @@ export function useDevlogWatchers(): void {
 			}),
 			useSettings.subscribe((s, p) => {
 				const changes = (Object.keys(s) as (keyof typeof s)[]).filter((k) => typeof s[k] !== "function" && s[k] !== p[k]);
-				for (const k of changes) devlog.event("settings", `${k}: ${show(k, p[k])} → ${show(k, s[k])}`);
+				for (const k of changes) settingsLog.change(k, p[k], s[k]);
 			}),
 			useHistory.subscribe((s, p) => {
 				if (s.status !== p.status) devlog.event("history", `Listening history ${s.status}`);
 				const before = p.dataset?.ts.length ?? 0;
 				const after = s.dataset?.ts.length ?? 0;
-				if (s.dataset && after !== before) devlog.event("history", `${after.toLocaleString()} plays saved (${after >= before ? "+" : ""}${(after - before).toLocaleString()})`);
+				// The first load reads what's on disk; after that, changes are new or removed plays.
+				if (s.dataset && !p.dataset) devlog.event("history", `Loaded ${after.toLocaleString()} saved plays`);
+				else if (s.dataset && after !== before) devlog.event("history", `${after > before ? "Saved" : "Removed"} ${Math.abs(after - before).toLocaleString()} ${Math.abs(after - before) === 1 ? "play" : "plays"} (${after.toLocaleString()} in all)`);
 				if (s.storageError && s.storageError !== p.storageError) devlog.error("history", `Couldn't open the history database: ${s.storageError}`);
 			}),
 		];
-		return () => unsubs.forEach((u) => u());
+		return () => {
+			unsubs.forEach((u) => u());
+			settingsLog.flush();
+		};
 	}, []);
 }
+
+/**
+ * Settings changes, one line per change. Dragging a slider changes a setting many times a
+ * second, so a burst on the same setting becomes one line ("transparencyLevel: 90 → 0") once it
+ * settles, rather than one line per step.
+ */
+const settingsLog = (() => {
+	const SETTLE_MS = 600;
+	const pending = new Map<string, { from: unknown; to: unknown; timer: number }>();
+	const write = (key: string) => {
+		const p = pending.get(key);
+		if (!p) return;
+		pending.delete(key);
+		window.clearTimeout(p.timer);
+		if (p.from !== p.to) devlog.event("settings", `${key}: ${show(key, p.from)} → ${show(key, p.to)}`);
+	};
+	return {
+		change(key: string, from: unknown, to: unknown) {
+			const p = pending.get(key);
+			if (p) window.clearTimeout(p.timer);
+			pending.set(key, { from: p ? p.from : from, to, timer: window.setTimeout(() => write(key), SETTLE_MS) });
+		},
+		flush() {
+			[...pending.keys()].forEach(write);
+		},
+	};
+})();

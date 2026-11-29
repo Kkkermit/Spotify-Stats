@@ -28,7 +28,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 	};
 
 	return (
-		<div className="chrome sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line px-4 sm:px-6 lg:px-10">
+		<div className="chrome relative z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line px-4 sm:px-6 lg:px-10">
 			<Logo className="size-8 md:hidden" title={null} />
 			<div className="hidden items-center gap-1 md:flex">
 				<IconButton label="Go back" size="sm" onClick={() => navigate(-1)}>

@@ -1,4 +1,4 @@
-import { ArrowDownUp, ChartColumn, ExternalLink, ListMusic, Play, Shuffle, Users } from "lucide-react";
+import { ArrowDownUp, ChartColumn, ExternalLink, FolderPlus, ListMusic, Pin, PinOff, Play, Shuffle, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { decades, trackStats } from "../analytics/topLists";
@@ -19,6 +19,9 @@ import { usePlaylistSort, type PlaylistSort } from "../settings/playlistPrefs";
 import { usePlaylist, usePlaylistItems } from "../spotify/queries";
 import type { PlaylistItem } from "../spotify/types";
 import { FilterInput } from "../components/ui/FilterInput";
+import { AddToFolderDialog } from "../components/library/PlaylistShelf";
+import { useShelf } from "../library/shelf";
+import { usePinToggle } from "../library/usePinToggle";
 import { matchesTrack } from "../lib/search";
 
 type SortKey = PlaylistSort;
@@ -56,6 +59,12 @@ function sortItems(items: PlaylistItem[], key: SortKey, desc: boolean): Playlist
 	return desc ? sorted.reverse() : sorted;
 }
 
+/** "Add to folder", "In Chill", or "In Chill +2". */
+function folderLabel(names: string[]): string {
+	if (!names.length) return "Add to folder";
+	return `In ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ""}`;
+}
+
 export default function PlaylistPage() {
 	const { id } = useParams();
 	const playlist = usePlaylist(id);
@@ -66,6 +75,9 @@ export default function PlaylistPage() {
 	// Remembered per playlist, so coming back shows it the way it was left.
 	const { sort, desc, setSort, setDesc } = usePlaylistSort(id);
 	const [showStats, setShowStats] = useState(false);
+	const [foldering, setFoldering] = useState(false);
+	const shelf = useShelf();
+	const togglePin = usePinToggle();
 	const query = useDebounced(q, 120).trim();
 	useDocumentTitle(playlist.data?.name ?? "Playlist");
 
@@ -116,12 +128,28 @@ export default function PlaylistPage() {
 				<Button variant="ghost" icon={<ChartColumn aria-hidden className="size-4" />} aria-expanded={showStats} aria-controls="playlist-stats" onClick={() => setShowStats((s) => !s)}>
 					{showStats ? "Hide stats" : "Playlist stats"}
 				</Button>
+				{p && shelf.account ? (
+					<>
+						<Button
+							variant="ghost"
+							aria-pressed={shelf.isPinned({ kind: "playlist", id: p.id })}
+							icon={shelf.isPinned({ kind: "playlist", id: p.id }) ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />}
+							onClick={() => togglePin({ kind: "playlist", playlist: p })}
+						>
+							{shelf.isPinned({ kind: "playlist", id: p.id }) ? "Unpin" : "Pin"}
+						</Button>
+						<Button variant="ghost" icon={<FolderPlus aria-hidden className="size-4" />} onClick={() => setFoldering(true)}>
+							{folderLabel(shelf.foldersWith(p.id).map((f) => f.name))}
+						</Button>
+					</>
+				) : null}
 				{p ? (
 					<Button variant="ghost" icon={<ExternalLink aria-hidden className="size-4" />} onClick={() => void openExternal(p.uri)}>
 						Open in Spotify
 					</Button>
 				) : null}
 			</div>
+			<AddToFolderDialog playlist={p ?? null} open={foldering} onClose={() => setFoldering(false)} />
 
 			{showStats ? (
 				<div id="playlist-stats" className="mb-8 animate-rise">

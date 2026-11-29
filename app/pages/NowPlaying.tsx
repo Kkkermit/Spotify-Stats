@@ -119,7 +119,7 @@ export default function NowPlaying() {
 							<Button variant="ghost" size="sm" icon={state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
 								{state?.device?.name ?? "Choose device"}
 							</Button>
-							<Button variant="ghost" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive("cover")} aria-keyshortcuts="F">
+							<Button variant="ghost" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive()} aria-keyshortcuts="F">
 								Full-screen player
 							</Button>
 							<Button variant="ghost" size="sm" icon={<MicVocal aria-hidden className="size-4" />} onClick={() => navigate("/lyrics")}>

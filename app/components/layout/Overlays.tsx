@@ -71,7 +71,7 @@ const SHORTCUTS: [string[], string][] = [
 	[["S"], "Toggle shuffle"],
 	[["R"], "Cycle repeat"],
 	[["L"], "Show or hide lyrics"],
-	[["F"], "Full-screen player (L / C switch to lyrics / cover)"],
+	[["F"], "Full-screen player (C / L / B: cover, lyrics, both)"],
 	[["F11"], "Full-screen window (desktop app)"],
 	[["["], "Collapse or expand the sidebar"],
 	[["Ctrl", "+ / −"], "Bigger or smaller interface (desktop app; Ctrl 0 resets)"],

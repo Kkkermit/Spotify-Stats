@@ -5,9 +5,11 @@ import { useLyrics } from "../../lyrics/useLyrics";
 import { usePollingBoost } from "../../player/polling";
 import { usePlayer } from "../../player/store";
 import { useSettings } from "../../settings/store";
+import type { Track } from "../../spotify/types";
 import { AlbumWaves } from "../../visuals/AlbumWaves";
 import { useAlbumColors, useWaveMotion } from "../../visuals/hooks";
-import { closeImmersive, switchImmersive, toggleWindowFullscreen, useFullscreen, type ImmersiveView } from "../../visuals/fullscreen";
+import { IS_DESKTOP } from "../../lib/env";
+import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, type ImmersiveView } from "../../visuals/fullscreen";
 import { LyricsBadge, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
 import { Artwork } from "../media/Artwork";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
@@ -51,26 +53,53 @@ function Controls({ idle, className, children }: { idle: boolean; className?: st
 	);
 }
 
-/** Full-screen player: the album cover or the lyrics, over flowing album colours. */
+const VIEW_KEYS: Record<string, ImmersiveView> = { c: "cover", l: "lyrics", b: "both" };
+const LABELS: Record<ImmersiveView, string> = { cover: "Full-screen player", lyrics: "Full-screen lyrics", both: "Full-screen player and lyrics" };
+
+/** Song title, artists and album, sized for across the room. */
+function TrackTitle({ track, playing, compact }: { track: Track; playing: boolean; compact?: boolean }) {
+	const artists = track.artists.map((a) => a.name).join(", ");
+	return (
+		<div className="min-w-0">
+			<p className="eyebrow">{playing ? "Now playing" : "Paused"}</p>
+			<h2 className={cn("font-extrabold tracking-tight text-balance", compact ? "mt-2 text-[clamp(1.5rem,2.6vw,2.9rem)] leading-[1.08]" : "mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04]")}>{track.name}</h2>
+			<p className={cn("font-semibold text-muted", compact ? "mt-2 text-[clamp(1rem,1.4vw,1.35rem)]" : "mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)]")}>{artists}</p>
+			<p className="mt-1 text-subtle">
+				{track.album.name}
+				{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
+			</p>
+		</div>
+	);
+}
+
+/** Full-screen player: the album cover, the lyrics, or both side by side, over flowing album colours. */
 export default function Immersive() {
 	const view = useFullscreen((s) => s.view) as ImmersiveView;
 	const windowFullscreen = useFullscreen((s) => s.windowFullscreen);
 	const state = usePlayer((s) => s.state);
 	const track = state?.item ?? null;
 	const transparency = useSettings((s) => s.transparency);
+	const seeThrough = useSeeThrough(transparency);
 	const level = useSettings((s) => s.transparencyLevel);
 	const { colors, scheme } = useAlbumColors();
-	const motion = useWaveMotion(transparency);
+	const motion = useWaveMotion(seeThrough);
 	const lyrics = useLyrics(track);
-	usePollingBoost(view === "lyrics");
+	usePollingBoost(view !== "cover");
+	// The desktop title bar stays usable above the player while the window has its frame.
+	const belowTitleBar = IS_DESKTOP && !windowFullscreen;
 	const rootRef = useRef<HTMLDivElement>(null);
 	const idle = useIdle();
 
 	// Focus moves in on open and back where it was on close; Tab stays inside.
 	useEffect(() => {
-		const previous = document.activeElement as HTMLElement | null;
 		rootRef.current?.focus({ preventScroll: true });
-		return () => previous?.focus?.({ preventScroll: true });
+		return () => {
+			const previous = takeReturnFocus();
+			// After this frame, when the app behind is no longer inert and can take focus again.
+			requestAnimationFrame(() => {
+				if (previous?.isConnected && !document.querySelector('[role="dialog"].immersive')) previous.focus({ preventScroll: true });
+			});
+		};
 	}, []);
 
 	// Keys handled here first, so app-wide shortcuts don't navigate behind the overlay.
@@ -82,10 +111,10 @@ export default function Immersive() {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				void closeImmersive();
-			} else if ((key === "l" || key === "c") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			} else if (VIEW_KEYS[key] && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				switchImmersive(key === "l" ? "lyrics" : "cover");
+				switchImmersive(VIEW_KEYS[key]);
 			} else if (["/", "?", "g"].includes(key) || ((e.ctrlKey || e.metaKey) && key === "k")) {
 				e.stopImmediatePropagation();
 			} else if (e.key === "Tab" && rootRef.current) {
@@ -106,19 +135,27 @@ export default function Immersive() {
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
 
-	const artists = track?.artists.map((a) => a.name).join(", ") ?? "";
+	const playing = Boolean(state?.isPlaying);
+	const lyricsTools = (
+		<Controls idle={idle} className="flex flex-wrap items-center gap-2">
+			<LyricsBadge state={lyrics} />
+			{lyrics.lyrics?.kind === "synced" ? <LyricsTiming /> : null}
+		</Controls>
+	);
 
 	return (
 		<div
 			ref={rootRef}
 			role="dialog"
 			aria-modal="true"
-			aria-label={view === "lyrics" ? "Full-screen lyrics" : "Full-screen player"}
+			aria-label={LABELS[view]}
 			tabIndex={-1}
 			data-idle={idle}
-			className={cn("immersive fixed inset-0 z-[75] flex animate-fade-in flex-col overflow-hidden text-fg outline-none", idle && "cursor-none")}
+			data-view={view}
+			style={{ top: belowTitleBar ? "2.25rem" : 0 }}
+			className={cn("immersive fixed inset-x-0 bottom-0 z-[75] flex animate-fade-in flex-col overflow-hidden text-fg outline-none", idle && "cursor-none")}
 		>
-			<div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: transparency ? Math.max(0.12, 1 - level / 100) : 1 }}>
+			<div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: seeThrough ? Math.max(0.12, 1 - level / 100) : 1 }}>
 				<AlbumWaves colors={colors} motion={motion} gloss={scheme === "light" ? 0.12 : 0.26} />
 				{/* A light veil keeps text readable over the brightest parts of the waves. */}
 				<div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.32), rgb(var(--scrim) / 0.12))" }} />
@@ -133,6 +170,7 @@ export default function Immersive() {
 					options={[
 						{ value: "cover", label: "Cover" },
 						{ value: "lyrics", label: "Lyrics" },
+						{ value: "both", label: "Both" },
 					]}
 				/>
 				<div className="flex-1" />
@@ -163,13 +201,7 @@ export default function Immersive() {
 						className="mx-auto aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)]"
 					/>
 					<div className="min-w-0 text-center md:text-left">
-						<p className="eyebrow">{state?.isPlaying ? "Now playing" : "Paused"}</p>
-						<h2 className="mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04] font-extrabold tracking-tight text-balance">{track.name}</h2>
-						<p className="mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)] font-semibold text-muted">{artists}</p>
-						<p className="mt-1 text-subtle">
-							{track.album.name}
-							{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
-						</p>
+						<TrackTitle track={track} playing={playing} />
 						<Controls idle={idle} className="mt-10 max-w-xl space-y-5 max-md:mx-auto">
 							<ProgressBar />
 							<TransportControls size="lg" />
@@ -179,18 +211,44 @@ export default function Immersive() {
 						</Controls>
 					</div>
 				</div>
+			) : view === "both" ? (
+				<div className="mx-auto grid min-h-0 w-full max-w-[120rem] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-x-12 gap-y-3 px-4 pt-3 pb-6 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1 md:pt-0 lg:px-12">
+					<section aria-label="Now playing" className="flex min-w-0 items-center gap-4 md:flex-col md:justify-center md:gap-0 md:overflow-y-auto md:py-4">
+						<Artwork
+							key={track.id}
+							images={track.album.images}
+							size={640}
+							priority
+							alt={`${track.album.name} cover`}
+							className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,50vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
+						/>
+						<div className="min-w-0 md:mt-8 md:w-[min(30vw,50vh)] md:min-w-72">
+							<TrackTitle track={track} playing={playing} compact />
+							<Controls idle={idle} className="mt-8 space-y-4 max-md:hidden">
+								<ProgressBar />
+								<TransportControls />
+								<VolumeControl />
+							</Controls>
+						</div>
+					</section>
+					<section aria-label="Lyrics" className="flex min-h-0 min-w-0 flex-col [container-type:inline-size]">
+						<div className="flex justify-end md:pt-2">{lyricsTools}</div>
+						<LyricsPanel key={track.id || track.uri} track={track} state={lyrics} variant="full" className="min-h-0 flex-1" />
+						<Controls idle={idle} className="space-y-3 md:hidden">
+							<ProgressBar />
+							<TransportControls />
+						</Controls>
+					</section>
+				</div>
 			) : (
 				<div className="flex min-h-0 flex-1 flex-col">
 					<div className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-6 lg:px-10">
 						<Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" />
 						<div className="min-w-0 flex-1">
 							<h2 className="truncate text-lg font-extrabold">{track.name}</h2>
-							<p className="truncate text-sm text-muted">{artists}</p>
+							<p className="truncate text-sm text-muted">{track.artists.map((a) => a.name).join(", ")}</p>
 						</div>
-						<Controls idle={idle} className="flex flex-wrap items-center gap-2">
-							<LyricsBadge state={lyrics} />
-							{lyrics.lyrics?.kind === "synced" ? <LyricsTiming /> : null}
-						</Controls>
+						{lyricsTools}
 					</div>
 					<LyricsPanel key={track.id || track.uri} track={track} state={lyrics} variant="full" className="min-h-0 flex-1" />
 					<Controls idle={idle} className="mx-auto w-full max-w-3xl space-y-3 px-6 pb-6">

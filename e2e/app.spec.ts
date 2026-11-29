@@ -189,7 +189,7 @@ test.describe("settings & keyboard", () => {
 		await enterDemo(page, "/settings");
 		await page.getByRole("radio", { name: /^Light/ }).click();
 		await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-		await page.getByRole("radio", { name: "Emerald" }).click();
+		await page.getByRole("radio", { name: "Teal" }).click();
 		await expect(page.locator("html")).toHaveAttribute("data-accent", "emerald");
 		await page.getByRole("switch", { name: "Transparent background" }).click();
 		await expect(page.locator("html")).toHaveAttribute("data-transparent", "true");

@@ -346,7 +346,7 @@ export function SplitBar({ parts, label }: { parts: { label: string; value: numb
 					p.value > 0 ? (
 						<div
 							key={p.label}
-							className={cn("flex items-center px-2 text-xs font-bold", p.tone === "accent" ? "bg-chart text-[#0b0b0b]" : "bg-chart-muted text-fg")}
+							className={cn("flex items-center px-2 text-xs font-bold", p.tone === "accent" ? "bg-chart text-[var(--chart-ink)]" : "bg-chart-muted text-fg")}
 							style={{ width: `${(p.value / total) * 100}%` }}
 						>
 							{p.value / total >= 0.12 ? `${Math.round((p.value / total) * 100)}%` : ""}

@@ -3,25 +3,45 @@ import { useEffect, useState } from "react";
 import { cn } from "../../lib/cn";
 import { IS_DESKTOP, windowControl } from "../../lib/platform";
 import { useSettings } from "../../settings/store";
+import { useFullscreen } from "../../visuals/fullscreen";
 import { Logo } from "../brand/Logo";
 
-/** Custom title bar for the desktop app (drag to move, double-click to maximise). */
+/**
+ * Custom title bar for the desktop app (drag to move, double-click to maximise). Hidden while the
+ * window is full screen, like any app's title bar; F11 or Esc brings it back.
+ */
 export function TitleBar() {
 	const closeToTray = useSettings((s) => s.closeToTray);
+	const fullscreen = useFullscreen((f) => f.windowFullscreen);
 	const [maximized, setMaximized] = useState(false);
 
 	useEffect(() => {
 		if (!IS_DESKTOP) return;
+		let disposed = false;
+		let timer = 0;
 		let unlisten: (() => void) | undefined;
-		void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
-			const win = getCurrentWindow();
-			setMaximized(await win.isMaximized());
-			unlisten = await win.onResized(async () => setMaximized(await win.isMaximized()));
-		});
-		return () => unlisten?.();
+		void import("@tauri-apps/api/window")
+			.then(async ({ getCurrentWindow }) => {
+				const win = getCurrentWindow();
+				const check = () => void win.isMaximized().then((on) => !disposed && setMaximized(on));
+				check();
+				// Resizing sends a burst of events: ask once it settles, not once per event.
+				const fn = await win.onResized(() => {
+					window.clearTimeout(timer);
+					timer = window.setTimeout(check, 120);
+				});
+				if (disposed) fn();
+				else unlisten = fn;
+			})
+			.catch(() => undefined);
+		return () => {
+			disposed = true;
+			window.clearTimeout(timer);
+			unlisten?.();
+		};
 	}, []);
 
-	if (!IS_DESKTOP) return null;
+	if (!IS_DESKTOP || fullscreen) return null;
 	const btn = "grid h-full w-12 place-items-center text-muted transition-colors hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3";
 	return (
 		<div data-tauri-drag-region className="chrome relative z-50 flex h-9 shrink-0 items-center justify-between border-b border-line">

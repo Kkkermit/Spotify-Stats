@@ -4,10 +4,10 @@
 /*
  * Design tokens
  * -------------
- * Every colour is a role, defined per theme on <html data-theme> and per accent on
- * <html data-accent>. Contrast pairs were measured (WCAG): muted text >= 7:1,
- * subtle text >= 4.5:1 on every surface, ink-on-accent >= 10:1.
- * Chart greens were validated with the dataviz palette checker for each surface.
+ * Every colour is a role, defined per theme on <html data-theme>. Contrast pairs were measured
+ * (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface. Accent tokens (accent, its
+ * text, ink, charts, heatmap) are computed for any colour by settings/accent.ts, which checks
+ * them against each theme's surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1, charts >= 3:1.
  */
 
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
@@ -212,55 +212,22 @@
 	--scrim: 0 0 0;
 }
 
-/* ---------- Accents (all from the logo's green family) ---------- */
+/* ---------- Accent ----------
+ * The logo's green, for the very first paint. The accent the user picks (a preset or any colour)
+ * is turned into these same tokens for the current theme by settings/accent.ts, contrast-checked
+ * against that theme's surfaces, and set on <html>. */
 
-:root,
-[data-accent="lime"] {
+:root {
 	--accent: #7ed957;
 	--accent-hover: #95e672;
 	--accent-ink: #0a0a0a;
 	--accent-text: #7ed957;
 	--accent-glow: rgb(126 217 87 / 0.35);
 	--accent-soft: rgb(126 217 87 / 0.14);
+	--chart-ink: #0a0a0a;
 }
-[data-accent="emerald"] {
-	--accent: #34d399;
-	--accent-hover: #5ee0ad;
-	--accent-text: #34d399;
-	--accent-glow: rgb(52 211 153 / 0.35);
-	--accent-soft: rgb(52 211 153 / 0.14);
-}
-[data-accent="mint"] {
-	--accent: #6ee7b7;
-	--accent-hover: #93efca;
-	--accent-text: #6ee7b7;
-	--accent-glow: rgb(110 231 183 / 0.32);
-	--accent-soft: rgb(110 231 183 / 0.14);
-}
-[data-accent="white"] {
-	--accent: #f5f5f5;
-	--accent-hover: #ffffff;
-	--accent-text: #ffffff;
-	--accent-glow: rgb(255 255 255 / 0.28);
-	--accent-soft: rgb(255 255 255 / 0.1);
-}
-[data-theme="light"][data-accent="lime"],
-[data-theme="light"]:not([data-accent]) {
+[data-theme="light"] {
 	--accent-text: #2b6e14;
-}
-[data-theme="light"][data-accent="emerald"] {
-	--accent-text: #047857;
-}
-[data-theme="light"][data-accent="mint"] {
-	--accent-text: #0f766e;
-}
-[data-theme="light"][data-accent="white"] {
-	--accent: #0b0b0b;
-	--accent-hover: #262626;
-	--accent-ink: #ffffff;
-	--accent-text: #0b0b0b;
-	--accent-glow: rgb(0 0 0 / 0.2);
-	--accent-soft: rgb(0 0 0 / 0.06);
 }
 [data-theme="contrast"] {
 	--accent: #9dff70;
@@ -465,6 +432,37 @@
 		border-radius: 999px;
 		background: var(--accent);
 	}
+	/* The accent picker's hue slider: the whole colour wheel along the track. */
+	.hue-range {
+		-webkit-appearance: none;
+		appearance: none;
+		height: 0.875rem;
+		border-radius: 999px;
+		background: linear-gradient(to right, hsl(0 85% 62%), hsl(60 85% 55%), hsl(120 70% 50%), hsl(180 75% 48%), hsl(240 85% 66%), hsl(300 80% 62%), hsl(359 85% 62%));
+		box-shadow: inset 0 0 0 1px var(--border-strong);
+		cursor: pointer;
+	}
+	.hue-range::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		appearance: none;
+		width: 20px;
+		height: 20px;
+		border-radius: 999px;
+		background: #ffffff;
+		border: 3px solid #0a0a0a;
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+	}
+	.hue-range::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border-radius: 999px;
+		background: #ffffff;
+		border: 3px solid #0a0a0a;
+	}
+	.hue-range:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+	}
 	.range::-moz-range-thumb {
 		width: 14px;
 		height: 14px;
@@ -655,9 +653,23 @@ html:has(#main) {
 	scrollbar-gutter: auto;
 }
 
+/* Very see-through (50 % and up): a soft shadow under text keeps it readable over busy windows. */
+[data-legibility="boost"][data-scheme="dark"] :is(#main, .chrome, [data-shell]) {
+	text-shadow:
+		0 1px 2px rgb(0 0 0 / 0.7),
+		0 0 10px rgb(0 0 0 / 0.5);
+}
+[data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell]) {
+	text-shadow: 0 0 3px rgb(255 255 255 / 0.85);
+}
+
 /* Immersive player: bigger lyrics, and a soft shadow keeps text readable over see-through colour. */
 .immersive .lyrics ol {
 	font-size: clamp(2rem, 4.6cqi, 4.25rem);
+}
+/* Side by side: the lyrics column is the container, so the text sizes to the column. */
+.immersive[data-view="both"] .lyrics ol {
+	font-size: clamp(1.5rem, 5.2cqi, 3.4rem);
 }
 .immersive .lyrics-scroller {
 	scrollbar-width: none;

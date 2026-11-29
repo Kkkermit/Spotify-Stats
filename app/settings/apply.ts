@@ -1,8 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
-import { IS_DESKTOP, setWebviewZoom, setWindowEffect } from "../lib/platform";
+import { IS_DESKTOP, onWindowFocusChange, setWebviewZoom, setWindowEffect, type DesktopEffect, type WindowEffect } from "../lib/platform";
+import { useSeeThrough } from "../visuals/fullscreen";
+import { accentColor, accentTokens } from "./accent";
 import { clampScale, UI_SCALE, useSettings, type ThemeId } from "./store";
+
+/** The accent tokens of the last session, which index.html applies before the first paint. */
+export const ACCENT_CACHE_KEY = "ss.accentVars";
 
 export function resolveTheme(theme: ThemeId, prefersLight: boolean): Exclude<ThemeId, "system"> {
 	if (theme !== "system") return theme;
@@ -17,29 +22,75 @@ export function transparencyVars(enabled: boolean, level: number): { bg: number;
 	return { bg: Number((1 - t).toFixed(3)), surface: Number((1 - t * 0.55).toFixed(3)) };
 }
 
+/**
+ * The material to draw behind the window. Windows 11 only draws Acrylic while the window is
+ * active (it turns flat grey when you click away), so a plain blur, which it keeps drawing,
+ * stands in until the window is active again.
+ */
+export function windowEffectFor(effect: DesktopEffect, focused: boolean): WindowEffect {
+	return effect === "acrylic" && !focused ? "blur" : effect;
+}
+
+/** Desktop: whether the window is the active one. */
+function useWindowFocused(): boolean {
+	const [focused, setFocused] = useState(true);
+	useEffect(() => {
+		if (!IS_DESKTOP) return;
+		let disposed = false;
+		let unlisten: (() => void) | undefined;
+		void onWindowFocusChange((on) => setFocused(on))
+			.then((fn) => {
+				if (disposed) fn();
+				else unlisten = fn;
+			})
+			.catch(() => undefined);
+		return () => {
+			disposed = true;
+			unlisten?.();
+		};
+	}, []);
+	return focused;
+}
+
 /** Writes the user's appearance settings onto <html> as data attributes and CSS variables. */
 export function useApplySettings(): void {
 	const s = useSettings();
 	const prefersLight = useMediaQuery("(prefers-color-scheme: light)");
 	const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 	const theme = resolveTheme(s.theme, prefersLight);
+	const seeThrough = useSeeThrough(s.transparency);
+	const focused = useWindowFocused();
 
 	useEffect(() => {
 		const root = document.documentElement;
 		root.dataset.theme = theme;
 		root.dataset.scheme = theme === "light" ? "light" : "dark";
 		root.dataset.accent = s.accent;
-		root.dataset.transparent = String(s.transparency);
+		root.dataset.transparent = String(seeThrough);
 		root.dataset.perf = String(s.performance);
 		const reduced = s.motion === "reduced" || (s.motion === "system" && prefersReducedMotion);
 		root.dataset.motion = reduced ? "reduced" : "full";
-		const { bg, surface } = transparencyVars(s.transparency, s.transparencyLevel);
+		const { bg, surface } = transparencyVars(seeThrough, s.transparencyLevel);
 		root.style.setProperty("--bg-alpha", String(bg));
 		root.style.setProperty("--surface-alpha", String(surface));
-		root.style.setProperty("--glass-blur", s.transparency && s.blur && !s.performance ? "22px" : "0px");
+		root.style.setProperty("--glass-blur", seeThrough && s.blur && !s.performance ? "22px" : "0px");
+		// Very see-through: text that sits straight on the background gets a soft shadow, so it
+		// stays readable over whatever is behind the window.
+		root.dataset.legibility = seeThrough && s.transparencyLevel >= 50 ? "boost" : "normal";
 		const meta = document.querySelector('meta[name="theme-color"]');
 		meta?.setAttribute("content", theme === "light" ? "#f3f5f1" : "#070707");
-	}, [theme, s.accent, s.transparency, s.transparencyLevel, s.blur, s.performance, s.motion, prefersReducedMotion]);
+	}, [theme, s.accent, seeThrough, s.transparencyLevel, s.blur, s.performance, s.motion, prefersReducedMotion]);
+
+	// Accent: any colour, turned into readable tokens for this theme (see accent.ts).
+	useEffect(() => {
+		const vars = accentTokens(accentColor(s.accent, s.accentColor), theme);
+		for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value);
+		try {
+			localStorage.setItem(ACCENT_CACHE_KEY, JSON.stringify({ theme, vars }));
+		} catch {
+			/* storage full or blocked: the first paint just starts green */
+		}
+	}, [theme, s.accent, s.accentColor]);
 
 	// Interface size. The desktop app zooms the webview itself; the web version scales the
 	// root font size, which everything sized in rem (nearly all of the UI) follows.
@@ -55,11 +106,11 @@ export function useApplySettings(): void {
 		};
 	}, [s.uiScale]);
 
-	// Desktop: Windows 11 Mica/Acrylic behind the window only while transparency is on.
+	// Desktop: Windows 11 Mica/Acrylic behind the window only while it's see-through.
 	useEffect(() => {
 		if (!IS_DESKTOP) return;
-		void setWindowEffect(s.transparency && !s.performance ? s.desktopEffect : "none");
-	}, [s.transparency, s.desktopEffect, s.performance]);
+		void setWindowEffect(seeThrough && !s.performance ? windowEffectFor(s.desktopEffect, focused) : "none");
+	}, [seeThrough, s.desktopEffect, s.performance, focused]);
 }
 
 /** Ctrl/Cmd with = or +, - and 0: bigger, smaller, reset. Browsers zoom themselves on the web. */

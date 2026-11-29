@@ -269,6 +269,48 @@ function requestBody(body: BodyInit | null | undefined): unknown {
 	return `[${Object.prototype.toString.call(body).slice(8, -1)}]`;
 }
 
+/**
+ * The desktop app talks to its Rust side over fetch to http://ipc.localhost/<command> (Windows)
+ * or ipc://localhost/<command>. Those aren't network calls: returns the command name, or null.
+ */
+export function tauriIpcCommand(url: string): string | null {
+	try {
+		const u = new URL(url);
+		if (u.hostname !== "ipc.localhost" && u.protocol !== "ipc:") return null;
+		return decodeURIComponent(u.pathname.replace(/^\//, "")) || null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Desktop calls. The app's own commands are logged by platform.ts's invoke(), with their
+ * arguments, so here they're passed straight through (once in the log, not twice). Calls the
+ * Tauri library makes itself (window, webview and event plugins) are logged here, on the
+ * Desktop tab, with the error message when the app refused them.
+ */
+async function logIpcFetch(cmd: string, send: () => Promise<Response>, started: number): Promise<Response> {
+	if (!cmd.startsWith("plugin:")) return send();
+	// Listening for events is bookkeeping, not something that happens.
+	const quiet = cmd === "plugin:event|listen" || cmd === "plugin:event|unlisten";
+	try {
+		const response = await send();
+		const ms = Math.round(performance.now() - started);
+		const failed = response.headers.get("Tauri-Response") === "error" || !response.ok;
+		if (failed) {
+			void response
+				.clone()
+				.text()
+				.catch(() => "")
+				.then((text) => log({ kind: "ipc", source: "desktop", message: `${cmd} → ${text.replace(/^"|"$/g, "") || "error"}`, method: cmd, status: "error", ok: false, ms, data: { error: text } }));
+		} else if (!quiet) log({ kind: "ipc", source: "desktop", message: `${cmd} → ok`, method: cmd, status: "ok", ok: true, ms });
+		return response;
+	} catch (err) {
+		log({ kind: "ipc", source: "desktop", message: `${cmd} → failed`, method: cmd, status: "error", ok: false, ms: Math.round(performance.now() - started), data: { error: err } });
+		throw err;
+	}
+}
+
 let installed = false;
 
 /** Start capturing (once, at startup). */
@@ -312,6 +354,8 @@ export function installDevlog(): void {
 	window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 		const started = performance.now();
 		const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+		const ipc = tauriIpcCommand(url);
+		if (ipc) return logIpcFetch(ipc, () => originalFetch(input, init), started);
 		const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
 		const source = sourceOf(url);
 		const sent = requestBody(init?.body);

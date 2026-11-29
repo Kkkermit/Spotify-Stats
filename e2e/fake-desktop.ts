@@ -69,6 +69,8 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			const callbacks = new Map<number, Callback>();
 			const listeners = new Map<string, { eventId: number; handler: number }[]>();
 			let nextCallback = 1;
+			// The window is full screen (set_fullscreen), as is_fullscreen reports it.
+			let fullscreen = false;
 			let nextEventId = 1;
 			w.__tauriCalls = calls;
 			w.__tauriUnknown = unknown;
@@ -155,6 +157,11 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 				}
 				if (cmd.startsWith("plugin:window|")) {
 					const name = cmd.slice("plugin:window|".length);
+					if (name === "set_fullscreen") {
+						fullscreen = Boolean(args.value);
+						return null;
+					}
+					if (name === "is_fullscreen") return fullscreen;
 					if (name.startsWith("is_")) return name === "is_visible" || name === "is_focused" || name === "is_enabled";
 					if (name === "scale_factor") return 1;
 					if (name === "inner_size" || name === "outer_size") return { width: window.innerWidth, height: window.innerHeight };

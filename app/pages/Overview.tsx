@@ -231,7 +231,7 @@ export default function Overview() {
 					</EmptyState>
 				) : (
 					<Shelf label="Top artists this month">
-						{(artists.data ?? []).slice(0, 6).map((a, i) => (
+						{(artists.data ?? []).slice(0, 20).map((a, i) => (
 							<div role="listitem" key={a.id}>
 								<MediaCard
 									to={`/artist/${a.id}`}

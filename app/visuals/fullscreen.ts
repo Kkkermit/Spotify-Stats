@@ -1,12 +1,33 @@
 /**
  * Full screen: the window itself (F11 in the desktop app, the Fullscreen API in a browser), and
- * the immersive player views (album cover, or lyrics) that cover the whole app.
+ * the immersive player views (album cover, lyrics, or both side by side) that cover the whole app.
  */
 import { useEffect } from "react";
 import { create } from "zustand";
 import { IS_DESKTOP } from "../lib/env";
 
-export type ImmersiveView = "cover" | "lyrics";
+export type ImmersiveView = "cover" | "lyrics" | "both";
+
+export const IMMERSIVE_VIEWS: readonly ImmersiveView[] = ["cover", "lyrics", "both"];
+const VIEW_KEY = "ss.fullscreenView";
+
+/** The view chosen last time, so F opens the one you like. */
+function rememberedView(): ImmersiveView {
+	try {
+		const v = localStorage.getItem(VIEW_KEY);
+		return IMMERSIVE_VIEWS.includes(v as ImmersiveView) ? (v as ImmersiveView) : "cover";
+	} catch {
+		return "cover";
+	}
+}
+
+function rememberView(view: ImmersiveView): void {
+	try {
+		localStorage.setItem(VIEW_KEY, view);
+	} catch {
+		/* private mode: it just isn't remembered */
+	}
+}
 
 interface FullscreenState {
 	/** The window (or browser page) fills the screen. */
@@ -57,15 +78,35 @@ export function toggleWindowFullscreen(): Promise<boolean> {
 	return setWindowFullscreen(!useFullscreen.getState().windowFullscreen);
 }
 
-/** Open the immersive player, taking the window full screen for it. */
-export async function openImmersive(view: ImmersiveView): Promise<void> {
-	const wasFullscreen = useFullscreen.getState().windowFullscreen;
-	useFullscreen.setState({ view, enteredForView: useFullscreen.getState().view ? useFullscreen.getState().enteredForView : !wasFullscreen });
+/**
+ * Open the immersive player, taking the window full screen for it. With no view, it opens the
+ * one used last. Asking for the cover or the lyrics while "both" is the favourite opens both,
+ * since that shows them anyway.
+ */
+export async function openImmersive(view?: ImmersiveView): Promise<void> {
+	// Where focus goes back to on close. Taken now: once the player is open the app behind it is
+	// inert, and the browser moves focus off anything inert.
+	if (!useFullscreen.getState().view && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
+	const last = rememberedView();
+	const chosen = !view ? last : last === "both" ? "both" : view;
+	const { windowFullscreen: wasFullscreen, view: current, enteredForView } = useFullscreen.getState();
+	useFullscreen.setState({ view: chosen, enteredForView: current ? enteredForView : !wasFullscreen });
 	if (!wasFullscreen) await setWindowFullscreen(true);
 }
 
+let returnFocus: HTMLElement | null = null;
+
+/** The element that had focus before the player opened (once; it's forgotten after). */
+export function takeReturnFocus(): HTMLElement | null {
+	const el = returnFocus;
+	returnFocus = null;
+	return el;
+}
+
 export function switchImmersive(view: ImmersiveView): void {
-	if (useFullscreen.getState().view) useFullscreen.setState({ view });
+	if (!useFullscreen.getState().view) return;
+	useFullscreen.setState({ view });
+	rememberView(view);
 }
 
 /** Close the immersive player, leaving full screen if it was entered for it. */
@@ -76,17 +117,26 @@ export async function closeImmersive(): Promise<void> {
 	if (enteredForView) await setWindowFullscreen(false);
 }
 
-/** Keep `windowFullscreen` true to the window: F11, Esc in a browser, OS gestures. */
+/**
+ * Keep `windowFullscreen` true to the window: F11, Esc in a browser, OS gestures. A resize sends
+ * a burst of events (several per frame while dragging an edge), so the window is asked once the
+ * burst settles rather than once per event.
+ */
 export function useWindowFullscreenSync(): void {
 	useEffect(() => {
 		let disposed = false;
 		let unlisten: (() => void) | undefined;
-		const update = () => {
+		let timer = 0;
+		const check = () => {
 			void readWindowFullscreen().then((on) => {
 				if (!disposed && on !== useFullscreen.getState().windowFullscreen) useFullscreen.setState({ windowFullscreen: on });
 			});
 		};
-		update();
+		const update = () => {
+			window.clearTimeout(timer);
+			timer = window.setTimeout(check, 120);
+		};
+		check();
 		if (IS_DESKTOP) {
 			void desktopWindow()
 				.then((win) => win.onResized(update))
@@ -100,8 +150,20 @@ export function useWindowFullscreenSync(): void {
 		}
 		return () => {
 			disposed = true;
+			window.clearTimeout(timer);
 			unlisten?.();
 			document.removeEventListener("fullscreenchange", update);
 		};
 	}, []);
+}
+
+/**
+ * Whether the desktop window is see-through right now. Never while it's full screen: Windows
+ * can't keep a see-through window that covers the whole screen steady (it flickers between
+ * see-through and solid), and there's nothing behind it worth seeing. The browser version is
+ * unaffected.
+ */
+export function useSeeThrough(transparency: boolean): boolean {
+	const windowFullscreen = useFullscreen((f) => f.windowFullscreen);
+	return transparency && !(IS_DESKTOP && windowFullscreen);
 }

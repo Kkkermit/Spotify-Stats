@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { DesktopEffect } from "../lib/platform";
 import type { TimeRange } from "../spotify/types";
+import { ACCENT_IDS, DEFAULT_ACCENT_COLOR, normalizeHex, type AccentId } from "./accent";
 
 export type ThemeId = "midnight" | "oled" | "forest" | "light" | "contrast" | "system";
-export type AccentId = "lime" | "emerald" | "mint" | "white";
+export type { AccentId };
 export type MotionPref = "system" | "full" | "reduced";
 /** Flowing album-colour background: in full screen only, everywhere, or never. */
 export type AlbumBackground = "fullscreen" | "always" | "off";
@@ -13,7 +14,10 @@ export type DefaultRange = TimeRange | "all_time";
 
 export interface Settings {
 	theme: ThemeId;
+	/** A preset colour, or "custom" for accentColor. */
 	accent: AccentId;
+	/** The user's own accent colour (#rrggbb), used when accent is "custom". */
+	accentColor: string;
 	/** Let the backdrop (album-art glow, or the desktop behind the window) show through. */
 	transparency: boolean;
 	/** 0-90: how see-through the background is when transparency is on. */
@@ -58,6 +62,7 @@ export function clampScale(value: number): number {
 export const DEFAULT_SETTINGS: Settings = {
 	theme: "midnight",
 	accent: "lime",
+	accentColor: DEFAULT_ACCENT_COLOR,
 	transparency: false,
 	transparencyLevel: 35,
 	blur: true,
@@ -94,7 +99,9 @@ export function sanitizeSettings(raw: unknown): Settings {
 	const d = DEFAULT_SETTINGS;
 	return {
 		theme: pick(r.theme, ["midnight", "oled", "forest", "light", "contrast", "system"], d.theme),
-		accent: pick(r.accent, ["lime", "emerald", "mint", "white"], d.accent),
+		// Mint was folded into Teal (emerald) when any colour became possible.
+		accent: pick(r.accent === "mint" ? "emerald" : r.accent, ACCENT_IDS, d.accent),
+		accentColor: normalizeHex(r.accentColor) ?? d.accentColor,
 		transparency: bool(r.transparency, d.transparency),
 		transparencyLevel: Math.round(num(r.transparencyLevel, 0, 90, d.transparencyLevel)),
 		blur: bool(r.blur, d.blur),
@@ -152,17 +159,12 @@ export const useSettings = create<SettingsStore>()(
 );
 
 export const THEMES: { id: ThemeId; label: string; description: string; swatch: [string, string, string] }[] = [
-	{ id: "midnight", label: "Midnight", description: "Soft black with lime accents", swatch: ["#070707", "#1c1c1c", "#7ed957"] },
+	{ id: "midnight", label: "Midnight", description: "Soft black, easy on the eyes", swatch: ["#070707", "#1c1c1c", "#7ed957"] },
 	{ id: "oled", label: "OLED black", description: "Pure black, easiest on OLED screens", swatch: ["#000000", "#151515", "#7ed957"] },
 	{ id: "forest", label: "Forest", description: "Deep green-tinted dark", swatch: ["#08120b", "#1e3222", "#7ed957"] },
-	{ id: "light", label: "Light", description: "Clean white with green", swatch: ["#f3f5f1", "#ffffff", "#2b6e14"] },
+	{ id: "light", label: "Light", description: "Clean and bright", swatch: ["#f3f5f1", "#ffffff", "#2b6e14"] },
 	{ id: "contrast", label: "High contrast", description: "Maximum legibility", swatch: ["#000000", "#ffffff", "#9dff70"] },
 	{ id: "system", label: "Match system", description: "Midnight or Light from your OS", swatch: ["#070707", "#f3f5f1", "#7ed957"] },
 ];
 
-export const ACCENTS: { id: AccentId; label: string; color: string }[] = [
-	{ id: "lime", label: "Lime", color: "#7ed957" },
-	{ id: "emerald", label: "Emerald", color: "#34d399" },
-	{ id: "mint", label: "Mint", color: "#6ee7b7" },
-	{ id: "white", label: "Mono", color: "#f5f5f5" },
-];
+export { ACCENT_PRESETS as ACCENTS } from "./accent";

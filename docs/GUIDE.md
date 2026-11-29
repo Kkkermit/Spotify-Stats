@@ -95,8 +95,10 @@ happen:
 - **Network:** every call to Spotify, the sign-in service and LRCLIB, with method, endpoint,
   status, time taken, and the data sent and received (select an entry). Retries and rate limits
   show as separate calls.
-- **Desktop:** calls into the desktop app (history database, Spotify start, tray).
-- **Events:** pages visited, playback changes, settings changes, history saves.
+- **Desktop:** calls into the desktop app (history database, Spotify start, tray, window), each
+  once, with the reason when the app refused one.
+- **Events:** pages visited, playback changes, settings changes (one line per change, even while
+  you drag a slider), history saves.
 - **Console:** everything the app writes to its console.
 - **System:** app version, platform, history and player state, settings: handy for bug reports
   (**Copy system info**).
@@ -112,6 +114,50 @@ elements, console, network and performance. In a browser, use the browser's own 
 Right-clicking in a text field keeps the normal menu (cut, copy, paste), and Shift + right-click
 always shows it.
 
+## Full screen
+
+Press <kbd>F</kbd> (or the full-screen button in the player bar) for the full-screen player, over
+flowing waves in the colours of the song that's playing. Pick a view at the top left, or press:
+
+- <kbd>C</kbd>: **Cover**, big album art with the controls.
+- <kbd>L</kbd>: **Lyrics**, large and synced, with the controls underneath.
+- <kbd>B</kbd>: **Both**, the cover on the left and the lyrics on the right.
+
+It opens on the view you used last. <kbd>Esc</kbd> or <kbd>F</kbd> closes it. The window goes full
+screen with it; **Show the window frame** (top right) keeps the player but brings back the title
+bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.
+
+With a see-through window, the app itself is hidden while the player is open, so only the player
+and what's behind the window show. In the desktop app a full-screen window is always solid:
+Windows can't keep a see-through window that fills the screen steady (it flickers), and there's
+nothing behind it to see.
+
+## Make it yours
+
+**Settings → Appearance**:
+
+- **Accent colour:** nine colours (Green, Teal, Blue, Purple, Pink, Red, Orange, Yellow, Mono), or
+  **Custom** for any colour: the colour picker, the **Hue** slider, or type a hex code or red,
+  green and blue values. Buttons, highlights, the logo, charts and heatmaps all follow it. Text in
+  your colour is made a little lighter or darker where needed so it stays easy to read on every
+  theme (Settings says when).
+- **Window material** (desktop): **Clear** shows the apps behind the window, **Acrylic** frosts
+  them, **Mica** tints with your wallpaper. Windows only draws Acrylic for the active window, so
+  when you click into another app Statsify switches to a plain blur until you come back, rather
+  than turning grey.
+
+## Pinned playlists and folders
+
+Spotify doesn't let other apps see the folders you make in the Spotify app, so Statsify has its
+own (kept on this PC, for your account):
+
+- **Folders:** **Library → Playlists → New folder**. Add playlists from a playlist's **⋯** menu →
+  **Add to folder…**, or **Add to folder** on its page. Open a folder to see just its playlists, and
+  rename, delete (its playlists stay) or pin it.
+- **Pins:** up to four playlists or folders in the sidebar, under **Pinned**: **⋯ → Pin to
+  sidebar** on a playlist, **Pin** on its page, or **Pin to sidebar** in a folder. A pinned folder
+  opens in the sidebar (the arrow) to show its playlists. Hover a pin and press **×** to unpin.
+
 ## Other things you can do
 
 - **Streams:** how much you listened in the last 24 hours, week, month, 6 months, year or any dates.
@@ -120,7 +166,6 @@ always shows it.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
   podcasts and audiobooks per show. Import the export on the **Import history** page.
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there.
-- **Full screen:** press <kbd>F</kbd> for the full-screen player with album-colour waves.
 - **Interface size:** *Settings → Appearance*, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> /
   <kbd>0</kbd>.
 - **Keyboard shortcuts:** press <kbd>?</kbd> for the full list.

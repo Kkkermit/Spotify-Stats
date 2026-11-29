@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDevlog, getDevlog, installDevlog, log, redactUrl, sanitize, useDevlogUI } from "./devlog";
+import { clearDevlog, getDevlog, installDevlog, log, redactUrl, sanitize, tauriIpcCommand, useDevlogUI } from "./devlog";
 import { toast, useToasts } from "./notify";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -57,8 +57,10 @@ describe("the log", () => {
 	});
 });
 
+// One fetch stand-in for the whole file: the log wraps fetch once, when it's installed.
+const fetchMock = vi.fn<typeof fetch>();
+
 describe("capturing", () => {
-	const fetchMock = vi.fn<typeof fetch>();
 	beforeAll(() => {
 		window.fetch = fetchMock as unknown as typeof fetch;
 		installDevlog();
@@ -110,5 +112,38 @@ describe("capturing", () => {
 		t.action!.run();
 		expect(useDevlogUI.getState()).toMatchObject({ open: true, tab: "errors" });
 		expect(getDevlog().at(-1)).toMatchObject({ kind: "error", source: "toast", message: "Couldn't save" });
+	});
+});
+
+describe("desktop calls", () => {
+	beforeEach(() => {
+		clearDevlog();
+		fetchMock.mockReset();
+	});
+
+	it("recognises the desktop bridge's addresses", () => {
+		expect(tauriIpcCommand("http://ipc.localhost/plugin%3Awindow%7Cset_effects")).toBe("plugin:window|set_effects");
+		expect(tauriIpcCommand("ipc://localhost/history_load")).toBe("history_load");
+		expect(tauriIpcCommand("https://api.spotify.com/v1/me")).toBeNull();
+	});
+
+	it("logs Tauri's own calls once, on the Desktop tab, and refusals as errors", async () => {
+		fetchMock.mockResolvedValueOnce(new Response("null", { status: 200, headers: { "Tauri-Response": "ok", "content-type": "application/json" } }));
+		await window.fetch("http://ipc.localhost/plugin%3Awindow%7Cset_effects", { method: "POST" });
+		fetchMock.mockResolvedValueOnce(new Response('"Command plugin:window|internal_toggle_maximize not allowed by ACL"', { status: 200, headers: { "Tauri-Response": "error" } }));
+		await window.fetch("http://ipc.localhost/plugin%3Awindow%7Cinternal_toggle_maximize", { method: "POST" });
+		await flush();
+		const [ok, refused] = getDevlog().slice(-2);
+		expect(ok).toMatchObject({ kind: "ipc", source: "desktop", message: "plugin:window|set_effects → ok", ok: true });
+		expect(refused).toMatchObject({ kind: "ipc", ok: false, message: "plugin:window|internal_toggle_maximize → Command plugin:window|internal_toggle_maximize not allowed by ACL" });
+		expect(getDevlog().some((e) => e.kind === "api")).toBe(false);
+	});
+
+	it("leaves the app's own commands (logged with their arguments elsewhere) and event bookkeeping out", async () => {
+		fetchMock.mockResolvedValue(new Response("null", { status: 200, headers: { "Tauri-Response": "ok" } }));
+		await window.fetch("http://ipc.localhost/set_tray_tooltip", { method: "POST", body: '{"text":"x"}' });
+		await window.fetch("http://ipc.localhost/plugin%3Aevent%7Clisten", { method: "POST" });
+		await flush();
+		expect(getDevlog()).toEqual([]);
 	});
 });

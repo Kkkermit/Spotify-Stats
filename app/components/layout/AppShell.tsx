@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useHistory } from "../../history/store";
 import { syncRecentPlays } from "../../history/sync";
+import { cn } from "../../lib/cn";
 import { isTypingTarget, useInterval, usePageVisible } from "../../lib/hooks";
 import { announce } from "../../lib/notify";
 import { onTrayAction, setTrayTooltip } from "../../lib/platform";
@@ -21,7 +22,7 @@ import { EntitySheet } from "../history/EntitySheet";
 import { useResumePlayback } from "../../player/resume";
 import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
-import { closeImmersive, openImmersive, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { closeImmersive, openImmersive, setWindowFullscreen, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
 import { IS_DESKTOP } from "../../lib/platform";
 
 const Immersive = lazy(() => import("../immersive/Immersive"));
@@ -83,10 +84,14 @@ function useHistorySync() {
 }
 
 function useDesktopIntegration() {
-	const track = usePlayer((s) => s.state?.item);
+	// The player state is a new object on every poll; the tooltip text only changes with the song.
+	const tooltip = usePlayer((s) => {
+		const track = s.state?.item;
+		return track ? `${track.name} · ${track.artists.map((a) => a.name).join(", ")}` : "Statsify";
+	});
 	useEffect(() => {
-		void setTrayTooltip(track ? `${track.name} · ${track.artists.map((a) => a.name).join(", ")}` : "Statsify");
-	}, [track]);
+		void setTrayTooltip(tooltip);
+	}, [tooltip]);
 	useEffect(() => {
 		let off: (() => void) | undefined;
 		let disposed = false;
@@ -150,9 +155,12 @@ function useShortcuts(openShortcuts: () => void) {
 				// Browsers handle F11 themselves; the desktop app does it here.
 				e.preventDefault();
 				void toggleWindowFullscreen();
+			} else if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
+				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
+				void setWindowFullscreen(false);
 			} else if (key.toLowerCase() === "f" && !e.shiftKey) {
 				if (useFullscreen.getState().view) void closeImmersive();
-				else void openImmersive("cover");
+				else void openImmersive();
 			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
 			else if (key === "[") {
 				const s = useSettings.getState();
@@ -217,24 +225,31 @@ export function AppShell() {
 				<AlbumBackdrop />
 				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
 				<TitleBar />
-				<div className="flex min-h-0 flex-1">
-					<Sidebar />
-					<main ref={scrollRef} id="main" tabIndex={-1} className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none">
-						<TopBar onShortcuts={() => setShortcutsOpen(true)} />
-						<Suspense
-							fallback={
-								<div className="grid h-[60vh] place-items-center">
-									<Spinner label="Loading page" />
-								</div>
-							}
-						>
-							<Outlet />
-						</Suspense>
-					</main>
+				{/* The app itself. Hidden (and out of reach) under the full-screen player, so it
+				    doesn't show through when the window is see-through. */}
+				<div data-shell className={cn("contents", immersive && "invisible")} inert={immersive}>
+					<div className="flex min-h-0 flex-1">
+						<Sidebar />
+						<div className="flex min-w-0 flex-1 flex-col">
+							{/* Outside the scroller, so pages never slide under a see-through bar. */}
+							<TopBar onShortcuts={() => setShortcutsOpen(true)} />
+							<main ref={scrollRef} id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none">
+								<Suspense
+									fallback={
+										<div className="grid h-[60vh] place-items-center">
+											<Spinner label="Loading page" />
+										</div>
+									}
+								>
+									<Outlet />
+								</Suspense>
+							</main>
+						</div>
+					</div>
+					<PlayerBar />
+					<MobileNav />
+					<PreviewDock />
 				</div>
-				<PlayerBar />
-				<MobileNav />
-				<PreviewDock />
 				<Toasts />
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

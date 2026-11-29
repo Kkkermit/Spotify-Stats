@@ -171,7 +171,7 @@ export function PlayerBar() {
 						{state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />}
 					</IconButton>
 					<VolumeControl className="hidden lg:flex" />
-					<IconButton label="Full-screen player" size="sm" onClick={() => void openImmersive("cover")} aria-keyshortcuts="F">
+					<IconButton label="Full-screen player" size="sm" onClick={() => void openImmersive()} aria-keyshortcuts="F">
 						<Maximize2 aria-hidden className="size-4" />
 					</IconButton>
 				</div>

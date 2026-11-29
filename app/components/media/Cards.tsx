@@ -1,5 +1,5 @@
 import { Play } from "lucide-react";
-import type { ReactNode } from "react";
+import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import type { SpotifyImage } from "../../spotify/types";
@@ -20,6 +20,7 @@ export function MediaCard({
 	playLabel,
 	badge,
 	priority,
+	menu,
 }: {
 	to: string;
 	images: SpotifyImage[];
@@ -31,6 +32,8 @@ export function MediaCard({
 	playLabel?: string;
 	badge?: ReactNode;
 	priority?: boolean;
+	/** A menu button (top right of the artwork), shown on hover and keyboard focus. */
+	menu?: ReactNode;
 }) {
 	return (
 		<div className="group card-interactive relative rounded-2xl p-3 hover:bg-surface-2">
@@ -41,6 +44,7 @@ export function MediaCard({
 						{rank}
 					</span>
 				) : null}
+				{menu ? <div className="absolute top-2 right-2 z-10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">{menu}</div> : null}
 				{onPlay ? (
 					<button
 						type="button"
@@ -81,10 +85,41 @@ export function CardGrid({ children, className, dense }: { children: ReactNode; 
 }
 
 /** Horizontal scroller for "shelf" previews on the overview. */
+/** How many columns a CSS grid has right now (auto-fill counts empty ones too), or null when it isn't a grid. */
+function useGridColumns(ref: React.RefObject<HTMLElement | null>): number | null {
+	const [columns, setColumns] = useState<number | null>(null);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const measure = () => {
+			const style = getComputedStyle(el);
+			setColumns(style.display === "grid" ? style.gridTemplateColumns.split(" ").filter(Boolean).length : null);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [ref]);
+	return columns;
+}
+
+/**
+ * A row of cards: scrolls sideways on small screens, and on wide ones shows exactly one full
+ * row, as many cards as fit the width, so the row never ends in a gap.
+ */
 export function Shelf({ children, label }: { children: ReactNode; label: string }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const columns = useGridColumns(ref);
+	const items = Children.toArray(children);
 	return (
-		<div role="list" aria-label={label} className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto">
-			{children}
+		<div
+			ref={ref}
+			role="list"
+			aria-label={label}
+			className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto"
+		>
+			{columns ? items.slice(0, columns) : items}
 		</div>
 	);
 }

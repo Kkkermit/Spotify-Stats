@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import { signOut, useAuth } from "../../spotify/auth";
 import { useSignIn } from "../../spotify/useSignIn";
 import { MOBILE_TABS, NAV } from "./nav";
+import { MobilePins } from "./SidebarPins";
 
 /** Phone tab bar with a "More" sheet for the remaining destinations. */
 export function MobileNav() {
@@ -89,6 +90,7 @@ export function MobileNav() {
 									<X aria-hidden className="size-5" />
 								</button>
 							</div>
+							<MobilePins onNavigate={() => setOpen(false)} />
 							<ul className="space-y-1">
 								{more.map(({ to, label, icon: Icon }) => (
 									<li key={to}>

@@ -1,5 +1,7 @@
 import { Check, ExternalLink, KeyRound, LogIn, LogOut, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { AccentPicker } from "../components/settings/AccentPicker";
+import { accentColor, accentTokens } from "../settings/accent";
 import { Button } from "../components/ui/Button";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Notice } from "../components/ui/Feedback";
@@ -14,7 +16,7 @@ import { toast } from "../lib/notify";
 import { appInfo, IS_DESKTOP, openExternal } from "../lib/platform";
 import { clearArtCache } from "../media/art";
 import type { DefaultRange } from "../settings/store";
-import { ACCENTS, clampScale, LYRICS_OFFSET_LIMIT_MS, THEMES, UI_SCALE, useSettings } from "../settings/store";
+import { clampScale, LYRICS_OFFSET_LIMIT_MS, THEMES, UI_SCALE, useSettings } from "../settings/store";
 import { signOut, useAuth } from "../spotify/auth";
 import { useSignIn } from "../spotify/useSignIn";
 import { queryClient, useMe } from "../spotify/queries";
@@ -77,7 +79,7 @@ export default function SettingsPage() {
 		<Page title="Settings">
 			<PageHeader eyebrow="Preferences" title="Settings" description="Changes apply instantly and are saved on this device." />
 			<div className="grid gap-6 2xl:grid-cols-2">
-				<Group title="Appearance" description="Black, green and white, your way.">
+				<Group title="Appearance" description="Themes, colours and transparency, your way.">
 					<div className="pb-5">
 						<p id="theme-label" className="mb-3 font-medium">
 							Theme
@@ -85,6 +87,8 @@ export default function SettingsPage() {
 						<div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 							{THEMES.map((t) => {
 								const selected = s.theme === t.id;
+								// The preview bar shows your accent as it looks on that theme.
+								const themeAccent = (id: typeof t.id) => accentTokens(accentColor(s.accent, s.accentColor), id === "system" ? "midnight" : id)["--accent"];
 								return (
 									<button
 										key={t.id}
@@ -100,7 +104,7 @@ export default function SettingsPage() {
 										<span aria-hidden className="flex h-14 overflow-hidden rounded-lg border border-line">
 											<span className="w-1/2" style={{ background: t.swatch[0] }} />
 											<span className="flex w-1/2 items-end p-1.5" style={{ background: t.swatch[1] }}>
-												<span className="h-2 w-full rounded-full" style={{ background: t.swatch[2] }} />
+												<span className="h-2 w-full rounded-full" style={{ background: themeAccent(t.id) }} />
 											</span>
 										</span>
 										<span className="mt-2 block text-sm font-semibold">{t.label}</span>
@@ -111,26 +115,7 @@ export default function SettingsPage() {
 							})}
 						</div>
 					</div>
-					<Row label="Accent colour">
-						<div role="radiogroup" aria-label="Accent colour" className="flex gap-2">
-							{ACCENTS.map((a) => (
-								<button
-									key={a.id}
-									type="button"
-									role="radio"
-									aria-checked={s.accent === a.id}
-									aria-label={a.label}
-									data-tip={a.label}
-									onClick={() => s.set("accent", a.id)}
-									className={cn("grid size-10 place-items-center rounded-full border-2 transition-transform hover:scale-110", s.accent === a.id ? "border-fg" : "border-transparent")}
-								>
-									<span className="grid size-7 place-items-center rounded-full" style={{ background: a.color }}>
-										{s.accent === a.id ? <Check aria-hidden className="size-4 text-black" /> : null}
-									</span>
-								</button>
-							))}
-						</div>
-					</Row>
+					<AccentPicker />
 					<div className="py-4">
 						<div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
 							<span className="font-medium">Interface size</span>
@@ -369,7 +354,7 @@ export default function SettingsPage() {
 							Clear cache
 						</Button>
 					</Row>
-					<Row label="Reset appearance" description="Back to Midnight with lime accents.">
+					<Row label="Reset appearance" description="Back to Midnight with the green accent.">
 						<Button variant="outline" size="sm" icon={<RotateCcw aria-hidden className="size-4" />} onClick={() => s.reset()}>
 							Reset
 						</Button>

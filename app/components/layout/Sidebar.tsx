@@ -8,6 +8,7 @@ import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { NAV } from "./nav";
+import { SidebarPins } from "./SidebarPins";
 
 export function Sidebar() {
 	const collapsedSetting = useSettings((s) => s.sidebarCollapsed);
@@ -51,7 +52,7 @@ export function Sidebar() {
 			</button>
 
 			<div className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:none]">
-				{groups.map((group) => (
+				{groups.map((group) => [
 					<div key={group} className="mt-4 first:mt-1">
 						<p className={cn("eyebrow mb-1.5 hidden px-3", !collapsedSetting && "lg:block")}>{group}</p>
 						<ul className="space-y-0.5">
@@ -87,8 +88,10 @@ export function Sidebar() {
 								</li>
 							))}
 						</ul>
-					</div>
-				))}
+					</div>,
+					// Pins go last, so the main links never move as pins come and go.
+					group === "App" ? <SidebarPins key="pins" collapsed={collapsedSetting} /> : null,
+				])}
 			</div>
 
 			<div className="border-t border-line p-3">

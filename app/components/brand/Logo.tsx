@@ -30,7 +30,7 @@ export function Logo({ className, animated = false, title = "Statsify" }: { clas
 				</clipPath>
 			</defs>
 			<circle cx="512" cy="512" r="328" fill="none" stroke="currentColor" strokeWidth="52" />
-			<g fill="#7ED957">
+			<g fill="var(--accent, #7ED957)">
 				<g clipPath={`url(#${clipId})`}>
 					{bars.map((b, i) => (
 						<rect

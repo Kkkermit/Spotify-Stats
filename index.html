@@ -20,8 +20,16 @@
 				var r = document.documentElement;
 				r.dataset.theme = t;
 				r.dataset.scheme = t === "light" ? "light" : "dark";
-				r.dataset.accent = /^(lime|emerald|mint|white)$/.test(s.accent) ? s.accent : "lime";
+				r.dataset.accent = /^(lime|emerald|blue|purple|pink|red|orange|yellow|white|custom)$/.test(s.accent) ? s.accent : "lime";
 				r.dataset.transparent = String(s.transparency === true);
+				// The accent colours worked out last time (settings/accent.ts), if the theme still matches.
+				var a = JSON.parse(localStorage.getItem("ss.accentVars") || "null");
+				if (a && a.theme === t && a.vars) {
+					for (var k in a.vars) {
+						var v = a.vars[k];
+						if (/^--(accent|chart|heat)[a-z0-9-]*$/.test(k) && /^(#[0-9a-f]{6}|rgb\([0-9 .\/]+\))$/.test(v)) r.style.setProperty(k, v);
+					}
+				}
 			} catch (e) {}
 		</script>
 	</head>

@@ -84,7 +84,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 					items={
 						status === "signed-in"
 							? [
-									{ label: me?.displayName ? `Signed in as ${me.displayName}` : "Signed in", onSelect: () => navigate("/settings"), disabled: false },
+									{ label: me?.displayName ? `Signed in as ${me.displayName}` : "Signed in", onSelect: () => navigate("/settings") },
 									{ label: "Settings", onSelect: () => navigate("/settings") },
 									{ label: "Sign out", onSelect: () => signOut() },
 								]

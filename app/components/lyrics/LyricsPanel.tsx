@@ -1,5 +1,5 @@
 import { AudioLines, CircleAlert, ExternalLink, MicVocal, Minus, Plus, Podcast, RefreshCw, SearchX } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { openExternal } from "../../lib/platform";
 import { LRCLIB_URL, LyricsError } from "../../lyrics/lrclib";
@@ -12,7 +12,7 @@ import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Feedback";
 import { SyncedLyrics } from "./SyncedLyrics";
 
-export type LyricsState = ReturnType<typeof useLyrics>;
+type LyricsState = ReturnType<typeof useLyrics>;
 
 export const LYRICS_PRIVACY_NOTE = "Lyrics come from LRCLIB, a free community lyrics database. Looking them up sends the song's title, artist, album and length, never anything about you.";
 
@@ -50,7 +50,7 @@ function PlainLyrics({ lines, variant }: { lines: string[]; variant: "full" | "c
 	);
 }
 
-function Message({ icon, title, children, action, variant, alert }: { icon: React.ReactNode; title: string; children?: React.ReactNode; action?: React.ReactNode; variant: "full" | "card"; alert?: boolean }) {
+function Message({ icon, title, children, action, variant, alert }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode; variant: "full" | "card"; alert?: boolean }) {
 	const full = variant === "full";
 	return (
 		<div role={alert ? "alert" : undefined} className={cn("flex flex-col items-center text-center", full ? "justify-center gap-3 px-6 py-16 sm:min-h-full" : "gap-2 py-6")}>
@@ -58,7 +58,7 @@ function Message({ icon, title, children, action, variant, alert }: { icon: Reac
 				{icon}
 			</div>
 			<h2 className={cn("font-bold text-fg", full ? "text-xl" : "text-base")}>{title}</h2>
-			{children ? <div className={cn("max-w-md leading-relaxed text-muted", full ? "text-sm" : "text-sm")}>{children}</div> : null}
+			{children ? <div className="max-w-md text-sm leading-relaxed text-muted">{children}</div> : null}
 			{action ? <div className={cn("pointer-events-auto flex flex-wrap justify-center gap-2", full ? "mt-3" : "mt-1")}>{action}</div> : null}
 		</div>
 	);
@@ -73,7 +73,7 @@ export function LyricsPanel({ track, state, variant, className }: { track: Track
 	const demo = useAuth((s) => s.status === "demo");
 	const full = variant === "full";
 
-	let body: React.ReactNode;
+	let body: ReactNode;
 	if (!track) body = null;
 	else if (status === "off")
 		body = (

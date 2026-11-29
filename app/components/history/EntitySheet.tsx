@@ -11,10 +11,9 @@ import {
 	SkipForward,
 	Sparkles,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { entityDetail, type EntityDetail, type EntityRef, type EntityRow } from "../../analytics/entities";
-import type { Bucket } from "../../analytics/history";
 import type { Dataset } from "../../history/dataset";
 import { useHistory } from "../../history/store";
 import { cn } from "../../lib/cn";
@@ -24,6 +23,7 @@ import { openExternal } from "../../lib/platform";
 import { trackIdOf, useArt, useKnownIds } from "../../media/art";
 import { usePlayer } from "../../player/store";
 import { useAuth } from "../../spotify/auth";
+import { BUCKET_LABEL, BUCKET_TICK } from "../charts/bucketLabels";
 import { BarList, ColumnChart } from "../charts/Charts";
 import { Artwork } from "../media/Artwork";
 import { Button } from "../ui/Button";
@@ -31,19 +31,6 @@ import { Dialog } from "../ui/Dialog";
 import { useEntitySheet, type SheetEntry } from "./sheetStore";
 
 const KIND_LABEL = { track: "Song", artist: "Artist", album: "Album" } as const;
-
-const bucketLabel: Record<Bucket, (t: number) => string> = {
-	day: (t) => formatDate(t, { day: "numeric", month: "short", year: "numeric" }),
-	week: (t) => `Week of ${formatDate(t, { day: "numeric", month: "short", year: "numeric" })}`,
-	month: (t) => formatDate(t, { month: "long", year: "numeric" }),
-	year: (t) => String(new Date(t).getFullYear()),
-};
-const tickLabel: Record<Bucket, (t: number) => string> = {
-	day: (t) => formatDate(t, { day: "numeric", month: "short" }),
-	week: (t) => formatDate(t, { day: "numeric", month: "short" }),
-	month: (t) => formatDate(t, { month: "short", year: "2-digit" }),
-	year: (t) => String(new Date(t).getFullYear()),
-};
 
 /** Small picture for a row inside the sheet (or any history list). */
 export function EntityArt({ row, size = 40, className = "size-10 rounded-md" }: { row: Pick<EntityRow, "ref" | "uri" | "image" | "name">; size?: number; className?: string }) {
@@ -59,10 +46,10 @@ function Stat({
 	value,
 	sub,
 }: {
-	icon: React.ReactNode;
+	icon: ReactNode;
 	label: string;
-	value: React.ReactNode;
-	sub?: React.ReactNode;
+	value: ReactNode;
+	sub?: ReactNode;
 }) {
 	return (
 		<div className="min-w-0 rounded-xl border border-line bg-surface-2/60 p-3.5">
@@ -83,14 +70,24 @@ function Header({
 	row,
 	titleId,
 	canGoBack,
+	takeFocus,
 }: {
 	entry: SheetEntry;
 	row: EntityRow;
 	titleId: string;
 	canGoBack: boolean;
+	/** Arrived here from inside the sheet: the control that led here is gone, so focus starts at the title. */
+	takeFocus: boolean;
 }) {
 	const back = useEntitySheet((s) => s.back);
 	const close = useEntitySheet((s) => s.close);
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	useEffect(() => {
+		const title = titleRef.current;
+		if (!takeFocus || !title) return;
+		title.closest("dialog")?.scrollTo({ top: 0 });
+		title.focus({ preventScroll: true });
+	}, [takeFocus]);
 	const ref = entry.ref;
 	const images = useArt(
 		ref.kind === "artist"
@@ -128,7 +125,7 @@ function Header({
 					</button>
 				) : null}
 				<p className="text-xs font-bold tracking-wider text-accent-text uppercase">{KIND_LABEL[ref.kind]}</p>
-				<h2 id={titleId} className="mt-0.5 line-clamp-2 text-2xl font-extrabold tracking-tight break-words text-fg">
+				<h2 ref={titleRef} id={titleId} tabIndex={-1} className="mt-0.5 line-clamp-2 text-2xl font-extrabold tracking-tight break-words text-fg outline-none">
 					{row.name}
 				</h2>
 				<p className="mt-0.5 truncate text-sm text-muted">
@@ -147,7 +144,7 @@ function Header({
 						<Button
 							size="sm"
 							icon={<Play aria-hidden className="size-4 fill-current" />}
-							onClick={() => void playUris([row.uri!], row.name)}
+							onClick={() => void playUris([`spotify:track:${trackId}`], row.name)}
 						>
 							Play
 						</Button>
@@ -187,9 +184,9 @@ function Body({ entry, detail, ds }: { entry: SheetEntry; detail: EntityDetail |
 	const open = (ref: EntityRef) => push({ ref, range: entry.range, rangeLabel: entry.rangeLabel });
 	const columns = detail.series.map((p, i) => ({
 		key: String(p.t),
-		label: tickLabel[detail.bucket](p.t),
+		label: BUCKET_TICK[detail.bucket](p.t),
 		value: p.streams,
-		tooltip: `${bucketLabel[detail.bucket](p.t)} · ${formatListening(p.ms)}`,
+		tooltip: `${BUCKET_LABEL[detail.bucket](p.t)} · ${formatListening(p.ms)}`,
 		highlight: i === detail.series.length - 1,
 	}));
 	const kindPlural = entry.ref.kind === "track" ? "songs" : entry.ref.kind === "artist" ? "artists" : "albums";
@@ -372,6 +369,7 @@ function Body({ entry, detail, ds }: { entry: SheetEntry; detail: EntityDetail |
 /** Song, artist or album details from your listening history. Mounted once in the app shell. */
 export function EntitySheet() {
 	const stack = useEntitySheet((s) => s.stack);
+	const navigated = useEntitySheet((s) => s.navigated);
 	const close = useEntitySheet((s) => s.close);
 	const ds = useHistory((s) => s.dataset);
 	const entry = stack[stack.length - 1];
@@ -385,7 +383,7 @@ export function EntitySheet() {
 			className="w-[min(46rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
 			header={(titleId) =>
 				entry && row ? (
-					<Header key={row.key} entry={entry} row={row} titleId={titleId} canGoBack={stack.length > 1} />
+					<Header key={row.key} entry={entry} row={row} titleId={titleId} canGoBack={stack.length > 1} takeFocus={navigated} />
 				) : (
 					<h2 id={titleId}>Details</h2>
 				)

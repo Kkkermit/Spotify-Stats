@@ -14,10 +14,12 @@ import { ButtonLink } from "../ui/Button";
 import { EmptyState, SkeletonRows } from "../ui/Feedback";
 import { Rankings } from "./Rankings";
 
-export type AllTimeKind = "tracks" | "artists" | "albums" | "genres";
+type AllTimeKind = "tracks" | "artists" | "albums" | "genres";
 
 /** How many of your most-played artists are looked up for genres. */
 const GENRE_ARTISTS = 50;
+/** No bounds: every play. A constant, so the rankings' memos keep their cache. */
+const ALL_TIME: H.Range = {};
 
 /** Genres across all your listening: your most-played artists' Spotify genres, by time. */
 function useAllTimeGenres(ds: Dataset) {
@@ -134,14 +136,13 @@ export function AllTime({ kind }: { kind: AllTimeKind }) {
 function AllTimeView({ ds, kind }: { ds: Dataset; kind: AllTimeKind }) {
 	const now = useNow(60_000);
 	const genres = useAllTimeGenres(ds);
-	const all = useMemo(() => ({}), []);
 	return (
 		<>
 			<Summary ds={ds} genres={genres} />
 			{kind === "genres" ? (
 				<Genres ds={ds} genres={genres} />
 			) : (
-				<Rankings ds={ds} range={all} rangeLabel="All time" now={now} fixedKind={kind === "tracks" ? "track" : kind === "artists" ? "artist" : "album"} className="mt-0" />
+				<Rankings ds={ds} range={ALL_TIME} rangeLabel="All time" now={now} fixedKind={kind === "tracks" ? "track" : kind === "artists" ? "artist" : "album"} className="mt-0" />
 			)}
 		</>
 	);

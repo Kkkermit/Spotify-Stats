@@ -70,6 +70,9 @@ function VirtualRows(props: TrackListProps) {
 		measure();
 		const ro = new ResizeObserver(measure);
 		ro.observe(scroller);
+		// The page too: anything above the list growing or shrinking (a stats panel, a header
+		// image) moves where the list starts, and the virtualiser must know.
+		if (scroller.firstElementChild) ro.observe(scroller.firstElementChild);
 		return () => ro.disconnect();
 	}, [scrollRef]);
 

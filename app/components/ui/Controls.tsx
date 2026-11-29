@@ -39,7 +39,7 @@ export function Select<T extends string>({
 	);
 }
 
-export interface SegmentOption<T extends string> {
+interface SegmentOption<T extends string> {
 	value: T;
 	label: ReactNode;
 	ariaLabel?: string;
@@ -199,9 +199,9 @@ export function Slider({
 			aria-valuetext={valueText}
 			data-always-thumb={showThumb ? "true" : undefined}
 			onChange={(e) => onChange(Number(e.target.value))}
-			onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+			onPointerUp={(e) => onCommit?.(Number(e.currentTarget.value))}
 			onKeyUp={(e) => {
-				if (COMMIT_KEYS.has(e.key)) onCommit?.(Number((e.target as HTMLInputElement).value));
+				if (COMMIT_KEYS.has(e.key)) onCommit?.(Number(e.currentTarget.value));
 			}}
 		/>
 	);

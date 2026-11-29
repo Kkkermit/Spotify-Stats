@@ -34,7 +34,7 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 	return (
 		<div className="mt-4 grid gap-4 rounded-xl border border-line bg-[var(--card-2)] p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
 			<label className="group relative grid size-16 cursor-pointer place-items-center rounded-2xl shadow-card ring-1 ring-line-strong" style={{ background: value }} data-tip="Open the colour picker">
-				<Pipette aria-hidden className="size-5 opacity-0 drop-shadow transition-opacity group-hover:opacity-90" style={{ color: rgbToHsl(rgb)[2] > 0.6 ? "#0a0a0a" : "#ffffff" }} />
+				<Pipette aria-hidden className="size-5 opacity-0 drop-shadow transition-opacity group-hover:opacity-90" style={{ color: l > 0.6 ? "#0a0a0a" : "#ffffff" }} />
 				<input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Colour picker" className="absolute inset-0 size-full cursor-pointer opacity-0" />
 			</label>
 			<div className="min-w-0 space-y-3">

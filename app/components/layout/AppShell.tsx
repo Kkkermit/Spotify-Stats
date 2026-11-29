@@ -1,34 +1,32 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Outlet } from "react-router";
 import { useHistory } from "../../history/store";
 import { syncRecentPlays } from "../../history/sync";
 import { cn } from "../../lib/cn";
-import { isTypingTarget, useInterval, usePageVisible } from "../../lib/hooks";
-import { announce } from "../../lib/notify";
+import { useInterval, usePageVisible } from "../../lib/hooks";
 import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
-import { useSettings } from "../../settings/store";
+import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
-import { toggleLyrics } from "../lyrics/useLyricsToggle";
+import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
+import { useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
+import { EntitySheet } from "../history/EntitySheet";
 import { ScrollContext } from "../media/scroll";
 import { PlayerBar } from "../player/PlayerBar";
 import { PreviewDock } from "../player/PreviewDock";
 import { Spinner } from "../ui/Feedback";
 import { MobileNav } from "./MobileNav";
 import { LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
-import { EntitySheet } from "../history/EntitySheet";
-import { useResumePlayback } from "../../player/resume";
-import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
-import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
-import { closeImmersive, openImmersive, setWindowFullscreen, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
-import { IS_DESKTOP } from "../../lib/platform";
-
-const Immersive = lazy(() => import("../immersive/Immersive"));
 import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 import { TopBar } from "./TopBar";
+import { useRouteFocus } from "./useRouteFocus";
+import { useShortcuts } from "./useShortcuts";
+
+const Immersive = lazy(() => import("../immersive/Immersive"));
 
 /** Polls playback gently: 5 s while visible (3 s while lyrics are playing), 30 s in the background. */
 function usePlaybackPolling() {
@@ -112,97 +110,6 @@ function useDesktopIntegration() {
 	}, []);
 }
 
-function useShortcuts(openShortcuts: () => void) {
-	const navigate = useNavigate();
-	// Kept in a ref so re-renders (every playback poll) don't reset a pending "g" prefix.
-	const pendingGRef = useRef(0);
-	const openRef = useRef(openShortcuts);
-	useEffect(() => {
-		openRef.current = openShortcuts;
-	});
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.defaultPrevented || isTypingTarget(e.target)) return;
-			if (document.querySelector("dialog[open]")) return;
-			const p = usePlayer.getState();
-			const key = e.key;
-			if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
-				e.preventDefault();
-				focusSearch(navigate);
-				return;
-			}
-			if (e.ctrlKey || e.metaKey || e.altKey) return;
-			if (Date.now() - pendingGRef.current < 1200) {
-				const map: Record<string, string> = { o: "/", t: "/top", r: "/recent", i: "/insights", l: "/library", s: "/settings" };
-				const to = map[key.toLowerCase()];
-				pendingGRef.current = 0;
-				if (to) {
-					e.preventDefault();
-					navigate(to);
-					return;
-				}
-			}
-			if (key === " " && !(e.target instanceof HTMLButtonElement)) {
-				e.preventDefault();
-				void p.togglePlay();
-			} else if (key === "ArrowRight" && e.shiftKey) {
-				e.preventDefault();
-				void p.next();
-			} else if (key === "ArrowLeft" && e.shiftKey) {
-				e.preventDefault();
-				void p.previous();
-			} else if (key === "F11" && IS_DESKTOP) {
-				// Browsers handle F11 themselves; the desktop app does it here.
-				e.preventDefault();
-				void toggleWindowFullscreen();
-			} else if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
-				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
-				void setWindowFullscreen(false);
-			} else if (key.toLowerCase() === "f" && !e.shiftKey) {
-				if (useFullscreen.getState().view) void closeImmersive();
-				else void openImmersive();
-			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
-			else if (key === "[") {
-				const s = useSettings.getState();
-				s.set("sidebarCollapsed", !s.sidebarCollapsed);
-			} else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
-			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
-			else if (key === "/") {
-				e.preventDefault();
-				focusSearch(navigate);
-			} else if (key === "?") openRef.current();
-			else if (key.toLowerCase() === "g") pendingGRef.current = Date.now();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [navigate]);
-}
-
-function focusSearch(navigate: ReturnType<typeof useNavigate>) {
-	const input = document.getElementById("global-search") ?? document.getElementById("search-page-input");
-	if (input) (input as HTMLInputElement).focus();
-	else navigate("/search");
-}
-
-/** On navigation: scroll to top, move focus to the page heading, announce the page. */
-function useRouteFocus(scrollRef: React.RefObject<HTMLElement | null>) {
-	const location = useLocation();
-	const first = useRef(true);
-	useEffect(() => {
-		scrollRef.current?.scrollTo({ top: 0 });
-		if (first.current) {
-			first.current = false;
-			return;
-		}
-		const id = window.setTimeout(() => {
-			const heading = document.querySelector<HTMLElement>("[data-page-heading]");
-			heading?.focus({ preventScroll: true });
-			announce(document.title.replace(" · Statsify", ""));
-		}, 120);
-		return () => window.clearTimeout(id);
-	}, [location.pathname, scrollRef]);
-}
-
 export function AppShell() {
 	const scrollRef = useRef<HTMLElement>(null);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -225,8 +132,7 @@ export function AppShell() {
 				<AlbumBackdrop />
 				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
 				<TitleBar />
-				{/* The app itself. Hidden (and out of reach) under the full-screen player, so it
-				    doesn't show through when the window is see-through. */}
+				{/* Hidden and inert under the full-screen player, so it can't show through a see-through window. */}
 				<div data-shell className={cn("contents", immersive && "invisible")} inert={immersive}>
 					<div className="flex min-h-0 flex-1">
 						<Sidebar />

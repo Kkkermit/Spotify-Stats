@@ -40,6 +40,11 @@ export function PageHeader({
 	);
 }
 
+type SectionLink = { to: string; label: string };
+
+const isSectionLink = (action: unknown): action is SectionLink =>
+	typeof action === "object" && action !== null && "to" in action && "label" in action;
+
 export function Section({
 	title,
 	description,
@@ -50,7 +55,8 @@ export function Section({
 }: {
 	title: ReactNode;
 	description?: ReactNode;
-	action?: { to: string; label: string } | ReactNode;
+	/** A "See all"-style link, or any control. */
+	action?: SectionLink | ReactNode;
 	children: ReactNode;
 	className?: string;
 	id?: string;
@@ -65,16 +71,16 @@ export function Section({
 					</h2>
 					{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
 				</div>
-				{action && typeof action === "object" && "to" in (action as object) ? (
+				{isSectionLink(action) ? (
 					<Link
-						to={(action as { to: string }).to}
+						to={action.to}
 						className="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-muted transition-colors hover:text-fg"
 					>
-						{(action as { label: string }).label}
+						{action.label}
 						<ChevronRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
 					</Link>
 				) : (
-					(action as ReactNode)
+					action
 				)}
 			</div>
 			{children}

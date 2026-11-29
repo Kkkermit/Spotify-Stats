@@ -1,5 +1,5 @@
 import { Play } from "lucide-react";
-import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import type { SpotifyImage } from "../../spotify/types";
@@ -84,9 +84,8 @@ export function CardGrid({ children, className, dense }: { children: ReactNode; 
 	);
 }
 
-/** Horizontal scroller for "shelf" previews on the overview. */
 /** How many columns a CSS grid has right now (auto-fill counts empty ones too), or null when it isn't a grid. */
-function useGridColumns(ref: React.RefObject<HTMLElement | null>): number | null {
+function useGridColumns(ref: RefObject<HTMLElement | null>): number | null {
 	const [columns, setColumns] = useState<number | null>(null);
 	useLayoutEffect(() => {
 		const el = ref.current;

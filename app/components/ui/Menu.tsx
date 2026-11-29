@@ -1,5 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 
@@ -67,7 +67,7 @@ export function Menu({ items, label, className, trigger }: { items: MenuItem[]; 
 		};
 	}, [open, close, place]);
 
-	const onMenuKey = (e: React.KeyboardEvent) => {
+	const onMenuKey = (e: KeyboardEvent) => {
 		const nodes = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
 		const index = nodes.indexOf(document.activeElement as HTMLButtonElement);
 		if (e.key === "Escape") {

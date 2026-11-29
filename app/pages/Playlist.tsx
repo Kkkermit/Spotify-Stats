@@ -19,14 +19,12 @@ import { usePlaylistSort, type PlaylistSort } from "../settings/playlistPrefs";
 import { usePlaylist, usePlaylistItems } from "../spotify/queries";
 import type { PlaylistItem } from "../spotify/types";
 import { FilterInput } from "../components/ui/FilterInput";
-import { AddToFolderDialog } from "../components/library/PlaylistShelf";
+import { AddToFolderDialog } from "../components/library/PlaylistFolders";
 import { useShelf } from "../library/shelf";
 import { usePinToggle } from "../library/usePinToggle";
 import { matchesTrack } from "../lib/search";
 
-type SortKey = PlaylistSort;
-
-const SORTS: { value: SortKey; label: string }[] = [
+const SORTS: { value: PlaylistSort; label: string }[] = [
 	{ value: "position", label: "Playlist order" },
 	{ value: "title", label: "Title" },
 	{ value: "artist", label: "Artist" },
@@ -35,7 +33,7 @@ const SORTS: { value: SortKey; label: string }[] = [
 	{ value: "duration", label: "Duration" },
 ];
 
-function sortItems(items: PlaylistItem[], key: SortKey, desc: boolean): PlaylistItem[] {
+function sortItems(items: PlaylistItem[], key: PlaylistSort, desc: boolean): PlaylistItem[] {
 	if (key === "position") return desc ? [...items].reverse() : items;
 	const val = (i: PlaylistItem): string | number => {
 		switch (key) {
@@ -65,8 +63,13 @@ function folderLabel(names: string[]): string {
 	return `In ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ""}`;
 }
 
-export default function PlaylistPage() {
+export default function Playlist() {
 	const { id } = useParams();
+	// A fresh view per playlist: a search or open panel must not carry over to the next one.
+	return <PlaylistView key={id} id={id} />;
+}
+
+function PlaylistView({ id }: { id: string | undefined }) {
 	const playlist = usePlaylist(id);
 	const items = usePlaylistItems(id);
 	const playContext = usePlayer((s) => s.playContext);
@@ -86,6 +89,7 @@ export default function PlaylistPage() {
 	const tracks = useMemo(() => view.map((i) => i.track), [view]);
 	const totalMs = useMemo(() => all.reduce((n, i) => n + i.track.durationMs, 0), [all]);
 	const p = playlist.data;
+	const pinned = p ? shelf.isPinned({ kind: "playlist", id: p.id }) : false;
 
 	if (playlist.isError) return <Page title="Playlist"><ErrorState error={playlist.error} onRetry={() => void playlist.refetch()} /></Page>;
 
@@ -132,11 +136,11 @@ export default function PlaylistPage() {
 					<>
 						<Button
 							variant="ghost"
-							aria-pressed={shelf.isPinned({ kind: "playlist", id: p.id })}
-							icon={shelf.isPinned({ kind: "playlist", id: p.id }) ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />}
+							aria-pressed={pinned}
+							icon={pinned ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />}
 							onClick={() => togglePin({ kind: "playlist", playlist: p })}
 						>
-							{shelf.isPinned({ kind: "playlist", id: p.id }) ? "Unpin" : "Pin"}
+							{pinned ? "Unpin" : "Pin"}
 						</Button>
 						<Button variant="ghost" icon={<FolderPlus aria-hidden className="size-4" />} onClick={() => setFoldering(true)}>
 							{folderLabel(shelf.foldersWith(p.id).map((f) => f.name))}
@@ -195,7 +199,10 @@ export default function PlaylistPage() {
 							label={`Tracks in ${p?.name ?? "playlist"}`}
 							tracks={tracks}
 							onPlay={(t) => playFrom(t.uri)}
-							extra={(_, i) => (view[i]?.addedAt ? formatDate(Date.parse(view[i].addedAt!)) : "")}
+							extra={(_, i) => {
+								const addedAt = view[i]?.addedAt;
+								return addedAt ? formatDate(Date.parse(addedAt)) : "";
+							}}
 							numbering={(i) => (sort === "position" && !desc ? all.indexOf(view[i]) + 1 : i + 1)}
 						/>
 					) : (

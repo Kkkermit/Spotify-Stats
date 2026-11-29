@@ -8,7 +8,7 @@ import { useSettings } from "../../settings/store";
 import type { Track } from "../../spotify/types";
 import { AlbumWaves } from "../../visuals/AlbumWaves";
 import { useAlbumColors, useWaveMotion } from "../../visuals/hooks";
-import { IS_DESKTOP } from "../../lib/env";
+import { IS_DESKTOP } from "../../lib/platform";
 import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, type ImmersiveView } from "../../visuals/fullscreen";
 import { LyricsBadge, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
 import { Artwork } from "../media/Artwork";
@@ -74,7 +74,8 @@ function TrackTitle({ track, playing, compact }: { track: Track; playing: boolea
 
 /** Full-screen player: the album cover, the lyrics, or both side by side, over flowing album colours. */
 export default function Immersive() {
-	const view = useFullscreen((s) => s.view) as ImmersiveView;
+	// Only mounted while a view is open; the fallback covers the render in which it closes.
+	const view = useFullscreen((s) => s.view) ?? "cover";
 	const windowFullscreen = useFullscreen((s) => s.windowFullscreen);
 	const state = usePlayer((s) => s.state);
 	const track = state?.item ?? null;

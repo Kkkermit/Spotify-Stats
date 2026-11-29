@@ -2,7 +2,7 @@ import { Table2, ChartColumn } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
-export interface TableData {
+interface TableData {
 	columns: string[];
 	rows: (string | number)[][];
 }
@@ -55,7 +55,7 @@ export function ChartFrame({
 	);
 }
 
-export function DataTable({ table, caption }: { table: TableData; caption: string }) {
+function DataTable({ table, caption }: { table: TableData; caption: string }) {
 	return (
 		<div className="max-h-80 overflow-auto rounded-lg border border-line">
 			<table className="w-full text-left text-sm">

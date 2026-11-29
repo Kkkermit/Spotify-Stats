@@ -4,6 +4,7 @@ import { genreBreakdown, recentSummary } from "../analytics/topLists";
 import { summary, hourly, topArtists as historyTopArtists } from "../analytics/history";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { ColumnChart, StatTile } from "../components/charts/Charts";
+import { ImportPrompt } from "../components/history/ImportPrompt";
 import { Artwork } from "../components/media/Artwork";
 import { MediaCard, Shelf } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
@@ -56,10 +57,12 @@ export default function Overview() {
 
 	const recentStats = useMemo(() => (recent.data ? recentSummary(recent.data) : null), [recent.data]);
 	const topGenre = useMemo(() => (artists.data ? genreBreakdown(artists.data)[0] : undefined), [artists.data]);
-	const hours = history?.hours ?? recentStats?.hours ?? new Array(24).fill(0);
+	const hours: number[] = history?.hours ?? recentStats?.hours ?? Array<number>(24).fill(0);
 	const hoursSource = history ? "last 90 days" : "your last 50 plays";
 
 	const delta = (a: number, b: number) => (b > 0 ? { value: (a - b) / b, label: "vs previous 30 days" } : null);
+	const topTracks = tracks.data ?? [];
+	const recentPlays = recent.data ?? [];
 
 	return (
 		<Page title="Overview">
@@ -144,22 +147,11 @@ export default function Overview() {
 			</section>
 
 			{!hasHistory ? (
-				<div className="card mt-4 flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
-					<span
-						aria-hidden
-						className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text"
-					>
-						<Sparkles className="size-5" />
-					</span>
-					<p className="flex-1 text-sm leading-relaxed text-muted">
-						<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays.
-						Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year
-						insights. The app also keeps a log of new plays from now on.
-					</p>
-					<ButtonLink to="/import" size="sm" icon={<Upload aria-hidden className="size-4" />}>
-						Import history
-					</ButtonLink>
-				</div>
+				<ImportPrompt icon={<Sparkles />} buttonIcon={<Upload aria-hidden className="size-4" />} className="mt-4">
+					<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays.
+					Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year
+					insights. The app also keeps a log of new plays from now on.
+				</ImportPrompt>
 			) : null}
 
 			<div className="mt-2 grid gap-x-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -174,16 +166,16 @@ export default function Overview() {
 						<SkeletonRows rows={5} />
 					) : tracks.isError ? (
 						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
-					) : !tracks.data?.length ? (
+					) : !topTracks.length ? (
 						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="py-8">
 							Spotify builds your top tracks from a few days of listening. Play some music and check back.
 						</EmptyState>
 					) : (
 						<TrackList
 							label="Top tracks this month"
-							tracks={(tracks.data ?? []).slice(0, 6)}
+							tracks={topTracks.slice(0, 6)}
 							showAlbum={false}
-							onPlay={(t) => void playTracks(tracks.data ?? [], t)}
+							onPlay={(t) => void playTracks(topTracks, t)}
 						/>
 					)}
 				</Section>
@@ -199,22 +191,22 @@ export default function Overview() {
 						<SkeletonRows rows={5} />
 					) : recent.isError ? (
 						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
-					) : !recent.data?.length ? (
+					) : !recentPlays.length ? (
 						<EmptyState icon={<Clock3 />} title="No plays yet" className="py-8">
 							Your latest plays on any device appear here.
 						</EmptyState>
 					) : (
 						<TrackList
 							label="Recently played"
-							tracks={(recent.data ?? []).slice(0, 6).map((p) => p.track)}
+							tracks={recentPlays.slice(0, 6).map((p) => p.track)}
 							showAlbum={false}
 							onPlay={(t) =>
 								void playTracks(
-									(recent.data ?? []).map((p) => p.track),
+									recentPlays.map((p) => p.track),
 									t,
 								)
 							}
-							extra={(_, i) => formatRelative(Date.parse(recent.data![i].playedAt))}
+							extra={(_, i) => formatRelative(Date.parse(recentPlays[i].playedAt))}
 						/>
 					)}
 				</Section>
@@ -254,10 +246,10 @@ export default function Overview() {
 					description={hasHistory ? "Last 90 days" : "Based on recently played"}
 					table={{
 						columns: ["Hour", "Minutes"],
-						rows: hours.map((ms: number, h: number) => [hourLabel(h), Math.round(ms / 60000)]),
+						rows: hours.map((ms, h) => [hourLabel(h), Math.round(ms / 60000)]),
 					}}
 				>
-					{hours.every((ms: number) => ms === 0) ? (
+					{hours.every((ms) => ms === 0) ? (
 						<EmptyState icon={<Clock3 />} title="No listening data yet" className="py-8">
 							Once you've played some music, this shows the hours you listen most.
 						</EmptyState>
@@ -266,7 +258,7 @@ export default function Overview() {
 							label="Listening time by hour of day"
 							formatValue={(v) => formatListening(v)}
 							labelEvery={3}
-							columns={hours.map((ms: number, h: number) => ({
+							columns={hours.map((ms, h) => ({
 								key: String(h),
 								label: hourLabel(h),
 								value: ms,

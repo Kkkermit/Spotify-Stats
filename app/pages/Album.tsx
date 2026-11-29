@@ -11,7 +11,7 @@ import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
 import { useAlbum } from "../spotify/queries";
 
-export default function AlbumPage() {
+export default function Album() {
 	const { id } = useParams();
 	const album = useAlbum(id);
 	const playContext = usePlayer((s) => s.playContext);

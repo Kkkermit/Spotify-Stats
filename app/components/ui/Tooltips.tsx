@@ -1,11 +1,7 @@
 /**
- * Tooltips in the app's style, for anything with a `data-tip` attribute.
- *
- * One layer serves the whole app (event delegation, no per-element setup). It replaces the
- * browser's plain `title` tooltips: themed, with an arrow, flipped and clamped to stay on
- * screen, and showing keyboard shortcuts from the element's `aria-keyshortcuts`. It appears
- * after a short hover delay (at once when moving between nearby controls, or on keyboard
- * focus) and never on touch, where hover doesn't exist.
+ * Themed tooltips for anything with a `data-tip` attribute, served by one delegated layer for
+ * the whole app. Shows the element's `aria-keyshortcuts` as key chips, flips and clamps to stay
+ * on screen, and never appears on touch.
  *
  *   <button aria-label="Next" data-tip="Next" aria-keyshortcuts="Shift+ArrowRight">
  */

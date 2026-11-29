@@ -1,31 +1,41 @@
 import { ChevronLeft, Disc3, Folder as FolderIcon, FolderPlus, Heart, ListMusic, Mic2, Pencil, Pin, PinOff, Play, Search, Shuffle, Trash2 } from "lucide-react";
-import { FilterInput } from "../components/ui/FilterInput";
-import { matchesTrack } from "../lib/search";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { AddToFolderDialog, FolderNameDialog, PlaylistCardMenu } from "../components/library/PlaylistShelf";
-import { usePinToggle } from "../library/usePinToggle";
-import { Dialog } from "../components/ui/Dialog";
-import { useShelf, type Folder } from "../library/shelf";
-import type { Playlist } from "../spotify/types";
+import { AddToFolderDialog, FolderNameDialog, PlaylistCardMenu } from "../components/library/PlaylistFolders";
 import { CardGrid, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
+import { Dialog } from "../components/ui/Dialog";
 import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { FilterInput } from "../components/ui/FilterInput";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { formatDate, formatNumber } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
 import { toast } from "../lib/notify";
+import { matchesTrack } from "../lib/search";
+import { useShelf, type Folder } from "../library/shelf";
+import { usePinToggle } from "../library/usePinToggle";
 import { usePlayer } from "../player/store";
 import { useFollowedArtists, useMe, useMyPlaylists, useSavedAlbums, useSavedTracks } from "../spotify/queries";
+import type { Playlist } from "../spotify/types";
 
 type Tab = "playlists" | "liked" | "albums" | "artists";
 type Sort = "recent" | "name" | "size";
 
+const TABS: { value: Tab; label: string }[] = [
+	{ value: "playlists", label: "Playlists" },
+	{ value: "liked", label: "Liked songs" },
+	{ value: "albums", label: "Albums" },
+	{ value: "artists", label: "Artists" },
+];
+const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
+
 export default function Library() {
 	const [params, setParams] = useSearchParams();
-	const tab = (params.get("tab") as Tab) || "playlists";
+	// An unknown ?tab= (an old or hand-typed link) falls back to playlists, so one tab is always selected.
+	const requested = params.get("tab");
+	const tab: Tab = isTab(requested) ? requested : "playlists";
 	const setTab = (t: Tab) => setParams(t === "playlists" ? {} : { tab: t }, { replace: true });
 	return (
 		<Page title="Library">
@@ -33,17 +43,7 @@ export default function Library() {
 				eyebrow="Your music"
 				title="Library"
 				actions={
-					<Segmented
-						label="Library section"
-						value={tab}
-						onChange={setTab}
-						options={[
-							{ value: "playlists", label: "Playlists" },
-							{ value: "liked", label: "Liked songs" },
-							{ value: "albums", label: "Albums" },
-							{ value: "artists", label: "Artists" },
-						]}
-					/>
+					<Segmented label="Library section" value={tab} onChange={setTab} options={TABS} />
 				}
 			/>
 			{tab === "playlists" ? <Playlists /> : tab === "liked" ? <Liked /> : tab === "albums" ? <Albums /> : <Artists />}
@@ -144,7 +144,7 @@ function Playlists() {
 		let items = (data ?? []).map((p, i) => ({ p, i }));
 		if (folder) {
 			const order = new Map(folder.playlists.map((id, i) => [id, i]));
-			items = items.filter(({ p }) => order.has(p.id)).sort((a, b) => order.get(a.p.id)! - order.get(b.p.id)!);
+			items = items.filter(({ p }) => order.has(p.id)).sort((a, b) => (order.get(a.p.id) ?? 0) - (order.get(b.p.id) ?? 0));
 		}
 		if (owner !== "all" && me) items = items.filter(({ p }) => (owner === "mine" ? p.owner.id === me.id : p.owner.id !== me.id));
 		if (query) items = items.filter(({ p }) => p.name.toLowerCase().includes(query) || p.description.toLowerCase().includes(query) || p.owner.name.toLowerCase().includes(query));

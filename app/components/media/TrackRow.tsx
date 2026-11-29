@@ -9,7 +9,7 @@ import type { Track } from "../../spotify/types";
 import { Menu } from "../ui/Menu";
 import { Artwork, Equalizer, ExplicitBadge } from "./Artwork";
 import { openTrackStats } from "../history/openTrack";
-import { useTrackMenuItems } from "./trackMenu";
+import { useTrackMenuItems } from "./useTrackMenuItems";
 
 export const ROW_HEIGHT = 64;
 
@@ -62,7 +62,6 @@ export interface TrackRowProps {
 	onPlay: (track: Track) => void;
 	showAlbum?: boolean;
 	extra?: ReactNode;
-	extraLabel?: string;
 	movement?: number | null;
 	popularity?: boolean;
 	rowIndex?: number;

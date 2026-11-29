@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "framer-motion";
 import { LogIn, LogOut, MoreHorizontal, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { signOut, useAuth } from "../../spotify/auth";
@@ -8,22 +8,54 @@ import { useSignIn } from "../../spotify/useSignIn";
 import { MOBILE_TABS, NAV } from "./nav";
 import { MobilePins } from "./SidebarPins";
 
+const FOCUSABLE = "a[href], button:not([disabled])";
+
 /** Phone tab bar with a "More" sheet for the remaining destinations. */
 export function MobileNav() {
-	const [open, setOpen] = useState(false);
 	const location = useLocation();
+	// The page the sheet was opened on: going anywhere else (a link, Back, a shortcut) closes it.
+	const [openOn, setOpenOn] = useState<string | null>(null);
+	const open = openOn === location.pathname;
+	const moreRef = useRef<HTMLButtonElement>(null);
+	const sheetRef = useRef<HTMLDivElement>(null);
 	const status = useAuth((s) => s.status);
 	const signIn = useSignIn();
 	const tabs = NAV.filter((n) => MOBILE_TABS.includes(n.to));
 	const more = NAV.filter((n) => !MOBILE_TABS.includes(n.to));
 	const moreActive = more.some((n) => location.pathname.startsWith(n.to));
 
+	const dismiss = () => {
+		setOpenOn(null);
+		moreRef.current?.focus();
+	};
+
+	// Focus moves into the sheet when it opens, and Esc puts it back on "More".
 	useEffect(() => {
 		if (!open) return;
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+		sheetRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+		const onKey = (e: globalThis.KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			setOpenOn(null);
+			moreRef.current?.focus();
+		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, [open]);
+
+	// Tab stays inside the open sheet, as in any modal dialog.
+	const trapTab = (e: KeyboardEvent) => {
+		if (e.key !== "Tab" || !sheetRef.current) return;
+		const items = Array.from(sheetRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+		const first = items[0];
+		const last = items[items.length - 1];
+		if (e.shiftKey && document.activeElement === first) {
+			e.preventDefault();
+			last?.focus();
+		} else if (!e.shiftKey && document.activeElement === last) {
+			e.preventDefault();
+			first?.focus();
+		}
+	};
 
 	return (
 		<>
@@ -49,10 +81,11 @@ export function MobileNav() {
 					))}
 					<li>
 						<button
+							ref={moreRef}
 							type="button"
 							aria-expanded={open}
 							aria-controls="more-sheet"
-							onClick={() => setOpen((o) => !o)}
+							onClick={() => setOpenOn(open ? null : location.pathname)}
 							className={cn("flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold", moreActive || open ? "text-fg" : "text-subtle")}
 						>
 							<MoreHorizontal aria-hidden className={cn("size-5", moreActive && "text-accent-text")} />
@@ -71,13 +104,16 @@ export function MobileNav() {
 							animate={{ opacity: 1 }}
 							exit={{ opacity: 0 }}
 							className="fixed inset-0 z-40 bg-black/50 md:hidden"
-							onClick={() => setOpen(false)}
+							onClick={dismiss}
 						/>
 						<m.div
 							key="sheet"
+							ref={sheetRef}
 							id="more-sheet"
 							role="dialog"
+							aria-modal="true"
 							aria-label="More"
+							onKeyDown={trapTab}
 							initial={{ y: "100%" }}
 							animate={{ y: 0 }}
 							exit={{ y: "100%" }}
@@ -86,17 +122,17 @@ export function MobileNav() {
 						>
 							<div className="mb-3 flex items-center justify-between">
 								<p className="text-lg font-bold">More</p>
-								<button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid size-10 place-items-center rounded-full text-muted hover:bg-surface-2">
+								<button type="button" aria-label="Close" onClick={dismiss} className="grid size-10 place-items-center rounded-full text-muted hover:bg-surface-2">
 									<X aria-hidden className="size-5" />
 								</button>
 							</div>
-							<MobilePins onNavigate={() => setOpen(false)} />
+							<MobilePins onNavigate={() => setOpenOn(null)} />
 							<ul className="space-y-1">
 								{more.map(({ to, label, icon: Icon }) => (
 									<li key={to}>
 										<NavLink
 											to={to}
-											onClick={() => setOpen(false)}
+											onClick={() => setOpenOn(null)}
 											className={({ isActive }) => cn("flex h-12 items-center gap-3 rounded-xl px-3 font-semibold", isActive ? "bg-surface-2 text-fg" : "text-muted")}
 										>
 											<Icon aria-hidden className="size-5" />
@@ -113,7 +149,7 @@ export function MobileNav() {
 										<button
 											type="button"
 											onClick={() => {
-												setOpen(false);
+												setOpenOn(null);
 												signIn();
 											}}
 											className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-accent-text"

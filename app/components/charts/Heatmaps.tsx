@@ -85,10 +85,6 @@ function Legend({ steps, className }: { steps?: string[]; className?: string }) 
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Week x hour                                                         */
-/* ------------------------------------------------------------------ */
-
 /**
  * When you listen: weekdays down the side, hours of the day across, with the parts of the day
  * marked above. Hollow squares had no listening. Totals per day on the right and per hour below.
@@ -147,7 +143,6 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 					className="grid min-w-[40rem] gap-[3px]"
 					style={{ gridTemplateColumns: `2.75rem repeat(24, minmax(0, 1fr)) 4rem` }}
 				>
-					{/* Parts of the day */}
 					<div />
 					{PARTS.map((p) => (
 						<div key={p.label} className="col-span-6 border-b border-line pb-1 text-[11px] font-semibold text-subtle">
@@ -155,7 +150,6 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 						</div>
 					))}
 					<div />
-					{/* Hour labels at the start of each 3-hour block */}
 					<div />
 					{Array.from({ length: 8 }, (_, b) => (
 						<div
@@ -208,7 +202,6 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 						</div>
 					))}
 
-					{/* Hour totals */}
 					<div className="flex items-end pt-1 text-[11px] text-subtle">All</div>
 					{stats.colTotals.map((v, c) => (
 						<div key={c} className="flex h-8 items-end pt-1">
@@ -261,10 +254,6 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 		</div>
 	);
 }
-
-/* ------------------------------------------------------------------ */
-/* Calendar                                                            */
-/* ------------------------------------------------------------------ */
 
 interface Thresholds {
 	/** Upper bounds (ms) of the first four colour steps; anything above is the fifth. */

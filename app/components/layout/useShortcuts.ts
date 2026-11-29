@@ -1,0 +1,84 @@
+import { useEffect, useRef } from "react";
+import { useNavigate, type NavigateFunction } from "react-router";
+import { isTypingTarget } from "../../lib/hooks";
+import { IS_DESKTOP } from "../../lib/platform";
+import { usePlayer } from "../../player/store";
+import { useSettings } from "../../settings/store";
+import { closeImmersive, openImmersive, setWindowFullscreen, toggleWindowFullscreen, useFullscreen } from "../../visuals/fullscreen";
+import { toggleLyrics } from "../lyrics/useLyricsToggle";
+
+/** "g" then one of these keys goes to that page. */
+const GO_TO: Record<string, string> = { o: "/", t: "/top", r: "/recent", i: "/insights", l: "/library", s: "/settings" };
+const GO_WINDOW_MS = 1200;
+
+function focusSearch(navigate: NavigateFunction): void {
+	const input = document.getElementById("global-search") ?? document.getElementById("search-page-input");
+	if (input) input.focus();
+	else navigate("/search");
+}
+
+/** App-wide keyboard shortcuts (listed in the shortcuts dialog). None fire while typing or in a dialog. */
+export function useShortcuts(openShortcuts: () => void): void {
+	const navigate = useNavigate();
+	// Kept in a ref so re-renders (every playback poll) don't reset a pending "g" prefix.
+	const pendingGRef = useRef(0);
+	const openRef = useRef(openShortcuts);
+	useEffect(() => {
+		openRef.current = openShortcuts;
+	});
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.defaultPrevented || isTypingTarget(e.target)) return;
+			if (document.querySelector("dialog[open]")) return;
+			const p = usePlayer.getState();
+			const key = e.key;
+			if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
+				e.preventDefault();
+				focusSearch(navigate);
+				return;
+			}
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (Date.now() - pendingGRef.current < GO_WINDOW_MS) {
+				const to = GO_TO[key.toLowerCase()];
+				pendingGRef.current = 0;
+				if (to) {
+					e.preventDefault();
+					navigate(to);
+					return;
+				}
+			}
+			if (key === " " && !(e.target instanceof HTMLButtonElement)) {
+				e.preventDefault();
+				void p.togglePlay();
+			} else if (key === "ArrowRight" && e.shiftKey) {
+				e.preventDefault();
+				void p.next();
+			} else if (key === "ArrowLeft" && e.shiftKey) {
+				e.preventDefault();
+				void p.previous();
+			} else if (key === "F11" && IS_DESKTOP) {
+				// Browsers handle F11 themselves; the desktop app does it here.
+				e.preventDefault();
+				void toggleWindowFullscreen();
+			} else if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
+				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
+				void setWindowFullscreen(false);
+			} else if (key.toLowerCase() === "f" && !e.shiftKey) {
+				if (useFullscreen.getState().view) void closeImmersive();
+				else void openImmersive();
+			} else if (key.toLowerCase() === "l" && !e.shiftKey) toggleLyrics(navigate, window.location.pathname);
+			else if (key === "[") {
+				const s = useSettings.getState();
+				s.set("sidebarCollapsed", !s.sidebarCollapsed);
+			} else if (key.toLowerCase() === "s" && !e.shiftKey) void p.toggleShuffle();
+			else if (key.toLowerCase() === "r" && !e.shiftKey) void p.cycleRepeat();
+			else if (key === "/") {
+				e.preventDefault();
+				focusSearch(navigate);
+			} else if (key === "?") openRef.current();
+			else if (key.toLowerCase() === "g") pendingGRef.current = Date.now();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [navigate]);
+}

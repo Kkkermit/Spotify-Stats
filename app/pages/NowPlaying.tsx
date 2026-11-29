@@ -52,6 +52,8 @@ export default function NowPlaying() {
 	const preview = usePreview((s) => s.open);
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const navigate = useNavigate();
+	const topTracks = top.data;
+	const upcoming = queue.data?.upcoming ?? [];
 
 	// Keep the queue in step with the current track.
 	const refetchQueue = queue.refetch;
@@ -67,8 +69,8 @@ export default function NowPlaying() {
 					title="Nothing is playing"
 					action={
 						<div className="flex flex-wrap justify-center gap-3">
-							{top.data?.length ? (
-								<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(top.data!)}>
+							{topTracks?.length ? (
+								<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(topTracks)}>
 									Play your top tracks
 								</Button>
 							) : null}
@@ -152,13 +154,13 @@ export default function NowPlaying() {
 								Try again
 							</button>
 						</p>
-					) : queue.data?.upcoming.length ? (
+					) : upcoming.length ? (
 						<ol className="mt-4 space-y-1">
-							{queue.data.upcoming.slice(0, 20).map((t, i) => (
+							{upcoming.slice(0, 20).map((t, i) => (
 								<li key={`${t.id}-${i}`}>
 									<button
 										type="button"
-										onClick={() => void playTracks(queue.data!.upcoming, t)}
+										onClick={() => void playTracks(upcoming, t)}
 										className="group flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-2"
 									>
 										<span className="w-5 text-center text-sm text-subtle tabular-nums group-hover:hidden">{i + 1}</span>

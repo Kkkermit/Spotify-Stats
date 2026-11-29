@@ -24,7 +24,7 @@ export default function Callback() {
 		let active = true;
 		inflight
 			?.then(() => active && navigate("/", { replace: true }))
-			.catch((err: Error) => active && setError(err.message));
+			.catch((err: unknown) => active && setError(err instanceof Error ? err.message : String(err)));
 		return () => {
 			active = false;
 		};

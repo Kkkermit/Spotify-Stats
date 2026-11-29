@@ -21,7 +21,7 @@ import { openExternal } from "../lib/platform";
 import { useAuth } from "../spotify/auth";
 import { useMe } from "../spotify/queries";
 
-export default function ImportPage() {
+export default function Import() {
 	const dataset = useHistory((s) => s.dataset);
 	const clear = useHistory((s) => s.clear);
 	const status = useAuth((s) => s.status);
@@ -49,7 +49,7 @@ export default function ImportPage() {
 			const added = res.reduce((n, r) => n + r.added, 0);
 			toast(added ? `Imported ${formatNumber(added)} plays` : "No new plays found", { tone: added ? "success" : "info", description: `${formatNumber(ds.ts.length)} plays in your history` });
 		} catch (err) {
-			const message = (err as Error).message;
+			const message = err instanceof Error ? err.message : String(err);
 			if (message === "Import cancelled.") toast("Import cancelled", { description: "Your history wasn't changed." });
 			else setError(message);
 		} finally {

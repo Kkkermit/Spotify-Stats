@@ -1,7 +1,7 @@
 import { m } from "framer-motion";
 import { ChartColumn, FlaskConical, History, Library, Lock, Palette, Play, Sparkles, Upload } from "lucide-react";
 import { useNavigate } from "react-router";
-import { Logo } from "../components/brand/Logo";
+import { Logo, Wordmark } from "../components/brand/Logo";
 import { Button } from "../components/ui/Button";
 import { Notice } from "../components/ui/Feedback";
 import { REPO_URL } from "../lib/env";
@@ -49,10 +49,7 @@ export default function Landing() {
 				</div>
 
 				<header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-					<span className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
-						<Logo className="size-9" title={null} />
-						Stats<span className="text-accent-text">ify</span>
-					</span>
+					<Wordmark className="text-lg" />
 					<Button variant="ghost" size="sm" onClick={demo}>
 						Try the demo
 					</Button>

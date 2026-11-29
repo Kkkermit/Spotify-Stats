@@ -1,13 +1,13 @@
 import { Activity, CalendarRange, Download, Disc3, Headphones, Mic2, Music2, SkipForward, Upload } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { ColumnChart, StatTile, type Column } from "../components/charts/Charts";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { SaveStatus } from "../components/history/SaveStatus";
 import { EntityArt } from "../components/history/EntitySheet";
 import { openEntity } from "../components/history/sheetStore";
 import { Rankings } from "../components/history/Rankings";
-import { Button } from "../components/ui/Button";
+import { Button, ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
 import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
@@ -26,6 +26,7 @@ import {
 	type Window,
 } from "../analytics/streams";
 import { toCsv, downloadText } from "../history/csv";
+import type { Range } from "../analytics/history";
 import type { Dataset } from "../history/dataset";
 import { useHistory } from "../history/store";
 import { cn } from "../lib/cn";
@@ -55,11 +56,13 @@ const tickLabel: Record<StreamBucket, (t: number) => string> = {
 	month: (t) => formatDate(t, { month: "short" }),
 };
 
-const rangeIds = STREAM_RANGES.map((r) => r.id);
-const isRangeId = (v: string | null): v is StreamRangeId => rangeIds.includes(v as StreamRangeId);
+const isRangeId = (v: string | null): v is StreamRangeId => STREAM_RANGES.some((r) => r.id === v);
+
+const DATE_INPUT = "h-9 rounded-full border border-line-strong bg-surface-2 px-3 text-fg [color-scheme:dark] [[data-theme=light]_&]:[color-scheme:light]";
 
 function describeWindow(id: StreamRangeId, w: Window): string {
-	if (id !== "custom") return STREAM_RANGES.find((r) => r.id === id)!.label;
+	const preset = STREAM_RANGES.find((r) => r.id === id);
+	if (id !== "custom" && preset) return preset.label;
 	const last = w.to - 1;
 	const sameDay = toDateInput(w.from) === toDateInput(last);
 	return sameDay
@@ -67,20 +70,113 @@ function describeWindow(id: StreamRangeId, w: Window): string {
 		: `${formatDate(w.from, { dateStyle: "medium" })} – ${formatDate(last, { dateStyle: "medium" })}`;
 }
 
+/** Every play in the period, newest first, a page at a time; each opens that song's details. */
+function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; window: Window; range: Range; rangeLabel: string; now: number }) {
+	const [shown, setShown] = useState(PAGE);
+	const plays = useMemo(() => playsInWindow(ds, w, shown), [ds, w, shown]);
+	return (
+		<section aria-labelledby="plays-heading" className="card mt-6 p-5 sm:p-6">
+			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+				<div>
+					<h3 id="plays-heading" className="font-bold text-fg">
+						Every play
+					</h3>
+					<p className="mt-1 text-sm text-muted">{pluralize(plays.total, "play")}, newest first</p>
+				</div>
+				<Button
+					variant="outline"
+					size="sm"
+					icon={<Download aria-hidden className="size-4" />}
+					onClick={() =>
+						downloadText(
+							`streams-${toDateInput(w.from)}-to-${toDateInput(w.to - 1)}.csv`,
+							toCsv(ds, w.from, w.to),
+						)
+					}
+				>
+					Export CSV
+				</Button>
+			</div>
+			<ol className="divide-y divide-line">
+				{plays.items.map((play) => (
+					<li key={play.index}>
+						<button
+							type="button"
+							onClick={() =>
+								openEntity({ ref: { kind: "track", track: ds.track[play.index] }, range, rangeLabel })
+							}
+							className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+						>
+							<EntityArt
+								row={{
+									ref: { kind: "track", track: ds.track[play.index] },
+									uri: play.uri,
+									image: play.image,
+									name: play.name,
+								}}
+								className="size-10 rounded-md"
+							/>
+							<div className="min-w-0 flex-1">
+								<p className="truncate text-sm font-semibold text-fg">{play.name}</p>
+								<p className="truncate text-xs text-muted">
+									{play.artist}
+									{play.album ? ` · ${play.album}` : ""}
+								</p>
+							</div>
+							<div className="hidden shrink-0 items-center gap-2 text-xs text-muted sm:flex">
+								{play.skipped ? (
+									<span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
+										<SkipForward aria-hidden className="size-3" /> Skipped
+									</span>
+								) : null}
+								<span
+									className="tabular-nums"
+									data-tip={
+										play.estimated
+											? "Length of the song (Spotify doesn't say exactly how long it played)"
+											: "Time played"
+									}
+								>
+									{play.estimated ? "≈ " : ""}
+									{formatDuration(play.ms)}
+								</span>
+							</div>
+							<time
+								dateTime={new Date(play.ts).toISOString()}
+								className="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
+								data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}
+							>
+								{now - play.ts < 86_400_000
+									? formatRelative(play.ts, now)
+									: formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+							</time>
+						</button>
+					</li>
+				))}
+			</ol>
+			{plays.total > plays.items.length ? (
+				<div className="mt-4 flex justify-center">
+					<Button variant="outline" size="sm" onClick={() => setShown((n) => n + PAGE * 4)}>
+						Show more ({formatNumber(plays.total - plays.items.length)} left)
+					</Button>
+				</div>
+			) : null}
+		</section>
+	);
+}
+
 function StreamsView({ ds }: { ds: Dataset }) {
 	const [params, setParams] = useSearchParams();
-	const rangeId: StreamRangeId = isRangeId(params.get("range")) ? (params.get("range") as StreamRangeId) : "1w";
+	const rawRange = params.get("range");
+	const rangeId: StreamRangeId = isRangeId(rawRange) ? rawRange : "1w";
 	const customFrom = fromDateInput(params.get("from"));
 	const customTo = fromDateInput(params.get("to"));
 	// "Now" moves on every minute and whenever new plays are saved, so the last 24 hours stays current.
 	const [tick, setTick] = useState(() => Date.now());
 	useInterval(() => setTick(Date.now()), 60_000);
 	const now = Math.max(tick, ds.updatedAt);
-	// How many plays the log shows; starts over when the range changes.
+	// The play log starts over (first page only) whenever the range changes.
 	const rangeKey = `${rangeId}|${customFrom}|${customTo}`;
-	const [more, setMore] = useState({ key: rangeKey, shown: PAGE });
-	const shown = more.key === rangeKey ? more.shown : PAGE;
-	const setShown = (update: (n: number) => number) => setMore({ key: rangeKey, shown: update(shown) });
 
 	const firstPlay = ds.ts.length ? ds.ts[0] : null;
 	const w = useMemo(
@@ -99,7 +195,6 @@ function StreamsView({ ds }: { ds: Dataset }) {
 			series: streamSeries(ds, deferred, bucket),
 		};
 	}, [ds, deferred]);
-	const plays = useMemo(() => playsInWindow(ds, deferred, shown), [ds, deferred, shown]);
 
 	// Build on the address as it is now, not as of the last render: two quick changes (From,
 	// then To) must not overwrite each other.
@@ -156,7 +251,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 								value={params.get("from") ?? ""}
 								max={toDateInput(now)}
 								onChange={(e) => setCustom("from", e.target.value)}
-								className="h-9 rounded-full border border-line-strong bg-surface-2 px-3 text-fg [color-scheme:dark] [[data-theme=light]_&]:[color-scheme:light]"
+								className={DATE_INPUT}
 							/>
 						</label>
 						<label className="flex items-center gap-2">
@@ -166,7 +261,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 								value={params.get("to") ?? ""}
 								max={toDateInput(now)}
 								onChange={(e) => setCustom("to", e.target.value)}
-								className="h-9 rounded-full border border-line-strong bg-surface-2 px-3 text-fg [color-scheme:dark] [[data-theme=light]_&]:[color-scheme:light]"
+								className={DATE_INPUT}
 							/>
 						</label>
 					</fieldset>
@@ -231,93 +326,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 
 						<Rankings ds={ds} range={range} rangeLabel={title} now={now} />
 
-						<section aria-labelledby="plays-heading" className="card mt-6 p-5 sm:p-6">
-							<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-								<div>
-									<h3 id="plays-heading" className="font-bold text-fg">
-										Every play
-									</h3>
-									<p className="mt-1 text-sm text-muted">{pluralize(plays.total, "play")}, newest first</p>
-								</div>
-								<Button
-									variant="outline"
-									size="sm"
-									icon={<Download aria-hidden className="size-4" />}
-									onClick={() =>
-										downloadText(
-											`streams-${toDateInput(deferred.from)}-to-${toDateInput(deferred.to - 1)}.csv`,
-											toCsv(ds, deferred.from, deferred.to),
-										)
-									}
-								>
-									Export CSV
-								</Button>
-							</div>
-							<ol className="divide-y divide-line">
-								{plays.items.map((play) => (
-									<li key={play.index}>
-										<button
-											type="button"
-											onClick={() =>
-												openEntity({ ref: { kind: "track", track: ds.track[play.index] }, range, rangeLabel: title })
-											}
-											className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
-										>
-											<EntityArt
-												row={{
-													ref: { kind: "track", track: ds.track[play.index] },
-													uri: play.uri,
-													image: play.image,
-													name: play.name,
-												}}
-												className="size-10 rounded-md"
-											/>
-											<div className="min-w-0 flex-1">
-												<p className="truncate text-sm font-semibold text-fg">{play.name}</p>
-												<p className="truncate text-xs text-muted">
-													{play.artist}
-													{play.album ? ` · ${play.album}` : ""}
-												</p>
-											</div>
-											<div className="hidden shrink-0 items-center gap-2 text-xs text-muted sm:flex">
-												{play.skipped ? (
-													<span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
-														<SkipForward aria-hidden className="size-3" /> Skipped
-													</span>
-												) : null}
-												<span
-													className="tabular-nums"
-													data-tip={
-														play.estimated
-															? "Length of the song (Spotify doesn't say exactly how long it played)"
-															: "Time played"
-													}
-												>
-													{play.estimated ? "≈ " : ""}
-													{formatDuration(play.ms)}
-												</span>
-											</div>
-											<time
-												dateTime={new Date(play.ts).toISOString()}
-												className="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
-												data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}
-											>
-												{now - play.ts < 86_400_000
-													? formatRelative(play.ts, now)
-													: formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-											</time>
-										</button>
-									</li>
-								))}
-							</ol>
-							{plays.total > plays.items.length ? (
-								<div className="mt-4 flex justify-center">
-									<Button variant="outline" size="sm" onClick={() => setShown((n) => n + PAGE * 4)}>
-										Show more ({formatNumber(plays.total - plays.items.length)} left)
-									</Button>
-								</div>
-							) : null}
-						</section>
+						<PlayLog key={rangeKey} ds={ds} window={deferred} range={range} rangeLabel={title} now={now} />
 					</>
 				)}
 			</div>
@@ -325,7 +334,7 @@ function StreamsView({ ds }: { ds: Dataset }) {
 	);
 }
 
-export default function StreamsPage() {
+export default function Streams() {
 	const dataset = useHistory((s) => s.dataset);
 	const status = useHistory((s) => s.status);
 	const storageError = useHistory((s) => s.storageError);
@@ -350,11 +359,9 @@ export default function StreamsPage() {
 					title="No listening history yet"
 					className="card"
 					action={
-						<Link to="/import">
-							<Button icon={<Upload aria-hidden className="size-4" />} tabIndex={-1}>
-								Import your Spotify history
-							</Button>
-						</Link>
+						<ButtonLink to="/import" icon={<Upload aria-hidden className="size-4" />}>
+							Import your Spotify history
+						</ButtonLink>
 					}
 				>
 					New plays are saved automatically while the app runs (Spotify shares your last 50). To see your full past,

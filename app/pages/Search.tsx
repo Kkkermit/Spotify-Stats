@@ -14,7 +14,7 @@ import { usePlayer } from "../player/store";
 import { useMyPlaylists, useRecentlyPlayed, useSavedTracks, useSearch, useTopTracks } from "../spotify/queries";
 import type { Playlist, Track } from "../spotify/types";
 
-export default function SearchPage() {
+export default function Search() {
 	const [params, setParams] = useSearchParams();
 	const [q, setQ] = useState(params.get("q") ?? "");
 	const [includeLiked, setIncludeLiked] = useState(false);

@@ -25,21 +25,19 @@ const KINDS = [
 	{ id: "genres", label: "Genres & eras", icon: Tags },
 ] as const;
 
-
 const LONGER: Record<TimeRange, TimeRange | null> = { short_term: "medium_term", medium_term: "long_term", long_term: null };
 
-type TopRange = DefaultRange;
-const RANGE_OPTIONS: { value: TopRange; label: string; ariaLabel: string }[] = [
-	...TIME_RANGES.map((r) => ({ value: r.value as TopRange, label: r.short, ariaLabel: r.label })),
+const RANGE_OPTIONS: { value: DefaultRange; label: string; ariaLabel: string }[] = [
+	...TIME_RANGES.map((r) => ({ value: r.value, label: r.short, ariaLabel: r.label })),
 	{ value: "all_time", label: "All time", ariaLabel: "All time, from your listening history" },
 ];
 
 export default function Top() {
 	const { kind } = useParams();
 	const defaultRange = useSettings((s) => s.defaultRange);
-	const [range, setRange] = useState<TopRange>(defaultRange);
-	if (!KINDS.some((k) => k.id === kind)) return <Navigate to="/top/tracks" replace />;
-	const current = KINDS.find((k) => k.id === kind)!;
+	const [range, setRange] = useState<DefaultRange>(defaultRange);
+	const current = KINDS.find((k) => k.id === kind);
+	if (!current) return <Navigate to="/top/tracks" replace />;
 	const allTime = range === "all_time";
 	const rangeLabel = allTime ? "All time" : (TIME_RANGES.find((r) => r.value === range) ?? TIME_RANGES[0]).label;
 

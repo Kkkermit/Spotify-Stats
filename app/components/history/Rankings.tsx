@@ -20,11 +20,9 @@ import { Segmented, Select } from "../ui/Controls";
 import { EntityArt } from "./EntitySheet";
 import { openEntity } from "./sheetStore";
 
-const KINDS: { value: EntityKind; label: string }[] = [
-	{ value: "track", label: "Songs" },
-	{ value: "artist", label: "Artists" },
-	{ value: "album", label: "Albums" },
-];
+const KIND_LABEL: Record<EntityKind, string> = { track: "Songs", artist: "Artists", album: "Albums" };
+const KINDS = (["track", "artist", "album"] as const).map((value) => ({ value, label: KIND_LABEL[value] }));
+const isKind = (v: unknown): v is EntityKind => KINDS.some((k) => k.value === v);
 const FIRST_PAGE = 10;
 
 interface RankPrefs {
@@ -43,7 +41,7 @@ const useRankPrefs = create<RankPrefs>()(
 			const p = (persisted ?? {}) as Partial<RankPrefs>;
 			return {
 				...current,
-				kind: KINDS.some((k) => k.value === p.kind) ? (p.kind as EntityKind) : current.kind,
+				kind: isKind(p.kind) ? p.kind : current.kind,
 				sort: isEntitySort(p.sort) ? p.sort : current.sort,
 			};
 		},
@@ -101,7 +99,8 @@ export function Rankings({
 		[all, q],
 	);
 	const visible = rows.slice(0, shown);
-	const label = KINDS.find((k) => k.value === kind)!.label;
+	const label = KIND_LABEL[kind];
+	const sortLabel = ENTITY_SORTS.find((s) => s.value === sort)?.label ?? "";
 	const byTime = sort === "ms" || sort === "ms-asc";
 	const byFirst = sort === "first" || sort === "first-asc";
 	const byLast = sort === "last" || sort === "last-asc";
@@ -177,7 +176,7 @@ export function Rankings({
 						<span className={cn("text-right", byLast && "text-fg")}>Last listened</span>
 					</div>
 					<ol
-						aria-label={`Your ${label.toLowerCase()}, ${ENTITY_SORTS.find((s) => s.value === sort)!.label.toLowerCase()}`}
+						aria-label={`Your ${label.toLowerCase()}, ${sortLabel.toLowerCase()}`}
 						className="divide-y divide-line"
 					>
 						{visible.map((r, i) => (

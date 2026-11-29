@@ -16,14 +16,15 @@ import { openImmersive } from "../visuals/fullscreen";
 function NothingPlaying() {
 	const top = useTopTracks("short_term");
 	const playTracks = usePlayer((s) => s.playTracks);
+	const tracks = top.data;
 	return (
 		<EmptyState
 			icon={<MicVocal />}
 			title="Nothing is playing"
 			className="h-full"
 			action={
-				top.data?.length ? (
-					<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(top.data!)}>
+				tracks?.length ? (
+					<Button icon={<Play aria-hidden className="size-4 fill-current" />} onClick={() => void playTracks(tracks)}>
 						Play your top tracks
 					</Button>
 				) : null
@@ -34,7 +35,7 @@ function NothingPlaying() {
 	);
 }
 
-export default function LyricsPage() {
+export default function Lyrics() {
 	const track = usePlayer((s) => s.state?.item ?? null);
 	const loaded = usePlayer((s) => s.loaded);
 	const perf = useSettings((s) => s.performance);

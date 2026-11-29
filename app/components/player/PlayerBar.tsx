@@ -67,11 +67,11 @@ function IssueBanner({ onDevices }: { onDevices: () => void }) {
 			<>
 				<MonitorSpeaker aria-hidden className="size-4 shrink-0 text-accent-text" />
 				<span>No active Spotify device.</span>
-				<button type="button" className="font-semibold text-fg underline underline-offset-2" onClick={() => void openApp()}>
+				<button type="button" className={link} onClick={() => void openApp()}>
 					Open Spotify
 				</button>
 				<span aria-hidden>·</span>
-				<button type="button" className="font-semibold text-fg underline underline-offset-2" onClick={onDevices}>
+				<button type="button" className={link} onClick={onDevices}>
 					Choose a device
 				</button>
 			</>
@@ -98,7 +98,6 @@ export function PlayerBar() {
 	return (
 		<section aria-label="Player" className="chrome relative z-30 border-t border-line">
 			<IssueBanner onDevices={() => setDevicesOpen(true)} />
-			{/* Mobile mini player */}
 			<div className="flex items-center gap-3 px-3 py-2 md:hidden">
 				<Link to="/now-playing" className="flex min-w-0 flex-1 items-center gap-3">
 					<Artwork images={track?.album.images} size={44} className="size-11" />
@@ -120,7 +119,6 @@ export function PlayerBar() {
 				</div>
 			</div>
 
-			{/* Desktop / tablet player */}
 			<div className="hidden h-[5.5rem] grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] items-center gap-4 px-4 md:grid lg:px-5">
 				<div className="flex min-w-0 items-center gap-3">
 					{track ? (

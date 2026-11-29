@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { usePlaybackClock } from "../../lyrics/clock";
 import { activeIndex, progressOf } from "../../lyrics/timeline";
@@ -13,7 +13,7 @@ const Item = memo(function Item({ item, status, onSeek, hintId }: { item: Timeli
 		return (
 			<li aria-hidden data-status={status} className="lyric-gap">
 				{[0, 1, 2].map((i) => (
-					<span key={i} className="lyric-dot" style={{ "--i": i } as React.CSSProperties} />
+					<span key={i} className="lyric-dot" style={{ "--i": i } as CSSProperties} />
 				))}
 			</li>
 		);

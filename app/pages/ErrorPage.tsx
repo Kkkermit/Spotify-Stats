@@ -29,7 +29,7 @@ function describe(error: unknown): { title: string; detail: string; chunk: boole
 }
 
 /** Friendly, self-contained error screen (no data fetching, so it can't fail itself). */
-export function ErrorView({ error, fullScreen }: { error: unknown; fullScreen?: boolean }) {
+function ErrorView({ error, fullScreen }: { error: unknown; fullScreen?: boolean }) {
 	const info = describe(error);
 	useEffect(() => {
 		if (!info.notFound) devlog.error("page", info.title, error);

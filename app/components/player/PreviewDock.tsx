@@ -78,6 +78,7 @@ export function PreviewDock() {
 						</div>
 					) : (
 						<iframe
+							aria-label={`Spotify preview of ${track.name}`}
 							data-tip={`Spotify preview of ${track.name}`}
 							src={embedUrl(track)}
 							className="block h-20 w-full border-0"

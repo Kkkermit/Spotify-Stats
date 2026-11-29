@@ -24,11 +24,12 @@ export function Artwork({
 	className?: string;
 	priority?: boolean;
 }) {
-	const [failed, setFailed] = useState(false);
-	const [loaded, setLoaded] = useState(false);
 	const src = pickImage(images, size);
+	// Remembered per URL: the same slot often shows another picture next (the player bar, a new song).
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
+	const [loaded, setLoaded] = useState(false);
 	const shape = round ? "rounded-full" : size >= 120 ? "rounded-xl" : "rounded-md";
-	if (!src || failed) {
+	if (!src || failedSrc === src) {
 		return (
 			<div aria-hidden={alt ? undefined : true} role={alt ? "img" : undefined} aria-label={alt || undefined} className={cn("grid shrink-0 place-items-center bg-surface-3 text-subtle", shape, className)}>
 				{round ? <User className="size-2/5" /> : <Music2 className="size-2/5" />}
@@ -43,7 +44,7 @@ export function Artwork({
 			decoding="async"
 			draggable={false}
 			onLoad={() => setLoaded(true)}
-			onError={() => setFailed(true)}
+			onError={() => setFailedSrc(src)}
 			className={cn("shrink-0 bg-surface-3 object-cover transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", shape, className)}
 		/>
 	);

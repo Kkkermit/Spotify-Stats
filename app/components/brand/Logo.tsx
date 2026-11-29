@@ -2,9 +2,8 @@ import { useId } from "react";
 import { cn } from "../../lib/cn";
 
 /**
- * The Statsify mark, redrawn as SVG from the original artwork so it stays crisp at any
- * size and DPI. The ring follows the text colour (white on dark themes, black on light);
- * the bars keep the brand lime. `animated` gently pulses the bars like an equaliser.
+ * The Statsify mark as SVG, crisp at any size. The ring follows the text colour; the bars use
+ * the accent colour (brand lime when there is none). `animated` pulses the bars like an equaliser.
  */
 export function Logo({ className, animated = false, title = "Statsify" }: { className?: string; animated?: boolean; title?: string | null }) {
 	const clipId = useId();
@@ -55,10 +54,11 @@ export function Logo({ className, animated = false, title = "Statsify" }: { clas
 	);
 }
 
+/** Logo and name. The name is one flex item, so the gap never splits "Stats" from "ify". */
 export function Wordmark({ className }: { className?: string }) {
 	return (
 		<span className={cn("inline-flex items-center gap-2.5 font-extrabold tracking-tight", className)}>
-			<Logo className="size-8" title={null} />
+			<Logo className="size-9" title={null} />
 			<span>
 				Stats<span className="text-accent-text">ify</span>
 			</span>

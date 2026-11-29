@@ -1,13 +1,9 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import { formatCompact } from "../../lib/format";
 import { ChartTooltip } from "./ChartFrame";
 import { niceTicks } from "./scale";
-
-/* ------------------------------------------------------------------ */
-/* Stat tile                                                           */
-/* ------------------------------------------------------------------ */
 
 export function StatTile({
 	label,
@@ -45,11 +41,7 @@ export function StatTile({
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Ranked horizontal bars (one hue, value at the tip)                  */
-/* ------------------------------------------------------------------ */
-
-export interface BarItem {
+interface BarItem {
 	key: string;
 	label: string;
 	sublabel?: string;
@@ -63,6 +55,7 @@ export interface BarItem {
 	leading?: ReactNode;
 }
 
+/** Ranked horizontal bars in one hue, the value at the end of each row. */
 export function BarList({ items, max, label }: { items: BarItem[]; max?: number; label: string }) {
 	const top = max ?? Math.max(1, ...items.map((i) => i.value));
 	return (
@@ -110,19 +103,50 @@ export function BarList({ items, max, label }: { items: BarItem[]; max?: number;
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Scales                                                              */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* Area chart (single series, crosshair + tooltip, keyboard support)   */
-/* ------------------------------------------------------------------ */
-
-export interface Point {
+interface Point {
 	t: number;
 	v: number;
 }
 
+const PAD = { top: 12, right: 12, bottom: 28, left: 44 };
+
+/** Tracks an element's width as it resizes (window, sidebar, container). */
+function useWidth(ref: RefObject<HTMLElement | null>, initial: number): number {
+	const [width, setWidth] = useState(initial);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const measure = () => setWidth((w) => (Math.abs(el.clientWidth - w) > 2 ? el.clientWidth : w));
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [ref]);
+	return width;
+}
+
+function linearScales(count: number, innerW: number, innerH: number, top: number) {
+	return {
+		x: (i: number) => PAD.left + (count <= 1 ? innerW / 2 : (i / (count - 1)) * innerW),
+		y: (v: number) => PAD.top + innerH - (v / top) * innerH,
+	};
+}
+
+/** Top of the value axis: the last round tick at or above the highest point. */
+function axisTop(points: Point[]): number {
+	const ticks = niceTicks(Math.max(1, ...points.map((p) => p.v)));
+	return ticks[ticks.length - 1];
+}
+
+function areaPaths(points: Point[], innerW: number, innerH: number): { line: string; area: string } {
+	if (!points.length) return { line: "", area: "" };
+	const { x, y } = linearScales(points.length, innerW, innerH, axisTop(points));
+	const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+	return { line, area: `${line}L${x(points.length - 1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` };
+}
+
+/** One series over time, with a crosshair and tooltip that follow the pointer or the arrow keys. */
 export function AreaChart({
 	points,
 	formatX,
@@ -141,28 +165,14 @@ export function AreaChart({
 	const gradientId = useId();
 	const ref = useRef<HTMLDivElement>(null);
 	const [active, setActive] = useState<number | null>(null);
-	const [width, setWidth] = useState(640);
-	const pad = { top: 12, right: 12, bottom: 28, left: 44 };
+	const width = useWidth(ref, 640);
 
-	const measure = (el: HTMLDivElement | null) => {
-		ref.current = el;
-		if (el && Math.abs(el.clientWidth - width) > 2) setWidth(el.clientWidth);
-	};
-
-	const maxV = Math.max(1, ...points.map((p) => p.v));
-	const ticks = niceTicks(maxV);
-	const top = ticks[ticks.length - 1];
-	const innerW = Math.max(10, width - pad.left - pad.right);
-	const innerH = height - pad.top - pad.bottom;
-	const x = (i: number) => pad.left + (points.length <= 1 ? innerW / 2 : (i / (points.length - 1)) * innerW);
-	const y = (v: number) => pad.top + innerH - (v / top) * innerH;
-
-	const { line, area } = useMemo(() => {
-		if (!points.length) return { line: "", area: "" };
-		const l = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-		return { line: l, area: `${l}L${x(points.length - 1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` };
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [points, width, height, top]);
+	const ticks = niceTicks(Math.max(1, ...points.map((p) => p.v)));
+	const innerW = Math.max(10, width - PAD.left - PAD.right);
+	const innerH = height - PAD.top - PAD.bottom;
+	const { x, y } = linearScales(points.length, innerW, innerH, ticks[ticks.length - 1]);
+	// Memoised so hovering (a re-render per pointer move) doesn't rebuild long paths.
+	const { line, area } = useMemo(() => areaPaths(points, innerW, innerH), [points, innerW, innerH]);
 
 	const xTickCount = Math.max(2, Math.min(6, Math.floor(innerW / 110)));
 	const xTicks = points.length
@@ -172,7 +182,7 @@ export function AreaChart({
 	const onMove = (clientX: number) => {
 		const rect = ref.current?.getBoundingClientRect();
 		if (!rect || !points.length) return;
-		const rel = (clientX - rect.left - pad.left) / innerW;
+		const rel = (clientX - rect.left - PAD.left) / innerW;
 		setActive(Math.max(0, Math.min(points.length - 1, Math.round(rel * (points.length - 1)))));
 	};
 
@@ -190,7 +200,7 @@ export function AreaChart({
 
 	return (
 		<div
-			ref={measure}
+			ref={ref}
 			className="relative w-full touch-pan-y select-none focus-visible:outline-offset-4"
 			tabIndex={0}
 			role="img"
@@ -209,8 +219,8 @@ export function AreaChart({
 				</defs>
 				{ticks.map((t) => (
 					<g key={t}>
-						<line x1={pad.left} x2={pad.left + innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth="1" />
-						<text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-subtle text-[11px] tabular-nums">
+						<line x1={PAD.left} x2={PAD.left + innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth="1" />
+						<text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-subtle text-[11px] tabular-nums">
 							{formatValue(t)}
 						</text>
 					</g>
@@ -224,7 +234,7 @@ export function AreaChart({
 				<path d={line} fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 				{active !== null && points[active] ? (
 					<g>
-						<line x1={x(active)} x2={x(active)} y1={pad.top} y2={pad.top + innerH} stroke="var(--border-strong)" strokeWidth="1" />
+						<line x1={x(active)} x2={x(active)} y1={PAD.top} y2={PAD.top + innerH} stroke="var(--border-strong)" strokeWidth="1" />
 						<circle cx={x(active)} cy={y(points[active].v)} r="5" fill="var(--chart-1)" stroke="var(--surface-1)" strokeWidth="2" />
 					</g>
 				) : last ? (
@@ -244,10 +254,6 @@ export function AreaChart({
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Column chart (ordered categories: hours, weekdays, decades)         */
-/* ------------------------------------------------------------------ */
-
 export interface Column {
 	key: string;
 	label: string;
@@ -256,6 +262,7 @@ export interface Column {
 	highlight?: boolean;
 }
 
+/** Ordered categories as columns (hours, weekdays, decades); hover shows each one's value. */
 export function ColumnChart({
 	columns,
 	label,
@@ -273,6 +280,8 @@ export function ColumnChart({
 	const max = Math.max(1, ...columns.map((c) => c.value));
 	const peak = columns.reduce((b, c, i) => (c.value > columns[b].value ? i : b), 0);
 	const plotH = height - 24;
+	// The data can change under a hovered column (fewer columns): show no tooltip then.
+	const hovered = active !== null ? columns[active] : undefined;
 	return (
 		<div
 			role="img"
@@ -304,22 +313,18 @@ export function ColumnChart({
 					</div>
 				))}
 			</div>
-			{active !== null ? (
+			{active !== null && hovered ? (
 				<ChartTooltip
 					x={`${((active + 0.5) / columns.length) * 100}%`}
-					y={plotH - (columns[active].value / max) * plotH}
-					value={formatValue(columns[active].value)}
-					label={columns[active].tooltip}
+					y={plotH - (hovered.value / max) * plotH}
+					value={formatValue(hovered.value)}
+					label={hovered.tooltip}
 					align={active < 2 ? "left" : active > columns.length - 3 ? "right" : "center"}
 				/>
 			) : null}
 		</div>
 	);
 }
-
-/* ------------------------------------------------------------------ */
-/* Meter & segmented bar                                               */
-/* ------------------------------------------------------------------ */
 
 export function Meter({ value, label, valueText }: { value: number; label: string; valueText: string }) {
 	const pct = Math.max(0, Math.min(1, value)) * 100;

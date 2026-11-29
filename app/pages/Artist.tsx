@@ -19,9 +19,9 @@ import { useDocumentTitle } from "../lib/hooks";
 import { openExternal } from "../lib/platform";
 import { usePlayer } from "../player/store";
 import { useArtist, useArtistAlbums, useTopTracks } from "../spotify/queries";
-import { TIME_RANGES } from "../spotify/types";
+import { TIME_RANGES, type Track } from "../spotify/types";
 
-export default function ArtistPage() {
+export default function Artist() {
 	const { id } = useParams();
 	const artist = useArtist(id);
 	const albums = useArtistAlbums(id);
@@ -36,7 +36,7 @@ export default function ArtistPage() {
 
 	const inTop = useMemo(() => {
 		const seen = new Set<string>();
-		const out = [];
+		const out: Track[] = [];
 		for (const list of [short.data, medium.data, long.data]) {
 			for (const t of list ?? []) {
 				if (t.artists.some((x) => x.id === id) && !seen.has(t.id)) {

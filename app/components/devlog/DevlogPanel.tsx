@@ -59,7 +59,7 @@ function Row({ entry }: { entry: LogEntry }) {
 	const failed = entry.ok === false || (typeof entry.status === "number" && entry.status >= 400);
 	return (
 		<li className="border-b border-line last:border-0">
-			<details onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+			<details onToggle={(e) => setOpen(e.currentTarget.open)}>
 				<summary className="grid cursor-pointer grid-cols-[6.5rem_4.5rem_minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 font-mono text-xs hover:bg-surface-2 max-md:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
 					<span className="text-subtle tabular-nums max-md:hidden">{time(entry.t)}</span>
 					<span className={cn("justify-self-start rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase", KIND_STYLE[entry.kind], failed && entry.kind === "api" && "bg-danger/15 text-danger")}>{entry.kind}</span>
@@ -95,7 +95,7 @@ function Row({ entry }: { entry: LogEntry }) {
 }
 
 /** Facts about this install and session, for bug reports. Nothing secret. */
-function useSystemInfo(active: boolean) {
+function useSystemInfo() {
 	const [info, setInfo] = useState<Record<string, string>>({});
 	const auth = useAuth((s) => s.status);
 	const dataset = useHistory((s) => s.dataset);
@@ -106,7 +106,6 @@ function useSystemInfo(active: boolean) {
 	const loaded = usePlayer((s) => s.loaded);
 	const settings = useSettings();
 	useEffect(() => {
-		if (!active) return;
 		let cancelled = false;
 		void (async () => {
 			const [app, storage, estimate] = await Promise.all([appInfo(), storageInfo().catch(() => null), navigator.storage?.estimate?.().catch(() => null) ?? null]);
@@ -128,7 +127,7 @@ function useSystemInfo(active: boolean) {
 		return () => {
 			cancelled = true;
 		};
-	}, [active]);
+	}, []);
 	const live: Record<string, string> = {
 		Session: auth,
 		"Listening history": dataset ? `${historyStatus} · ${formatNumber(dataset.ts.length)} plays · ${dataset.sources.map((s) => s.kind).join(", ") || "no sources"}${dataset.podcasts ? ` · ${dataset.podcasts.plays.length} podcast plays` : ""}` : historyStatus,
@@ -143,7 +142,7 @@ function useSystemInfo(active: boolean) {
 }
 
 function SystemTab() {
-	const info = useSystemInfo(true);
+	const info = useSystemInfo();
 	const text = Object.entries(info)
 		.map(([k, v]) => `${k}: ${v}`)
 		.join("\n");
@@ -195,6 +194,7 @@ export function DevlogPanel() {
 			else if (e.kind === "ipc") desktop++;
 		}
 		return { errors, network, desktop };
+		// As above: `version` marks the in-place changes to `all`.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [all, version]);
 
@@ -260,7 +260,15 @@ export function DevlogPanel() {
 							<Button variant="outline" size="sm" icon={paused ? <Play aria-hidden className="size-4" /> : <Pause aria-hidden className="size-4" />} onClick={() => setPaused(paused ? null : [...getDevlog()])}>
 								{paused ? "Resume" : "Pause"}
 							</Button>
-							<Button variant="outline" size="sm" icon={<Trash2 aria-hidden className="size-4" />} onClick={() => (setPaused(null), clearDevlog())}>
+							<Button
+								variant="outline"
+								size="sm"
+								icon={<Trash2 aria-hidden className="size-4" />}
+								onClick={() => {
+									setPaused(null);
+									clearDevlog();
+								}}
+							>
 								Clear
 							</Button>
 							<Button

@@ -12,6 +12,8 @@ export interface SheetEntry {
 
 interface SheetStore {
 	stack: SheetEntry[];
+	/** Whether the current entry was reached from inside the sheet (push or Back), not by opening it. */
+	navigated: boolean;
 	open: (entry: SheetEntry) => void;
 	/** Open another item from inside the sheet; Back returns to the previous one. */
 	push: (entry: SheetEntry) => void;
@@ -22,10 +24,11 @@ interface SheetStore {
 /** The song / artist / album detail view, shown over any page. */
 export const useEntitySheet = create<SheetStore>()((set) => ({
 	stack: [],
-	open: (entry) => set({ stack: [entry] }),
-	push: (entry) => set((s) => ({ stack: [...s.stack.slice(-9), entry] })),
-	back: () => set((s) => ({ stack: s.stack.slice(0, -1) })),
-	close: () => set({ stack: [] }),
+	navigated: false,
+	open: (entry) => set({ stack: [entry], navigated: false }),
+	push: (entry) => set((s) => ({ stack: [...s.stack.slice(-9), entry], navigated: true })),
+	back: () => set((s) => ({ stack: s.stack.slice(0, -1), navigated: true })),
+	close: () => set({ stack: [], navigated: false }),
 }));
 
 export const openEntity = (entry: SheetEntry) => useEntitySheet.getState().open(entry);

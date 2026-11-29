@@ -22,7 +22,7 @@ const sizes: Record<Size, string> = {
 	lg: "h-13 px-7 text-base",
 };
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	variant?: Variant;
 	size?: Size;
 	icon?: ReactNode;
@@ -56,7 +56,7 @@ export function ButtonLink({
 	);
 }
 
-export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	label: string;
 	size?: "sm" | "md" | "lg";
 	active?: boolean;

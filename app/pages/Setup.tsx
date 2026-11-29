@@ -1,9 +1,10 @@
-import { ArrowLeft, Check, Copy, ExternalLink, KeyRound } from "lucide-react";
+import { ArrowLeft, ExternalLink, KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Logo } from "../components/brand/Logo";
 import { TitleBar } from "../components/layout/TitleBar";
 import { Button } from "../components/ui/Button";
+import { CopyButton } from "../components/ui/CopyButton";
 import { Notice } from "../components/ui/Feedback";
 import { SigningIn } from "../components/auth/SigningIn";
 import { DESKTOP_REDIRECT_URI, IS_DESKTOP, isLocalhostOrigin, isValidClientId, SPOTIFY_DASHBOARD_URL, webRedirectUri } from "../lib/env";
@@ -14,25 +15,12 @@ import { useSettings } from "../settings/store";
 import { beginLogin, useAuth } from "../spotify/auth";
 
 function CopyField({ value, label }: { value: string; label: string }) {
-	const [copied, setCopied] = useState(false);
 	return (
 		<div className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-surface-2 py-1.5 pr-1.5 pl-4">
 			<code aria-label={label} className="min-w-0 flex-1 truncate text-sm text-fg">
 				{value}
 			</code>
-			<button
-				type="button"
-				onClick={() =>
-					void navigator.clipboard?.writeText(value).then(() => {
-						setCopied(true);
-						window.setTimeout(() => setCopied(false), 1500);
-					})
-				}
-				className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-muted transition-colors hover:bg-surface-3 hover:text-fg"
-			>
-				{copied ? <Check aria-hidden className="size-4 text-accent-text" /> : <Copy aria-hidden className="size-4" />}
-				{copied ? "Copied" : "Copy"}
-			</button>
+			<CopyButton value={value} label="Copy" className="text-muted transition-colors hover:text-fg" />
 		</div>
 	);
 }

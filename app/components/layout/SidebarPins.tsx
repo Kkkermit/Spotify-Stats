@@ -5,6 +5,7 @@ import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
 import { Artwork } from "../media/Artwork";
+import { sideLinkTone } from "./nav";
 
 const ROW = "group/pin relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150";
 const OPEN_KEY = "ss.sidebar-open-folders";
@@ -53,7 +54,7 @@ function PlaylistLink({ id, label, collapsed, nested }: { id: string; label?: Pl
 			to={`/playlist/${id}`}
 			title={collapsed ? name : undefined}
 			className={({ isActive }) =>
-				cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-9", nested && !collapsed && "lg:h-9 lg:pl-9", isActive ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg")
+				cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-9", nested && !collapsed && "lg:h-9 lg:pl-9", sideLinkTone(isActive))
 			}
 		>
 			<Thumb label={label} className={nested ? "lg:size-5" : undefined} />
@@ -73,7 +74,7 @@ function FolderRow({ folder, labels, collapsed, open, onToggle, onUnpin }: { fol
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
 					title={collapsed ? folder.name : undefined}
 					aria-current={active ? "page" : undefined}
-					className={cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-16", active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg")}
+					className={cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-16", sideLinkTone(active))}
 				>
 					<span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
 						<FolderIcon className="size-3.5" />

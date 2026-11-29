@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Bug, ClipboardCopy, Keyboard, RotateCw, SquareTerminal } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { devlog, openDevlog } from "../../lib/devlog";
@@ -20,6 +20,10 @@ function wantsNativeMenu(target: EventTarget | null): boolean {
 	return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
 }
 
+function refocus(el: HTMLElement | null): void {
+	if (el?.isConnected) el.focus({ preventScroll: true });
+}
+
 /**
  * The app's right-click menu: copy, back/forward, reload, and the developer log and tools.
  * Shift + right-click (and right-clicking in a text field) shows the normal menu instead.
@@ -27,11 +31,19 @@ function wantsNativeMenu(target: EventTarget | null): boolean {
 export function ContextMenu() {
 	const [menu, setMenu] = useState<{ x: number; y: number; items: Item[] } | null>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
+	// Where focus was before the menu took it; it goes back there unless the user clicked away.
+	const returnTo = useRef<HTMLElement | null>(null);
+	const closeAndRestore = () => {
+		setMenu(null);
+		refocus(returnTo.current);
+	};
 
 	useEffect(() => {
 		const onContext = (e: MouseEvent) => {
 			if (e.shiftKey || wantsNativeMenu(e.target)) return;
 			e.preventDefault();
+			const active = document.activeElement;
+			if (!boxRef.current?.contains(active)) returnTo.current = active instanceof HTMLElement ? active : null;
 			const selection = window.getSelection()?.toString() ?? "";
 			const items: Item[] = [
 				...(selection.trim()
@@ -60,7 +72,8 @@ export function ContextMenu() {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				e.preventDefault();
-				close();
+				setMenu(null);
+				refocus(returnTo.current);
 			}
 		};
 		document.addEventListener("pointerdown", onDown, true);
@@ -90,11 +103,11 @@ export function ContextMenu() {
 
 	if (!menu) return null;
 	const pick = (item: Item) => {
-		setMenu(null);
+		closeAndRestore();
 		devlog.event("menu", `Right-click: ${item.label}`);
 		item.run();
 	};
-	const onKeyDown = (e: React.KeyboardEvent) => {
+	const onKeyDown = (e: ReactKeyboardEvent) => {
 		const items = [...(boxRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
 		const i = items.indexOf(document.activeElement as HTMLButtonElement);
 		const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
@@ -103,7 +116,7 @@ export function ContextMenu() {
 			items[(target + items.length) % items.length]?.focus();
 		} else if (e.key === "Tab") {
 			e.preventDefault();
-			setMenu(null);
+			closeAndRestore();
 		}
 	};
 

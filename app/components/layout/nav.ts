@@ -1,6 +1,6 @@
 import { Activity, ChartColumn, Disc3, History, House, Library, Search, Settings, Trophy, Upload, type LucideIcon } from "lucide-react";
 
-export interface NavItem {
+interface NavItem {
 	to: string;
 	label: string;
 	icon: LucideIcon;
@@ -20,6 +20,9 @@ export const NAV: NavItem[] = [
 	{ to: "/import", label: "Import history", icon: Upload, group: "App" },
 	{ to: "/settings", label: "Settings", icon: Settings, group: "App" },
 ];
+
+/** Colours of a sidebar link (pages and pins): the current page stands out. */
+export const sideLinkTone = (active: boolean): string => (active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg");
 
 /** Five destinations for the phone tab bar; everything else lives under "More". */
 export const MOBILE_TABS = ["/", "/top", "/search", "/library"];

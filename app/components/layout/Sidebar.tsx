@@ -1,4 +1,5 @@
 import { ChevronsLeft, LogIn, LogOut } from "lucide-react";
+import { Fragment } from "react";
 import { NavLink } from "react-router";
 import { cn } from "../../lib/cn";
 import { useSettings } from "../../settings/store";
@@ -7,8 +8,10 @@ import { useSignIn } from "../../spotify/useSignIn";
 import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
-import { NAV } from "./nav";
+import { NAV, sideLinkTone } from "./nav";
 import { SidebarPins } from "./SidebarPins";
+
+const GROUPS = ["Stats", "Music", "App"] as const;
 
 export function Sidebar() {
 	const collapsedSetting = useSettings((s) => s.sidebarCollapsed);
@@ -16,7 +19,6 @@ export function Sidebar() {
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
 	const signIn = useSignIn();
-	const groups = ["Stats", "Music", "App"] as const;
 
 	return (
 		<nav
@@ -37,7 +39,6 @@ export function Sidebar() {
 				</NavLink>
 			</div>
 
-			{/* Collapse handle: sits on the sidebar's edge by the logo, shown on hover or keyboard focus. */}
 			<button
 				type="button"
 				onClick={() => set("sidebarCollapsed", !collapsedSetting)}
@@ -52,46 +53,48 @@ export function Sidebar() {
 			</button>
 
 			<div className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:none]">
-				{groups.map((group) => [
-					<div key={group} className="mt-4 first:mt-1">
-						<p className={cn("eyebrow mb-1.5 hidden px-3", !collapsedSetting && "lg:block")}>{group}</p>
-						<ul className="space-y-0.5">
-							{NAV.filter((n) => n.group === group).map(({ to, label, icon: Icon, end }) => (
-								<li key={to}>
-									<NavLink
-										to={to}
-										end={end}
-										title={collapsedSetting ? label : undefined}
-										className={({ isActive }) =>
-											cn(
-												"group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150",
-												"justify-center",
-												!collapsedSetting && "lg:justify-start",
-												isActive ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg",
-											)
-										}
-									>
-										{({ isActive }) => (
-											<>
-												<span
-													aria-hidden
-													className={cn(
-														"absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
-														isActive ? "opacity-100" : "h-0 opacity-0",
-													)}
-												/>
-												<Icon aria-hidden className={cn("size-5 shrink-0 transition-colors", isActive && "text-accent-text")} />
-												<span className={cn("sr-only truncate", !collapsedSetting && "lg:not-sr-only")}>{label}</span>
-											</>
-										)}
-									</NavLink>
-								</li>
-							))}
-						</ul>
-					</div>,
-					// Pins go last, so the main links never move as pins come and go.
-					group === "App" ? <SidebarPins key="pins" collapsed={collapsedSetting} /> : null,
-				])}
+				{GROUPS.map((group) => (
+					<Fragment key={group}>
+						<div className="mt-4 first:mt-1">
+							<p className={cn("eyebrow mb-1.5 hidden px-3", !collapsedSetting && "lg:block")}>{group}</p>
+							<ul className="space-y-0.5">
+								{NAV.filter((n) => n.group === group).map(({ to, label, icon: Icon, end }) => (
+									<li key={to}>
+										<NavLink
+											to={to}
+											end={end}
+											title={collapsedSetting ? label : undefined}
+											className={({ isActive }) =>
+												cn(
+													"group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150",
+													"justify-center",
+													!collapsedSetting && "lg:justify-start",
+													sideLinkTone(isActive),
+												)
+											}
+										>
+											{({ isActive }) => (
+												<>
+													<span
+														aria-hidden
+														className={cn(
+															"absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
+															isActive ? "opacity-100" : "h-0 opacity-0",
+														)}
+													/>
+													<Icon aria-hidden className={cn("size-5 shrink-0 transition-colors", isActive && "text-accent-text")} />
+													<span className={cn("sr-only truncate", !collapsedSetting && "lg:not-sr-only")}>{label}</span>
+												</>
+											)}
+										</NavLink>
+									</li>
+								))}
+							</ul>
+						</div>
+						{/* Pins go last, so the main links never move as pins come and go. */}
+						{group === "App" ? <SidebarPins collapsed={collapsedSetting} /> : null}
+					</Fragment>
+				))}
 			</div>
 
 			<div className="border-t border-line p-3">

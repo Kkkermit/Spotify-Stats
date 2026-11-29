@@ -86,7 +86,7 @@ cargo test
   `npx playwright install chromium`. Most specs run on the desktop size only; put `[all sizes]` in
   a test's title to run it on all three. Signed-in flows use a fake Spotify API
   (`e2e/mock-spotify.ts`), desktop-only features a fake Tauri bridge (`e2e/fake-desktop.ts`), and
-  pages are checked with axe for WCAG 2.1 AA (`noSeriousA11y` in `e2e/helpers.ts`).
+  pages are checked with axe for WCAG 2.2 AA (`noSeriousA11y` in `e2e/helpers.ts`).
 - **Rust tests** cover the history database, the sign-in listener and the Spotify launcher, and
   call the commands through Tauri's IPC layer with its mock runtime (`src-tauri/tests/`).
 

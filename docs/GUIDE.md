@@ -158,9 +158,12 @@ own (kept on this PC, for your account):
   rename, delete (its playlists stay) or pin it.
 - **Pins:** up to four playlists or folders in the sidebar, under **Pinned**: **⋯ → Pin to
   sidebar** on a playlist, **Pin** on its page, or **Pin to sidebar** in a folder. A pinned folder
-  opens in the sidebar (the arrow) to show its playlists. Hover a pin and press **×** to unpin.
-- **Reorder pins:** drag a pin up or down in the sidebar, or focus it and press <kbd>Alt</kbd>
-  <kbd>↑</kbd> / <kbd>↓</kbd>. The order is remembered.
+  opens in the sidebar (the arrow) to show its playlists. Hover a pin and open its **⋯** menu to
+  unpin it.
+- **Reorder pins:** in the expanded sidebar, drag a pin up or down or choose **Move up** or
+  **Move down** in its **⋯** menu (no dragging needed; on touch screens the **⋯** is always shown).
+  Anywhere, focus a pin and press <kbd>Alt</kbd> <kbd>↑</kbd> / <kbd>↓</kbd>. The order is
+  remembered.
 
 ## Instant playlists
 
@@ -190,4 +193,10 @@ yet: you'll be asked to **Sign in again** once and approve it. Nothing else chan
   default for every song is in **Settings → Lyrics → Default timing**.
 - **Interface size:** *Settings → Appearance*, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> /
   <kbd>0</kbd>.
-- **Keyboard shortcuts:** press <kbd>?</kbd> for the full list.
+- **Keyboard shortcuts:** press <kbd>?</kbd> for the full list. If you use speech input, or keys
+  set things off by accident, turn off **Settings → Keyboard → Single-key shortcuts**: Space,
+  letters, <kbd>/</kbd>, <kbd>?</kbd> and <kbd>[</kbd> then do nothing, while <kbd>Shift</kbd>
+  <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working.
+- **Tooltips and messages:** a tooltip stays while you move the pointer onto it, and
+  <kbd>Esc</kbd> closes it. Messages in the corner wait while the pointer is over them or one of
+  their buttons has keyboard focus.

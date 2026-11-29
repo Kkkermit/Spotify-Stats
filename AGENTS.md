@@ -459,13 +459,31 @@ The code works around these; don't "fix" code that looks odd without checking th
 
 ### Accessibility
 
-WCAG 2.1 AA is a requirement, checked with axe in e2e. Use semantic elements and the `ui/`
-primitives (they handle roles, labels, focus and keyboard): every control has an accessible name
-that contains its visible label, menus and dialogs trap and restore focus, switches and radio
-groups use the right roles. Each page has one `h1` (focus moves to it on navigation, with a
-screen-reader announcement), charts have a data-table view and keyboard exploration, icon-only
-buttons have labels and themed tooltips (`data-tip`, not `title`). Status changes go through
-`announce()`; errors are `role="alert"`, progress is `role="status"`.
+WCAG 2.2 AA is a requirement, checked with axe in e2e (`WCAG_TAGS` in `e2e/helpers.ts`, which
+includes 2.2's target size). Use semantic elements and the `ui/` primitives (they handle roles,
+labels, focus and keyboard): every control has an accessible name that contains its visible
+label, menus and dialogs trap and restore focus (Tab out of a menu moves on to the next control),
+switches and radio groups use the right roles (one tab stop, arrow keys). Each page has one `h1`
+(focus moves to it on navigation and screen readers read it; the page is announced instead only
+when focus stays in a text field), charts have a data-table view and keyboard exploration,
+icon-only buttons have labels and themed tooltips (`data-tip`, not `title`). Status changes go
+through `announce()`; errors are `role="alert"`, progress is `role="status"`.
+
+- **Focus is always visible.** The global ring is `--accent-text` (≥ 4.5:1 on every surface; the
+  accent fill can be as pale as 1.6:1 on Light). Never `outline-none` without a replacement:
+  cards ring themselves when their link has focus, menu items get an inset ring, text fields a
+  strong border.
+- **Toggles keep their name** and report on/off with `aria-pressed` ("Shuffle, pressed"), never a
+  name that describes the next press. A button whose text says the action ("Pin" / "Unpin") has
+  no `aria-pressed`.
+- **Targets are at least 24 × 24 px**, or spaced so 24 px circles don't overlap (2.5.8).
+- **Dragging always has a single-click alternative** (2.5.7): pins move with their ⋯ menu.
+- **Single-key shortcuts** (Space, letters, `/ ? [`) can be turned off (`singleKeyShortcuts`,
+  2.1.4); check the setting in any new one.
+- **Content on hover** (tooltips) can be hovered and dismissed with Esc (1.4.13); toasts wait while
+  hovered or focused, and sit in one polite live region (no live roles of their own).
+- **Form errors** are shown next to the field (`aria-invalid`, `aria-describedby`) and focus
+  returns to it, not only in a toast.
 
 ### Loading, empty and error states
 
@@ -520,6 +538,11 @@ modules that need context are welcome.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
     storage, going offline and back, requests that never answer, quick full-screen toggling,
     focus while a page's code is still downloading.
+  - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
+    extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
+    full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,
+    visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
+    dragging, hoverable tooltips, form errors.
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
@@ -531,7 +554,7 @@ modules that need context are welcome.
     rather than clipped ones, loading states that don't claim "nothing", the import nudge while
     only synced plays exist, and the import summary's wording.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
-label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
+label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).
   - Tests assert what users see, using roles and accessible names, not CSS classes.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,

@@ -20,11 +20,12 @@ import type {
 	User,
 } from "./types";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw Spotify JSON, checked field by field below
 type Raw = any;
 
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const isTrack = (t: Track | null): t is Track => t !== null;
 
 export function images(raw: Raw): SpotifyImage[] {
 	if (!Array.isArray(raw)) return [];
@@ -33,7 +34,7 @@ export function images(raw: Raw): SpotifyImage[] {
 		.map((img: Raw) => ({ url: img.url, width: num(img.width), height: num(img.height) }));
 }
 
-export function artistRef(raw: Raw): ArtistRef {
+function artistRef(raw: Raw): ArtistRef {
 	return { id: str(raw?.id), name: str(raw?.name, "Unknown artist"), uri: str(raw?.uri) };
 }
 
@@ -122,9 +123,7 @@ export function track(raw: Raw, albumFallback?: AlbumRef): Track | null {
 
 export function album(raw: Raw): Album {
 	const ref = albumRef(raw);
-	const tracks: Track[] = Array.isArray(raw?.tracks?.items)
-		? raw.tracks.items.map((t: Raw) => track(t, ref)).filter(Boolean)
-		: [];
+	const tracks: Track[] = Array.isArray(raw?.tracks?.items) ? raw.tracks.items.map((t: Raw) => track(t, ref)).filter(isTrack) : [];
 	return { ...ref, label: typeof raw?.label === "string" ? raw.label : null, popularity: num(raw?.popularity), tracks };
 }
 
@@ -210,7 +209,7 @@ export function playbackState(raw: Raw, fetchedAt = Date.now()): PlaybackState |
 export function queue(raw: Raw): Queue {
 	return {
 		current: track(raw?.currently_playing),
-		upcoming: Array.isArray(raw?.queue) ? (raw.queue.map((t: Raw) => track(t)).filter(Boolean) as Track[]) : [],
+		upcoming: Array.isArray(raw?.queue) ? raw.queue.map((t: Raw) => track(t)).filter(isTrack) : [],
 	};
 }
 
@@ -222,8 +221,4 @@ export function decodeEntities(text: string): string {
 		.replace(/<[^>]*>/g, "")
 		.replace(/&(amp|quot|lt|gt|#x27|#39|#x2F);/g, (m) => ENTITY_MAP[m] ?? m)
 		.trim();
-}
-
-export function idFromUri(uri: string): string {
-	return uri.split(":").pop() ?? uri;
 }

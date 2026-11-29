@@ -13,7 +13,7 @@ import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
 import { codeChallenge, randomString } from "./pkce";
 
-export const SCOPES = [
+const SCOPES = [
 	"user-read-private",
 	"user-read-email",
 	"user-top-read",
@@ -34,6 +34,9 @@ const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const TOKENS_KEY = "ss.auth";
 const PENDING_KEY = "ss.auth.pending";
 const DEMO_KEY = "ss.demo";
+/** A sign-in not finished within this time has to start again. */
+const PENDING_TTL = 10 * 60_000;
+const ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 export interface Tokens {
 	accessToken: string;
@@ -60,10 +63,8 @@ interface AuthStore {
 	setError: (error: string | null) => void;
 }
 
-const PENDING_TTL = 10 * 60_000;
-
 function validTokens(value: unknown): value is Tokens {
-	const t = value as Tokens | null;
+	const t = value as Partial<Tokens> | null;
 	return Boolean(t && typeof t.accessToken === "string" && t.accessToken && typeof t.refreshToken === "string" && t.refreshToken && Number.isFinite(t.expiresAt));
 }
 
@@ -117,9 +118,7 @@ export class AuthError extends Error {
 	}
 }
 
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
-async function prepareAuthorizeUrl(id: string, redirectUri: string, state = randomString(32, LETTERS)): Promise<string> {
+async function prepareAuthorizeUrl(id: string, redirectUri: string, state = randomString(32, ALPHANUMERIC)): Promise<string> {
 	const verifier = randomString(64);
 	const pending: PendingLogin = { verifier, state, redirectUri, createdAt: Date.now() };
 	writeJSON(PENDING_KEY, pending);
@@ -139,7 +138,7 @@ let desktopCancel: (() => void) | null = null;
 let loginInFlight: Promise<void> | null = null;
 
 /**
- * Start sign-in. Resolves once signed in (desktop) or when the page navigates away (web).
+ * Start sign-in. Resolves once signed in (desktop) or once the redirect has started (web).
  * Calling it again while a sign-in is running returns the same attempt.
  */
 export function beginLogin(): Promise<void> {
@@ -160,7 +159,7 @@ async function startLogin(): Promise<void> {
 	const previous = useAuth.getState().status;
 	useAuth.setState({ status: "signing-in", manualUrl: null });
 	try {
-		const state = randomString(32, LETTERS);
+		const state = randomString(32, ALPHANUMERIC);
 		const listener = await desktopOAuthListen(DESKTOP_OAUTH_PORT, state);
 		desktopCancel = listener.cancel;
 		const url = await prepareAuthorizeUrl(id, `http://127.0.0.1:${listener.port}/callback`, state);
@@ -193,6 +192,24 @@ const OAUTH_ERRORS: Record<string, string> = {
 	temporarily_unavailable: "Spotify is temporarily unavailable. Please try again shortly.",
 };
 
+/** POST to the token endpoint. The body is whatever JSON came back ({} if none). */
+async function requestToken(params: Record<string, string>, offlineMessage: string): Promise<{ response: Response; data: Record<string, unknown> }> {
+	let response: Response;
+	try {
+		response = await fetch(TOKEN_URL, {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams(params),
+		});
+	} catch {
+		throw new AuthError(offlineMessage, "network");
+	}
+	const data: unknown = await response.json().catch(() => ({}));
+	return { response, data: data && typeof data === "object" ? (data as Record<string, unknown>) : {} };
+}
+
+const expiresAt = (data: Record<string, unknown>) => Date.now() + (Number(data.expires_in) || 3600) * 1000;
+
 /** Finish sign-in from the redirect URL (`?code=...&state=...` or `?error=...&state=...`). */
 export async function completeLogin(callbackUrl: string): Promise<void> {
 	const url = new URL(callbackUrl);
@@ -213,23 +230,10 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 	const id = clientId();
 	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
 
-	let response: Response;
-	try {
-		response = await fetch(TOKEN_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams({
-				grant_type: "authorization_code",
-				code,
-				redirect_uri: pending.redirectUri,
-				client_id: id,
-				code_verifier: pending.verifier,
-			}),
-		});
-	} catch {
-		throw new AuthError("Can't reach Spotify. Check your connection and try again.", "network");
-	}
-	const data = await response.json().catch(() => ({}));
+	const { response, data } = await requestToken(
+		{ grant_type: "authorization_code", code, redirect_uri: pending.redirectUri, client_id: id, code_verifier: pending.verifier },
+		"Can't reach Spotify. Check your connection and try again.",
+	);
 	if (!response.ok || typeof data.access_token !== "string" || typeof data.refresh_token !== "string") {
 		throw new AuthError(
 			typeof data.error_description === "string" && data.error_description.length < 200
@@ -243,7 +247,7 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 	saveTokens({
 		accessToken: data.access_token,
 		refreshToken: data.refresh_token,
-		expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : "",
 	});
 }
@@ -251,17 +255,10 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 	const id = clientId();
 	if (!id) throw new AuthError("Client ID missing", "no_client_id");
-	let response: Response;
-	try {
-		response = await fetch(TOKEN_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id }),
-		});
-	} catch {
-		throw new AuthError("Can't reach Spotify. Check your connection.", "network");
-	}
-	const data = await response.json().catch(() => ({}));
+	const { response, data } = await requestToken(
+		{ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id },
+		"Can't reach Spotify. Check your connection.",
+	);
 	// The user signed out or switched account while this was in flight: drop the result.
 	if (epoch !== sessionEpoch || useAuth.getState().tokens?.refreshToken !== tokens.refreshToken) {
 		throw new AuthError("Session changed", "cancelled");
@@ -275,8 +272,9 @@ async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 	}
 	const next: Tokens = {
 		accessToken: data.access_token,
+		// Spotify may rotate the refresh token; keep the old one when it doesn't.
 		refreshToken: typeof data.refresh_token === "string" ? data.refresh_token : tokens.refreshToken,
-		expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : tokens.scope,
 	};
 	saveTokens(next);

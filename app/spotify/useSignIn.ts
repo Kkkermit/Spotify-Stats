@@ -15,6 +15,7 @@ export function useSignIn(): () => void {
 		}
 		beginLogin()
 			.then(() => navigate("/", { replace: true }))
+			// Failures are shown from useAuth().error.
 			.catch(() => undefined);
 	}, [navigate]);
 }

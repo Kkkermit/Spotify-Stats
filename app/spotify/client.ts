@@ -1,14 +1,12 @@
 /**
- * Minimal Spotify Web API client.
- * - Refreshes the token once on 401.
- * - Honours 429 Retry-After (capped) and retries transient 5xx on reads.
- * - Maps well-known player errors to typed codes the UI can explain.
- * - In demo mode every call is served by the local mock API instead of the network.
+ * Minimal Spotify Web API client: refreshes the token once on 401, honours 429 Retry-After,
+ * retries transient failures on reads, and maps well-known player errors to codes the UI can
+ * explain. In demo mode every call is answered by the local mock API instead of the network.
  */
 import { log } from "../lib/devlog";
 import { getAccessToken, isDemo } from "./auth";
 
-export const API_BASE = "https://api.spotify.com/v1";
+const API_BASE = "https://api.spotify.com/v1";
 
 export type SpotifyErrorCode =
 	| "unauthorized"
@@ -61,6 +59,7 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
+/** A path relative to the API root (`next` links arrive absolute) with its query appended. */
 export function buildPath(path: string, query?: RequestOptions["query"]): string {
 	const clean = path.startsWith(API_BASE) ? path.slice(API_BASE.length) : path;
 	if (!query) return clean;
@@ -85,24 +84,44 @@ function classify(status: number, reason: string | undefined, message: string): 
 	return "server";
 }
 
+/** JSON when the body is JSON, the text otherwise, undefined when empty. */
+async function readBody(response: Response): Promise<unknown> {
+	const text = await response.text();
+	if (!text) return undefined;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+}
+
+function errorFor(response: Response, body: unknown): SpotifyError {
+	const error = typeof body === "object" && body !== null ? (body as { error?: { message?: unknown; reason?: unknown } }).error : undefined;
+	const message = typeof error?.message === "string" ? error.message : typeof body === "string" && body ? body : response.statusText;
+	const reason = typeof error?.reason === "string" ? error.reason : undefined;
+	return new SpotifyError(message || `Spotify error ${response.status}`, response.status, classify(response.status, reason, message));
+}
+
+/** Demo answers never touch the network, so they are logged here for the developer log. */
+async function demoCall<T>(path: string, method: string, body: unknown): Promise<T> {
+	const { demoRequest } = await import("./demo/api");
+	const started = performance.now();
+	const entry = { kind: "api", source: "spotify (demo)", method, url: path } as const;
+	try {
+		const result = await demoRequest<T>(path, method, body);
+		log({ ...entry, message: `${method} ${path} → 200`, status: 200, ok: true, ms: Math.round(performance.now() - started), data: { request: { body }, response: { body: result } } });
+		return result;
+	} catch (err) {
+		const status = err instanceof SpotifyError ? err.status : "error";
+		log({ ...entry, message: `${method} ${path} → ${status}`, status, ok: false, ms: Math.round(performance.now() - started), data: { request: { body }, error: err } });
+		throw err;
+	}
+}
+
 export async function spotify<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
 	const fullPath = buildPath(path, options.query);
 	const method = options.method ?? "GET";
-
-	if (isDemo()) {
-		const { demoRequest } = await import("./demo/api");
-		// Demo answers never touch the network, so log them here for the developer log.
-		const started = performance.now();
-		try {
-			const result = await demoRequest<T>(fullPath, method, options.body);
-			log({ kind: "api", source: "spotify (demo)", message: `${method} ${fullPath} → 200`, method, url: fullPath, status: 200, ok: true, ms: Math.round(performance.now() - started), data: { request: { body: options.body }, response: { body: result } } });
-			return result;
-		} catch (err) {
-			const status = err instanceof SpotifyError ? err.status : "error";
-			log({ kind: "api", source: "spotify (demo)", message: `${method} ${fullPath} → ${status}`, method, url: fullPath, status, ok: false, ms: Math.round(performance.now() - started), data: { request: { body: options.body }, error: err } });
-			throw err;
-		}
-	}
+	if (isDemo()) return demoCall<T>(fullPath, method, options.body);
 
 	let attempt = 0;
 	let refreshed = false;
@@ -142,28 +161,16 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 				continue;
 			}
 		}
+		// Only reads are retried: a write may have been applied before the server failed.
 		if (response.status >= 500 && method === "GET" && attempt < 3) {
 			await wait(800 * attempt, options.signal);
 			continue;
 		}
 		if (response.status === 204 || response.status === 202) return undefined as T;
 
-		const text = await response.text();
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		let data: any = undefined;
-		if (text) {
-			try {
-				data = JSON.parse(text);
-			} catch {
-				data = text;
-			}
-		}
-		if (!response.ok) {
-			const message: string = data?.error?.message ?? (typeof data === "string" && data ? data : response.statusText);
-			const reason: string | undefined = data?.error?.reason;
-			throw new SpotifyError(message || `Spotify error ${response.status}`, response.status, classify(response.status, reason, message));
-		}
-		return data as T;
+		const body = await readBody(response);
+		if (!response.ok) throw errorFor(response, body);
+		return body as T;
 	}
 }
 
@@ -171,7 +178,6 @@ interface RawPage<T> {
 	items: T[];
 	next: string | null;
 	total?: number;
-	cursors?: { after?: string };
 }
 
 /**
@@ -187,7 +193,7 @@ export async function collectPages<T>(
 	let next: string | null = firstPath;
 	let total: number | null = null;
 	while (next && items.length < max) {
-		const page: RawPage<T> = await spotify<RawPage<T>>(next, { signal: options.signal });
+		const page: RawPage<T> | undefined = await spotify<RawPage<T>>(next, { signal: options.signal });
 		if (!page || !Array.isArray(page.items)) break;
 		items.push(...page.items);
 		total = typeof page.total === "number" ? page.total : total;

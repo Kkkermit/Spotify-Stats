@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from "@tanstack/react-query";
+import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAuth } from "./auth";
 import { SpotifyError } from "./client";
@@ -20,52 +20,44 @@ export const queryClient = new QueryClient({
 	},
 });
 
-/** Cache keys are scoped by session so demo data never mixes with a real account. */
-function useScope(): string {
-	return useAuth((s) => (s.status === "demo" ? "demo" : s.status === "signed-in" ? "user" : "anon"));
-}
-
-function useEnabled(): boolean {
-	return useAuth((s) => s.status === "signed-in" || s.status === "demo");
+/**
+ * The cache scope and whether Spotify can be asked at all. Keys are scoped by session so demo
+ * data never mixes with a real account.
+ */
+function useSession(): { scope: "demo" | "user" | "anon"; enabled: boolean } {
+	const status = useAuth((s) => s.status);
+	const scope = status === "demo" ? "demo" : status === "signed-in" ? "user" : "anon";
+	return { scope, enabled: scope !== "anon" };
 }
 
 export function useMe() {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "me"], queryFn: api.getMe, enabled: useEnabled(), staleTime: 30 * 60_000 });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "me"], queryFn: api.getMe, enabled, staleTime: 30 * 60_000 });
 }
 
 export function useTopTracks(range: TimeRange) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "top-tracks", range], queryFn: () => api.getTopTracks(range), enabled: useEnabled() });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "top-tracks", range], queryFn: () => api.getTopTracks(range), enabled });
 }
 
 export function useTopArtists(range: TimeRange) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "top-artists", range], queryFn: () => api.getTopArtists(range), enabled: useEnabled() });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "top-artists", range], queryFn: () => api.getTopArtists(range), enabled });
 }
 
 export function useRecentlyPlayed() {
-	const scope = useScope();
-	return useQuery({
-		queryKey: [scope, "recent"],
-		queryFn: () => api.getRecentlyPlayed(),
-		enabled: useEnabled(),
-		staleTime: 60_000,
-	});
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "recent"], queryFn: () => api.getRecentlyPlayed(), enabled, staleTime: 60_000 });
 }
 
 export function useMyPlaylists() {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "playlists"], queryFn: api.getMyPlaylists, enabled: useEnabled() });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "playlists"], queryFn: api.getMyPlaylists, enabled });
 }
 
 export function usePlaylist(id: string | undefined) {
-	const scope = useScope();
-	return useQuery({
-		queryKey: [scope, "playlist", id],
-		queryFn: () => api.getPlaylist(id!),
-		enabled: useEnabled() && Boolean(id),
-	});
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "playlist", id], queryFn: id ? () => api.getPlaylist(id) : skipToken, enabled });
 }
 
 interface LoadProgress {
@@ -86,75 +78,67 @@ function useLoadProgress(key: string): [LoadProgress, (loaded: number, total: nu
 
 /** Loads every item of a playlist, exposing progress for large lists. */
 export function usePlaylistItems(id: string | undefined) {
-	const scope = useScope();
+	const { scope, enabled } = useSession();
 	const [progress, onProgress] = useLoadProgress(`${scope}:${id}`);
 	const query = useQuery({
 		queryKey: [scope, "playlist-items", id],
-		queryFn: ({ signal }) => api.getPlaylistItems(id!, { signal, onProgress }),
-		enabled: useEnabled() && Boolean(id),
+		queryFn: id ? ({ signal }) => api.getPlaylistItems(id, { signal, onProgress }) : skipToken,
+		enabled,
 		gcTime: 5 * 60_000,
 	});
 	return { ...query, progress };
 }
 
-export function useSavedTracks(enabled = true) {
-	const scope = useScope();
+export function useSavedTracks(wanted = true) {
+	const { scope, enabled } = useSession();
 	const [progress, onProgress] = useLoadProgress(scope);
-	const query = useQuery({
-		queryKey: [scope, "saved-tracks"],
-		queryFn: () => api.getSavedTracks({ onProgress }),
-		enabled: useEnabled() && enabled,
-	});
+	const query = useQuery({ queryKey: [scope, "saved-tracks"], queryFn: () => api.getSavedTracks({ onProgress }), enabled: enabled && wanted });
 	return { ...query, progress };
 }
 
-export function useSavedAlbums(enabled = true) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "saved-albums"], queryFn: api.getSavedAlbums, enabled: useEnabled() && enabled });
+export function useSavedAlbums(wanted = true) {
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "saved-albums"], queryFn: api.getSavedAlbums, enabled: enabled && wanted });
 }
 
-export function useFollowedArtists(enabled = true) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "followed"], queryFn: api.getFollowedArtists, enabled: useEnabled() && enabled });
+export function useFollowedArtists(wanted = true) {
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "followed"], queryFn: api.getFollowedArtists, enabled: enabled && wanted });
 }
 
 export function useArtist(id: string | undefined) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "artist", id], queryFn: () => api.getArtist(id!), enabled: useEnabled() && Boolean(id) });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "artist", id], queryFn: id ? () => api.getArtist(id) : skipToken, enabled });
 }
 
 export function useArtistAlbums(id: string | undefined) {
-	const scope = useScope();
-	return useQuery({
-		queryKey: [scope, "artist-albums", id],
-		queryFn: () => api.getArtistAlbums(id!),
-		enabled: useEnabled() && Boolean(id),
-	});
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "artist-albums", id], queryFn: id ? () => api.getArtistAlbums(id) : skipToken, enabled });
 }
 
 export function useAlbum(id: string | undefined) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "album", id], queryFn: () => api.getAlbum(id!), enabled: useEnabled() && Boolean(id) });
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "album", id], queryFn: id ? () => api.getAlbum(id) : skipToken, enabled });
 }
 
 export function useSearch(q: string) {
-	const scope = useScope();
+	const { scope, enabled } = useSession();
 	const term = q.trim();
 	return useQuery({
 		queryKey: [scope, "search", term],
 		queryFn: ({ signal }) => api.search(term, signal),
-		enabled: useEnabled() && term.length >= 2,
+		enabled: enabled && term.length >= 2,
 		staleTime: 10 * 60_000,
 		placeholderData: (prev) => prev,
 	});
 }
 
-export function useQueue(enabled: boolean) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "queue"], queryFn: api.getQueue, enabled: useEnabled() && enabled, staleTime: 5_000 });
+export function useQueue(wanted: boolean) {
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "queue"], queryFn: api.getQueue, enabled: enabled && wanted, staleTime: 5_000 });
 }
 
-export function useDevices(enabled: boolean) {
-	const scope = useScope();
-	return useQuery({ queryKey: [scope, "devices"], queryFn: api.getDevices, enabled: useEnabled() && enabled, staleTime: 5_000 });
+export function useDevices(wanted: boolean) {
+	const { scope, enabled } = useSession();
+	return useQuery({ queryKey: [scope, "devices"], queryFn: api.getDevices, enabled: enabled && wanted, staleTime: 5_000 });
 }

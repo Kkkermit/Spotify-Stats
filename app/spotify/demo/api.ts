@@ -5,7 +5,7 @@
 import { SpotifyError } from "../client";
 import { demoCatalog, mulberry32 } from "./data";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock raw Spotify JSON, read by the real normalisers
 type Raw = any;
 
 const latency = () => new Promise((r) => setTimeout(r, 60 + Math.random() * 140));
@@ -77,10 +77,8 @@ function setPosition(p: DemoPlayer, ms: number) {
 }
 
 function skip(p: DemoPlayer, dir: 1 | -1) {
-	if (dir === 1 && p.userQueue.length) {
-		const uri = p.userQueue.shift()!;
-		p.uris.splice(p.index + 1, 0, uri);
-	}
+	const queued = dir === 1 ? p.userQueue.shift() : undefined;
+	if (queued) p.uris.splice(p.index + 1, 0, queued);
 	let nextIndex = p.index + dir;
 	if (p.shuffle && dir === 1 && p.uris.length > 2) {
 		nextIndex = Math.floor(Math.random() * p.uris.length);
@@ -149,183 +147,185 @@ function notFound(): never {
 	throw new SpotifyError("Not found", 404, "not_found");
 }
 
+const artistById = (id: string): Raw | undefined => demoCatalog().artists.find((a) => a.id === id);
+const playlistById = (id: string) => demoCatalog().playlists.find((x) => x.meta.id === id) ?? notFound();
+
+function demoGet(url: URL, path: string, seg: string[]): unknown {
+	const cat = demoCatalog();
+	if (path === "/me") return cat.user;
+	if (path === "/me/top/tracks" || path === "/me/top/artists") {
+		const range = (url.searchParams.get("time_range") ?? "medium_term") as keyof typeof cat.top;
+		const limit = Number(url.searchParams.get("limit") ?? 20);
+		if (path.endsWith("tracks")) return { items: cat.top[range].tracks.slice(0, limit).map(trackById) };
+		return { items: cat.top[range].artists.slice(0, limit).map(artistById) };
+	}
+	if (path === "/me/player/recently-played") return recentlyPlayed(Number(url.searchParams.get("limit") ?? 20));
+	if (path === "/me/playlists") return page(cat.playlists.map((p) => p.meta), url, "/me/playlists");
+	if (seg[0] === "playlists" && seg.length === 2) return playlistById(seg[1]).meta;
+	if (seg[0] === "playlists" && (seg[2] === "items" || seg[2] === "tracks")) {
+		const p = playlistById(seg[1]);
+		const items = p.trackIds.map((id, i) => ({
+			added_at: p.addedAt[i],
+			added_by: { id: p.meta.owner.id },
+			item: trackById(id),
+			track: trackById(id),
+		}));
+		return page(items, url, `/playlists/${seg[1]}/${seg[2]}`, 100);
+	}
+	if (path === "/me/tracks") return page(cat.saved.map((s) => ({ added_at: s.addedAt, track: trackById(s.trackId) })), url, "/me/tracks");
+	if (path === "/me/albums") {
+		const items = cat.savedAlbums.map((id, i) => ({
+			added_at: new Date(Date.now() - i * 9 * 86_400_000).toISOString(),
+			album: stripAlbum(cat.albums.find((a) => a.id === id)),
+		}));
+		return page(items, url, "/me/albums");
+	}
+	if (path === "/me/following") return { artists: { items: cat.followed.map(artistById), next: null, cursors: {} } };
+	if (seg[0] === "tracks" && seg.length === 2) return trackById(seg[1]) ?? notFound();
+	if (seg[0] === "artists" && seg.length === 2) return artistById(seg[1]) ?? notFound();
+	if (seg[0] === "artists" && seg[2] === "albums") {
+		const items = cat.albums.filter((a) => a.artists[0].id === seg[1]).map(stripAlbum);
+		return { items, total: items.length, next: null };
+	}
+	if (seg[0] === "albums" && seg.length === 2) {
+		const a = cat.albums.find((x) => x.id === seg[1]) ?? notFound();
+		const tracks = (a._trackIds as string[]).map((id) => {
+			const { album: _album, ...rest } = trackById(id);
+			return rest;
+		});
+		return { ...stripAlbum(a), tracks: { items: tracks, total: tracks.length, next: null } };
+	}
+	if (path === "/search") {
+		const q = (url.searchParams.get("q") ?? "").toLowerCase().trim();
+		const match = (s: string) => s.toLowerCase().includes(q);
+		return {
+			tracks: { items: cat.tracks.filter((t) => match(t.name) || t.artists.some((a: Raw) => match(a.name))).slice(0, 10) },
+			artists: { items: cat.artists.filter((a) => match(a.name) || a.genres.some(match)).slice(0, 10) },
+			albums: { items: cat.albums.filter((a) => match(a.name)).slice(0, 10).map(stripAlbum) },
+			playlists: { items: cat.playlists.filter((p) => match(p.meta.name)).map((p) => p.meta).slice(0, 10) },
+		};
+	}
+	if (path === "/me/player") {
+		const p = getPlayer();
+		const t = currentTrack(p);
+		const device = DEVICES.find((d) => d.id === p.deviceId) ?? DEVICES[0];
+		return {
+			device: { ...device, is_active: true, is_restricted: false, volume_percent: device.supports_volume ? p.volume : null },
+			is_playing: p.isPlaying,
+			progress_ms: Math.min(position(p), t?.duration_ms ?? 0),
+			shuffle_state: p.shuffle,
+			repeat_state: p.repeat,
+			item: t,
+			context: p.contextUri ? { type: p.contextUri.split(":")[1], uri: p.contextUri } : null,
+			actions: { disallows: {} },
+		};
+	}
+	if (path === "/me/player/devices") {
+		const p = getPlayer();
+		return { devices: DEVICES.map((d) => ({ ...d, is_active: d.id === p.deviceId, is_restricted: false, volume_percent: p.volume })) };
+	}
+	if (path === "/me/player/queue") {
+		const p = getPlayer();
+		const upcoming = [...p.userQueue, ...p.uris.slice(p.index + 1, p.index + 20)].map(trackByUri).filter(Boolean);
+		return { currently_playing: currentTrack(p), queue: upcoming };
+	}
+	return notFound();
+}
+
+/** The track ids a context URI (playlist, album or artist) plays. */
+function contextTrackIds(ctx: string): string[] {
+	const cat = demoCatalog();
+	const id = ctx.split(":").pop();
+	if (ctx.includes(":playlist:")) return cat.playlists.find((x) => x.meta.id === id)?.trackIds ?? [];
+	if (ctx.includes(":album:")) return cat.albums.find((x) => x.id === id)?._trackIds ?? [];
+	if (ctx.includes(":artist:")) return cat.tracks.filter((t) => t.artists[0].id === id).map((t) => t.id);
+	return [];
+}
+
+function startIndex(p: DemoPlayer, offset: Raw): number {
+	return offset?.uri ? Math.max(0, p.uris.indexOf(offset.uri)) : Number(offset?.position ?? 0);
+}
+
+function play(p: DemoPlayer, b: Raw) {
+	if (b.context_uri) {
+		const ctx = String(b.context_uri);
+		const ids = contextTrackIds(ctx);
+		if (ids.length) {
+			p.uris = ids.map((x) => `spotify:track:${x}`);
+			p.contextUri = ctx;
+			p.index = startIndex(p, b.offset);
+			if (p.shuffle && !b.offset) p.index = Math.floor(Math.random() * p.uris.length);
+			setPosition(p, Number(b.position_ms ?? 0));
+		}
+	} else if (Array.isArray(b.uris) && b.uris.length) {
+		p.uris = b.uris;
+		p.contextUri = null;
+		p.index = startIndex(p, b.offset);
+		setPosition(p, Number(b.position_ms ?? 0));
+	} else {
+		setPosition(p, position(p));
+	}
+	p.isPlaying = true;
+	p.anchor = Date.now();
+}
+
+/** Player commands. Unknown paths are a 404, as on the real API. */
+function demoCommand(url: URL, path: string, b: Raw): void {
+	const p = getPlayer();
+	const deviceId = url.searchParams.get("device_id");
+	if (deviceId) p.deviceId = deviceId;
+	switch (path) {
+		case "/me/player/play":
+			return play(p, b);
+		case "/me/player/pause":
+			setPosition(p, position(p));
+			p.isPlaying = false;
+			return;
+		case "/me/player/next":
+			return skip(p, 1);
+		case "/me/player/previous":
+			if (position(p) > 3000) setPosition(p, 0);
+			else skip(p, -1);
+			return;
+		case "/me/player/seek":
+			return setPosition(p, Number(url.searchParams.get("position_ms") ?? 0));
+		case "/me/player/shuffle":
+			p.shuffle = url.searchParams.get("state") === "true";
+			return;
+		case "/me/player/repeat": {
+			const s = url.searchParams.get("state");
+			p.repeat = s === "track" || s === "context" ? s : "off";
+			return;
+		}
+		case "/me/player/volume":
+			p.volume = Number(url.searchParams.get("volume_percent") ?? p.volume);
+			return;
+		case "/me/player/queue": {
+			const uri = url.searchParams.get("uri");
+			if (uri) p.userQueue.push(uri);
+			return;
+		}
+		case "/me/player": {
+			const id = b.device_ids?.[0];
+			if (id) p.deviceId = id;
+			if (b.play) {
+				setPosition(p, position(p));
+				p.isPlaying = true;
+			}
+			return;
+		}
+		default:
+			notFound();
+	}
+}
+
 export async function demoRequest<T>(fullPath: string, method: string, body?: unknown): Promise<T> {
 	await latency();
 	const url = new URL(fullPath, "https://demo.local/v1");
 	const path = url.pathname.replace(/^\/v1/, "");
-	const cat = demoCatalog();
-	const seg = path.split("/").filter(Boolean);
-	const b = (body ?? {}) as Raw;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const out = (v: any) => v as T;
-
-	if (method === "GET") {
-		if (path === "/me") return out(cat.user);
-		if (path === "/me/top/tracks" || path === "/me/top/artists") {
-			const range = (url.searchParams.get("time_range") ?? "medium_term") as keyof typeof cat.top;
-			const limit = Number(url.searchParams.get("limit") ?? 20);
-			if (path.endsWith("tracks")) return out({ items: cat.top[range].tracks.slice(0, limit).map(trackById) });
-			return out({ items: cat.top[range].artists.slice(0, limit).map((id) => cat.artists.find((a) => a.id === id)) });
-		}
-		if (path === "/me/player/recently-played") return out(recentlyPlayed(Number(url.searchParams.get("limit") ?? 20)));
-		if (path === "/me/playlists") return out(page(cat.playlists.map((p) => p.meta), url, "/me/playlists"));
-		if (seg[0] === "playlists" && seg.length === 2) {
-			const p = cat.playlists.find((x) => x.meta.id === seg[1]) ?? notFound();
-			return out(p.meta);
-		}
-		if (seg[0] === "playlists" && (seg[2] === "items" || seg[2] === "tracks")) {
-			const p = cat.playlists.find((x) => x.meta.id === seg[1]) ?? notFound();
-			const items = p.trackIds.map((id, i) => ({
-				added_at: p.addedAt[i],
-				added_by: { id: p.meta.owner.id },
-				item: trackById(id),
-				track: trackById(id),
-			}));
-			return out(page(items, url, `/playlists/${seg[1]}/${seg[2]}`, 100));
-		}
-		if (path === "/me/tracks") {
-			return out(page(cat.saved.map((s) => ({ added_at: s.addedAt, track: trackById(s.trackId) })), url, "/me/tracks"));
-		}
-		if (path === "/me/albums") {
-			const items = cat.savedAlbums.map((id, i) => ({
-				added_at: new Date(Date.now() - i * 9 * 86_400_000).toISOString(),
-				album: stripAlbum(cat.albums.find((a) => a.id === id)),
-			}));
-			return out(page(items, url, "/me/albums"));
-		}
-		if (path === "/me/following") {
-			return out({ artists: { items: cat.followed.map((id) => cat.artists.find((a) => a.id === id)), next: null, cursors: {} } });
-		}
-		if (seg[0] === "tracks" && seg.length === 2) return out(trackById(seg[1]) ?? notFound());
-		if (seg[0] === "artists" && seg.length === 2) return out(cat.artists.find((a) => a.id === seg[1]) ?? notFound());
-		if (seg[0] === "artists" && seg[2] === "albums") {
-			const items = cat.albums.filter((a) => a.artists[0].id === seg[1]).map(stripAlbum);
-			return out({ items, total: items.length, next: null });
-		}
-		if (seg[0] === "albums" && seg.length === 2) {
-			const a = cat.albums.find((x) => x.id === seg[1]) ?? notFound();
-			const tracks = (a._trackIds as string[]).map((id) => {
-				const { album: _album, ...rest } = trackById(id);
-				return rest;
-			});
-			return out({ ...stripAlbum(a), tracks: { items: tracks, total: tracks.length, next: null } });
-		}
-		if (path === "/search") {
-			const q = (url.searchParams.get("q") ?? "").toLowerCase().trim();
-			const match = (s: string) => s.toLowerCase().includes(q);
-			return out({
-				tracks: { items: cat.tracks.filter((t) => match(t.name) || t.artists.some((a: Raw) => match(a.name))).slice(0, 10) },
-				artists: { items: cat.artists.filter((a) => match(a.name) || a.genres.some(match)).slice(0, 10) },
-				albums: { items: cat.albums.filter((a) => match(a.name)).slice(0, 10).map(stripAlbum) },
-				playlists: { items: cat.playlists.filter((p) => match(p.meta.name)).map((p) => p.meta).slice(0, 10) },
-			});
-		}
-		if (path === "/me/player") {
-			const p = getPlayer();
-			const t = currentTrack(p);
-			const device = DEVICES.find((d) => d.id === p.deviceId)!;
-			return out({
-				device: { ...device, is_active: true, is_restricted: false, volume_percent: device.supports_volume ? p.volume : null },
-				is_playing: p.isPlaying,
-				progress_ms: Math.min(position(p), t?.duration_ms ?? 0),
-				shuffle_state: p.shuffle,
-				repeat_state: p.repeat,
-				item: t,
-				context: p.contextUri ? { type: p.contextUri.split(":")[1], uri: p.contextUri } : null,
-				actions: { disallows: {} },
-			});
-		}
-		if (path === "/me/player/devices") {
-			const p = getPlayer();
-			return out({ devices: DEVICES.map((d) => ({ ...d, is_active: d.id === p.deviceId, is_restricted: false, volume_percent: p.volume })) });
-		}
-		if (path === "/me/player/queue") {
-			const p = getPlayer();
-			const upcoming = [...p.userQueue, ...p.uris.slice(p.index + 1, p.index + 20)].map(trackByUri).filter(Boolean);
-			return out({ currently_playing: currentTrack(p), queue: upcoming });
-		}
-		return notFound();
-	}
-
-	// Mutations: player
-	const p = getPlayer();
-	const deviceId = url.searchParams.get("device_id");
-	if (deviceId) p.deviceId = deviceId;
-	if (path === "/me/player/play") {
-		if (b.context_uri) {
-			const ctx = String(b.context_uri);
-			const id = ctx.split(":").pop();
-			let ids: string[] = [];
-			if (ctx.includes(":playlist:")) ids = cat.playlists.find((x) => x.meta.id === id)?.trackIds ?? [];
-			else if (ctx.includes(":album:")) ids = cat.albums.find((x) => x.id === id)?._trackIds ?? [];
-			else if (ctx.includes(":artist:")) ids = cat.tracks.filter((t) => t.artists[0].id === id).map((t) => t.id);
-			if (ids.length) {
-				p.uris = ids.map((x) => `spotify:track:${x}`);
-				p.contextUri = ctx;
-				const off = b.offset;
-				p.index = off?.uri ? Math.max(0, p.uris.indexOf(off.uri)) : Number(off?.position ?? 0);
-				if (p.shuffle && !off) p.index = Math.floor(Math.random() * p.uris.length);
-				setPosition(p, Number(b.position_ms ?? 0));
-			}
-		} else if (Array.isArray(b.uris) && b.uris.length) {
-			p.uris = b.uris;
-			p.contextUri = null;
-			const off = b.offset;
-			p.index = off?.uri ? Math.max(0, p.uris.indexOf(off.uri)) : Number(off?.position ?? 0);
-			setPosition(p, Number(b.position_ms ?? 0));
-		} else {
-			setPosition(p, position(p));
-		}
-		p.isPlaying = true;
-		p.anchor = Date.now();
-		return out(undefined);
-	}
-	if (path === "/me/player/pause") {
-		setPosition(p, position(p));
-		p.isPlaying = false;
-		return out(undefined);
-	}
-	if (path === "/me/player/next") {
-		skip(p, 1);
-		return out(undefined);
-	}
-	if (path === "/me/player/previous") {
-		if (position(p) > 3000) setPosition(p, 0);
-		else skip(p, -1);
-		return out(undefined);
-	}
-	if (path === "/me/player/seek") {
-		setPosition(p, Number(url.searchParams.get("position_ms") ?? 0));
-		return out(undefined);
-	}
-	if (path === "/me/player/shuffle") {
-		p.shuffle = url.searchParams.get("state") === "true";
-		return out(undefined);
-	}
-	if (path === "/me/player/repeat") {
-		const s = url.searchParams.get("state");
-		p.repeat = s === "track" || s === "context" ? s : "off";
-		return out(undefined);
-	}
-	if (path === "/me/player/volume") {
-		p.volume = Number(url.searchParams.get("volume_percent") ?? p.volume);
-		return out(undefined);
-	}
-	if (path === "/me/player/queue") {
-		const uri = url.searchParams.get("uri");
-		if (uri) p.userQueue.push(uri);
-		return out(undefined);
-	}
-	if (path === "/me/player") {
-		const id = b.device_ids?.[0];
-		if (id) p.deviceId = id;
-		if (b.play) {
-			setPosition(p, position(p));
-			p.isPlaying = true;
-		}
-		return out(undefined);
-	}
-	return notFound();
+	if (method === "GET") return demoGet(url, path, path.split("/").filter(Boolean)) as T;
+	demoCommand(url, path, body ?? {});
+	return undefined as T;
 }
 
 /** Test helper: reset the simulated player. */

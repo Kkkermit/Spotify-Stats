@@ -19,12 +19,10 @@ import type {
 	User,
 } from "./types";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw Spotify JSON; the normalisers check every field
 type Raw = any;
 
 const compact = <T>(arr: (T | null | undefined)[]): T[] => arr.filter((x): x is T => x != null);
-
-/* ---------------- Profile & top items ---------------- */
 
 export async function getMe(): Promise<User> {
 	return N.user(await spotify("/me"));
@@ -47,15 +45,13 @@ export async function getRecentlyPlayed(options: { after?: number; limit?: numbe
 	return compact((data?.items ?? []).map(N.recentPlay));
 }
 
-/* ---------------- Library ---------------- */
-
 export async function getMyPlaylists(): Promise<Playlist[]> {
 	const { items } = await collectPages<Raw>("/me/playlists?limit=50", { max: 2000 });
 	return items.filter(Boolean).map(N.playlist);
 }
 
 export async function getPlaylist(id: string): Promise<Playlist> {
-	return N.playlist(await spotify(`/playlists/${encodeURIComponent(id)}`, { query: { fields: undefined } }));
+	return N.playlist(await spotify(`/playlists/${encodeURIComponent(id)}`));
 }
 
 /**
@@ -73,14 +69,11 @@ export async function getPlaylistItems(
 			max: options.max ?? 10_000,
 			onPage: options.onProgress,
 		});
-	let result;
-	try {
-		result = await run(`/playlists/${safeId}/items`);
-	} catch (err) {
-		if (err instanceof SpotifyError && err.status === 404) result = await run(`/playlists/${safeId}/tracks`);
-		else throw err;
-	}
-	return compact(result.items.map(N.playlistItem));
+	const { items } = await run(`/playlists/${safeId}/items`).catch((err: unknown) => {
+		if (err instanceof SpotifyError && err.status === 404) return run(`/playlists/${safeId}/tracks`);
+		throw err;
+	});
+	return compact(items.map(N.playlistItem));
 }
 
 export async function getSavedTracks(
@@ -117,8 +110,6 @@ export async function getFollowedArtists(): Promise<Artist[]> {
 	return out;
 }
 
-/* ---------------- Catalog ---------------- */
-
 export async function getTrack(id: string): Promise<Track | null> {
 	return N.track(await spotify(`/tracks/${encodeURIComponent(id)}`));
 }
@@ -134,8 +125,9 @@ export async function getArtistAlbums(id: string): Promise<AlbumRef[]> {
 	for (const limit of [10, 5]) {
 		try {
 			const { items } = await collectPages<Raw>(`${base}&limit=${limit}`, { max: 50 });
-			const seen = new Set<string>();
-			return items.map(N.albumRef).filter((a) => a.id && !seen.has(a.id) && seen.add(a.id));
+			const albums = new Map<string, AlbumRef>();
+			for (const album of items.map(N.albumRef)) if (album.id && !albums.has(album.id)) albums.set(album.id, album);
+			return [...albums.values()];
 		} catch (err) {
 			if (!(err instanceof SpotifyError && err.status === 400 && /limit/i.test(err.message))) throw err;
 		}
@@ -157,8 +149,6 @@ export async function search(q: string, signal?: AbortSignal): Promise<SearchRes
 		playlists: (data?.playlists?.items ?? []).filter(Boolean).map(N.playlist),
 	};
 }
-
-/* ---------------- Player ---------------- */
 
 export async function getPlaybackState(): Promise<PlaybackState | null> {
 	const data = await spotify<Raw>("/me/player", { query: { additional_types: "track,episode" } });

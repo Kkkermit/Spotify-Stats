@@ -4,8 +4,11 @@
  * copyrighted content and needs no network.
  */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw Spotify JSON shapes
 type Raw = any;
+
+/** The catalogue's "today", so dates in it never change between runs. */
+const DEMO_NOW = Date.UTC(2026, 10, 27, 18, 30);
 
 export function mulberry32(seed: number) {
 	let a = seed >>> 0;
@@ -26,7 +29,7 @@ const TITLE_A = ["Running", "Falling", "Dancing", "Waiting", "Burning", "Driftin
 const TITLE_B = ["Lights", "Home", "Gold", "Rain", "Static", "Stars", "Slow", "Forever", "Tonight", "Away", "Again", "Blue", "Fire", "Daylight", "Water", "Echoes", "Signals", "Nowhere", "Overtime", "Satellite"];
 const TITLE_SOLO = ["Afterglow", "Paper Planes", "Undertow", "Glasshouse", "Kerosene", "Low Tide", "Polaroid", "Heatwave", "Northbound", "Soft Machine", "Overpass", "Moonlit", "Wildflower", "Night Bus", "Basement Tapes", "Skylines", "Cold Coffee", "Satellite Hearts", "Velvet Room", "Ferris Wheel", "Static Bloom", "Orange Sky", "Thunderhead", "Mirrorball", "Sunday Light", "Slow Motion", "Seventeen", "Highway Hymn", "Cherry Cola", "Lighthouse"];
 const ALBUM_WORDS = ["Chapters", "Tapes", "Sessions", "Season", "Diaries", "Postcards", "Hours", "Weather", "Rooms", "Maps", "Fever", "Bloom", "Signals", "Archive", "Blueprints"];
-export const GENRES = ["indie pop", "synthwave", "alt rock", "neo soul", "lo-fi beats", "uk garage", "deep house", "dream pop", "hip hop", "afrobeats", "jazz fusion", "drum and bass", "folk", "electropop", "post-punk", "r&b", "ambient", "math rock", "city pop", "trip hop"];
+const GENRES = ["indie pop", "synthwave", "alt rock", "neo soul", "lo-fi beats", "uk garage", "deep house", "dream pop", "hip hop", "afrobeats", "jazz fusion", "drum and bass", "folk", "electropop", "post-punk", "r&b", "ambient", "math rock", "city pop", "trip hop"];
 const PLAYLIST_NAMES = [
 	["Late Night Drive", "Neon highways and slow city lights."],
 	["Focus Flow", "Instrumentals to get deep work done."],
@@ -54,7 +57,7 @@ function makeId(rng: () => number): string {
 }
 
 /** Abstract generated cover art. */
-export function coverArt(seed: number, shape: "square" | "portrait" = "square"): string {
+function coverArt(seed: number, shape: "square" | "portrait" = "square"): string {
 	const rng = mulberry32(seed * 7919 + 17);
 	const h1 = Math.floor(rng() * 360);
 	const h2 = (h1 + 40 + Math.floor(rng() * 140)) % 360;
@@ -221,8 +224,7 @@ export function demoCatalog(): DemoCatalog {
 	const medium = rankWithNoise(0.45, 22);
 	const long = rankWithNoise(0.2, 33);
 
-	const now = Date.UTC(2026, 10, 27, 18, 30);
-	const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+	const iso = (msAgo: number) => new Date(DEMO_NOW - msAgo).toISOString();
 	const day = 86_400_000;
 
 	const playlists = PLAYLIST_NAMES.map(([name, description], i) => {
@@ -291,5 +293,3 @@ export function demoCatalog(): DemoCatalog {
 	};
 	return cached;
 }
-
-export const DEMO_NOW = Date.UTC(2026, 10, 27, 18, 30);

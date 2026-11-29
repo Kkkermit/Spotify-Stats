@@ -1,8 +1,8 @@
 /**
  * Domain types used across the app. Raw Spotify responses are normalised into these
- * (see normalize.ts) so the UI never depends on fields Spotify may remove. Since the
- * February 2026 Development Mode changes, popularity, followers, user country/product,
- * album label etc. can be missing, so every such field is nullable here.
+ * (normalize.ts) so the UI never depends on fields Spotify may remove: since the February
+ * 2026 Development Mode changes, popularity, followers, user country/product, album label
+ * and more can be missing, so every such field is nullable.
  */
 
 export interface SpotifyImage {
@@ -151,10 +151,4 @@ export interface SearchResults {
 	artists: Artist[];
 	albums: AlbumRef[];
 	playlists: Playlist[];
-}
-
-export interface Page<T> {
-	items: T[];
-	total: number;
-	next: string | null;
 }

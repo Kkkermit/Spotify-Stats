@@ -12,6 +12,12 @@ const SDK_URL = "https://sdk.scdn.co/spotify-player.js";
 let sdkPromise: Promise<void> | null = null;
 let instance: Spotify.Player | null = null;
 
+interface StartAttempt {
+	/** Ends the wait for the SDK's "ready" event. */
+	abandon?: () => void;
+}
+let starting: StartAttempt | null = null;
+
 function loadSdk(): Promise<void> {
 	sdkPromise ??= new Promise<void>((resolve, reject) => {
 		if (window.Spotify) return resolve();
@@ -35,10 +41,16 @@ export async function startWebPlayer(): Promise<void> {
 		return;
 	}
 	stopWebPlayer();
+	const attempt: StartAttempt = {};
+	starting = attempt;
+	// A stop (sign-out) or a second start takes over; this one then leaves the player state alone.
+	const superseded = () => starting !== attempt;
 	usePlayer.setState({ webPlayerStatus: "starting", webPlayerError: null });
 	try {
 		await loadSdk();
+		if (superseded()) return;
 		const deviceId = await new Promise<string>((resolve, reject) => {
+			attempt.abandon = () => reject(new Error("The web player was stopped."));
 			const player = new window.Spotify.Player({
 				name: "Statsify",
 				// After sign-out there is no token; the SDK just stays unauthenticated.
@@ -50,25 +62,35 @@ export async function startWebPlayer(): Promise<void> {
 			player.addListener("initialization_error", fail("This window can't play protected audio (no DRM support). Use the Spotify app as the output instead."));
 			player.addListener("authentication_error", fail("Spotify rejected the session. Sign out and in again."));
 			player.addListener("account_error", fail("In-app playback needs Spotify Premium."));
-			player.addListener("not_ready", () => usePlayer.setState({ webPlayerStatus: "off", webDeviceId: null }));
+			player.addListener("not_ready", () => {
+				if (instance === player) usePlayer.setState({ webPlayerStatus: "off", webDeviceId: null });
+			});
 			player.addListener("player_state_changed", () => void usePlayer.getState().refresh());
 			void player.connect().then((ok) => {
 				if (!ok) reject(new Error("Couldn't connect Spotify's web player."));
 			});
 			instance = player;
 		});
+		if (superseded()) return;
 		usePlayer.setState({ webDeviceId: deviceId, webPlayerStatus: "ready" });
 		await transferPlayback(deviceId, false);
+		if (superseded()) return;
 		await usePlayer.getState().refresh();
 	} catch (err) {
+		if (superseded()) return;
 		instance?.disconnect();
 		instance = null;
-		usePlayer.setState({ webPlayerStatus: "unsupported", webPlayerError: (err as Error).message });
+		usePlayer.setState({ webPlayerStatus: "unsupported", webPlayerError: err instanceof Error ? err.message : String(err) });
 		throw err;
+	} finally {
+		if (starting === attempt) starting = null;
 	}
 }
 
 export function stopWebPlayer(): void {
+	const pending = starting;
+	starting = null;
+	pending?.abandon?.();
 	instance?.disconnect();
 	instance = null;
 	usePlayer.setState({ webPlayerStatus: "off", webDeviceId: null });

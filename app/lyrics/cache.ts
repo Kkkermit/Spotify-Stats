@@ -45,7 +45,7 @@ export function isLyricsRecord(v: unknown): v is LyricsRecord {
 		typeof r.instrumental === "boolean" &&
 		optionalText(r.plainLyrics, LIMITS.chars) &&
 		optionalText(r.syncedLyrics, LIMITS.chars) &&
-		optionalText(r.lyricsfile, 500_000) &&
+		optionalText(r.lyricsfile, LIMITS.lyricsfileChars) &&
 		(r.source === "lrclib" || r.source === "demo")
 	);
 }

@@ -18,7 +18,6 @@ const CLIENT = `Statsify ${__APP_VERSION__} (${REPO_URL})`;
 const TIMEOUT_MS = 10_000;
 /** Search returns at most 20 records; a few hundred KB is already generous. */
 const MAX_BODY = 2_000_000;
-const MAX_LYRICSFILE = 500_000;
 /** Synced lyrics for a different-length version of a song would be out of time. */
 const SEARCH_DURATION_TOLERANCE_S = 3;
 
@@ -55,7 +54,7 @@ const text = (v: unknown, max: number): string | null => (typeof v === "string" 
 export function normalizeRecord(raw: unknown): Candidate | null {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
 	const r = raw as Record<string, unknown>;
-	const lyricsfile = text(r.lyricsfile, MAX_LYRICSFILE);
+	const lyricsfile = text(r.lyricsfile, LIMITS.lyricsfileChars);
 	// Bounded indentation: an unbounded \s* here could be made to backtrack for a very long time.
 	const wordSync = r.hasWordSync === true || (lyricsfile !== null && /\n[ \t]{0,40}words:/.test(lyricsfile));
 	return {

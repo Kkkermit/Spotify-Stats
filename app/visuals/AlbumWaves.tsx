@@ -85,7 +85,7 @@ const FRAME_MS: Record<WaveMotion, number> = { flow: 1000 / 24, drift: 1000 / 12
 const SCALE = 6;
 const MAX_WIDTH = 360;
 
-function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
+function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
 	const shader = gl.createShader(type);
 	if (!shader) return null;
 	gl.shaderSource(shader, src);
@@ -93,17 +93,26 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
 	return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
 }
 
-function setup(canvas: HTMLCanvasElement) {
+/** Frees the GPU context now rather than at garbage collection; browsers allow only a few at once. */
+function releaseContext(gl: WebGLRenderingContext): void {
+	gl.getExtension("WEBGL_lose_context")?.loseContext();
+}
+
+function createRenderer(canvas: HTMLCanvasElement) {
 	const gl = canvas.getContext("webgl", { antialias: false, depth: false, stencil: false, alpha: false, powerPreference: "low-power", preserveDrawingBuffer: false });
 	if (!gl) return null;
-	const vs = compile(gl, gl.VERTEX_SHADER, VERT);
-	const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
+	const vs = compileShader(gl, gl.VERTEX_SHADER, VERT);
+	const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
 	const program = gl.createProgram();
-	if (!vs || !fs || !program) return null;
-	gl.attachShader(program, vs);
-	gl.attachShader(program, fs);
-	gl.linkProgram(program);
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+	if (vs && fs && program) {
+		gl.attachShader(program, vs);
+		gl.attachShader(program, fs);
+		gl.linkProgram(program);
+	}
+	if (!vs || !fs || !program || !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+		releaseContext(gl);
+		return null;
+	}
 	gl.useProgram(program);
 	const buffer = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -122,10 +131,9 @@ let webglSupport: boolean | null = null;
 function supportsWebGL(): boolean {
 	if (webglSupport === null) {
 		try {
-			const probe = document.createElement("canvas");
-			const gl = probe.getContext("webgl");
+			const gl = document.createElement("canvas").getContext("webgl");
 			webglSupport = Boolean(gl);
-			gl?.getExtension("WEBGL_lose_context")?.loseContext();
+			if (gl) releaseContext(gl);
 		} catch {
 			webglSupport = false;
 		}
@@ -166,7 +174,7 @@ export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors
 		const canvas = document.createElement("canvas");
 		canvas.className = "block size-full";
 		host.appendChild(canvas);
-		const ctx = setup(canvas);
+		const ctx = createRenderer(canvas);
 		if (!ctx) {
 			// WebGL is there but the shader didn't build: use the CSS version from now on.
 			canvas.remove();
@@ -267,7 +275,7 @@ export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors
 			ro?.disconnect();
 			document.removeEventListener("visibilitychange", onVisible);
 			canvas.removeEventListener("webglcontextlost", onLost);
-			gl.getExtension("WEBGL_lose_context")?.loseContext();
+			releaseContext(gl);
 			canvas.remove();
 		};
 	}, [renderer]);

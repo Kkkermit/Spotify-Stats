@@ -1,13 +1,13 @@
 /**
  * Developer log: everything the app does, for troubleshooting (right-click → Developer log).
  *
- * Captures errors (uncaught, promise rejections, console.error/warn), console output, every
- * network request (method, endpoint, status, timing, request and response data), desktop
- * commands (Tauri IPC), navigation and app events. Kept in memory only (cleared on reload),
- * capped in size, and never sent anywhere; Export saves it to a file you choose to share.
+ * Captures errors, console output, network requests, desktop commands (Tauri IPC), navigation
+ * and app events. Kept in memory only (cleared on reload), capped in size, and never sent
+ * anywhere; Export saves it to a file the user chooses to share.
  *
- * Secrets never enter the log: access/refresh tokens, authorisation codes, PKCE verifiers and
- * Authorization headers are masked, in URLs, bodies and data alike.
+ * Because exports get shared, secrets never enter the log: access/refresh tokens, authorisation
+ * codes, OAuth state, PKCE verifiers and Authorization headers are masked in messages, URLs,
+ * bodies and data alike, whether they arrive as fields or inside free text.
  */
 import { create } from "zustand";
 
@@ -34,6 +34,10 @@ const MAX_ENTRIES = 1500;
 /** Rough cap on the log's size in memory (serialized characters). */
 const MAX_CHARS = 6_000_000;
 const MAX_DATA_CHARS = 8_000;
+const MAX_MESSAGE_CHARS = 2_000;
+/** Text past this point is never shown, so it isn't scanned for secrets either. */
+const MAX_SCAN_CHARS = 100_000;
+const MASK = "•••";
 
 interface Limits {
 	string: number;
@@ -47,8 +51,12 @@ const LEVELS: Limits[] = [
 	{ string: 80, items: 3, depth: 4 },
 ];
 
-const SECRET_KEY = /^(access_token|refresh_token|id_token|token|code|code_verifier|client_secret|authorization|password|verifier|state|cookie|set-cookie)$/i;
-const SECRET_PARAMS = ["code", "state", "access_token", "refresh_token", "code_verifier", "client_secret", "token"];
+/**
+ * Names of fields and parameters that hold secrets, snake_case or camelCase. `expectedState` is
+ * the OAuth state handed to the desktop sign-in listener.
+ */
+const SECRET_KEY =
+	/^(?:(?:access|refresh|id)_?token|token|code|(?:code_?)?verifier|client_?secret|authorization|password|(?:expected_?)?state|cookie|set-cookie)$/i;
 
 let nextId = 1;
 let entries: LogEntry[] = [];
@@ -71,100 +79,122 @@ function notify() {
 	else setTimeout(run, 16);
 }
 
-/** Mask secrets in a URL's query string (and keep it short). */
+/**
+ * Mask secrets inside free text: bearer tokens, `key=value` URL and form parameters, and
+ * `"key": "value"` JSON fields. The patterns are linear, so crafted text can't stall them.
+ */
+export function redactText(text: string): string {
+	return text
+		.replace(/\bBearer\s+[^\s"',;]+/gi, `Bearer ${MASK}`)
+		.replace(/(^|[?&#])([\w-]+)=[^&#\s"'<>]*/g, (match, sep: string, key: string) => (SECRET_KEY.test(key) ? `${sep}${key}=${MASK}` : match))
+		.replace(/"([\w-]+)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g, (match, key: string, colon: string) => (SECRET_KEY.test(key) ? `"${key}"${colon}"${MASK}"` : match));
+}
+
+const redactHead = (text: string) => redactText(text.length > MAX_SCAN_CHARS ? text.slice(0, MAX_SCAN_CHARS) : text);
+
+/** Mask secrets in a URL (or in the whole text, if it doesn't parse) and keep it short. */
 export function redactUrl(url: string): string {
+	let out = url;
 	try {
 		const u = new URL(url, "http://local.invalid");
-		for (const p of SECRET_PARAMS) if (u.searchParams.has(p)) u.searchParams.set(p, "•••");
-		const out = u.origin === "http://local.invalid" ? `${u.pathname}${u.search}` : u.toString();
-		return out.length > 500 ? `${out.slice(0, 500)}…` : out;
+		for (const key of new Set(u.searchParams.keys())) if (SECRET_KEY.test(key)) u.searchParams.set(key, MASK);
+		out = u.origin === "http://local.invalid" ? `${u.pathname}${u.search}` : u.toString();
 	} catch {
-		return url.slice(0, 500);
+		// Not a URL after all: it is masked as plain text below.
 	}
+	// Also covers fragments (#access_token=…) and turns the percent-encoded mask back into dots.
+	out = redactHead(out);
+	return out.length > 500 ? `${out.slice(0, 500)}…` : out;
 }
+
+/** Null, undefined and booleans reveal nothing, and keep fields like `authorization: undefined` readable. */
+const isSecretField = (key: string, value: unknown) => SECRET_KEY.test(key) && value != null && typeof value !== "boolean";
 
 /**
  * A copy that is safe and small enough to keep: secrets masked, strings and lists shortened,
- * binary data summarised, depth limited.
+ * binary data summarised, depth limited. `ancestors` holds the objects being copied above this
+ * one, so a real loop is cut while a value that merely appears twice is copied both times.
  */
-export function sanitize(value: unknown, depth = 0, seen = new WeakSet<object>(), limits: Limits = LEVELS[0]): unknown {
+export function sanitize(value: unknown, depth = 0, ancestors = new WeakSet<object>(), limits: Limits = LEVELS[0]): unknown {
 	if (value == null || typeof value === "number" || typeof value === "boolean") return value;
 	if (typeof value === "string") {
-		if (/^Bearer\s+\S+/i.test(value)) return "Bearer •••";
-		return value.length > limits.string ? `${value.slice(0, limits.string)}… (${value.length} chars)` : value;
+		const text = redactHead(value);
+		return text.length > limits.string ? `${text.slice(0, limits.string)}… (${value.length} chars)` : text;
 	}
 	if (typeof value === "bigint") return String(value);
 	if (typeof value === "function" || typeof value === "symbol") return undefined;
-	if (value instanceof Error) return { name: value.name, message: value.message, stack: value.stack?.split("\n").slice(0, 12).join("\n") };
+	if (value instanceof Error) {
+		const stack = value.stack?.split("\n").slice(0, 12).join("\n");
+		return { name: value.name, message: redactHead(value.message), stack: stack === undefined ? undefined : redactHead(stack) };
+	}
 	if (value instanceof ArrayBuffer) return `[binary, ${value.byteLength} bytes]`;
 	if (ArrayBuffer.isView(value)) return `[${value.constructor.name}, ${value.byteLength} bytes]`;
 	if (typeof URLSearchParams !== "undefined" && value instanceof URLSearchParams) {
-		const o: Record<string, string> = {};
-		value.forEach((v, k) => (o[k] = SECRET_KEY.test(k) ? "•••" : v));
+		const o: Record<string, unknown> = {};
+		value.forEach((v, k) => (o[k] = SECRET_KEY.test(k) ? MASK : sanitize(v, depth + 1, ancestors, limits)));
 		return o;
 	}
 	if (typeof value !== "object") return String(value);
-	if (seen.has(value)) return "[circular]";
+	if (ancestors.has(value)) return "[circular]";
 	if (depth >= limits.depth) return Array.isArray(value) ? `[${value.length} items]` : "{…}";
-	seen.add(value);
+	ancestors.add(value);
+	let out: unknown;
 	if (Array.isArray(value)) {
-		const head = value.slice(0, limits.items).map((v) => sanitize(v, depth + 1, seen, limits));
-		return value.length > limits.items ? [...head, `… ${value.length - limits.items} more`] : head;
-	}
-	const out: Record<string, unknown> = {};
-	let n = 0;
-	for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-		if (n++ >= 60) {
-			out["…"] = "more fields";
-			break;
+		const head = value.slice(0, limits.items).map((v) => sanitize(v, depth + 1, ancestors, limits));
+		out = value.length > limits.items ? [...head, `… ${value.length - limits.items} more`] : head;
+	} else {
+		const fields: Record<string, unknown> = {};
+		let n = 0;
+		for (const [k, v] of Object.entries(value)) {
+			if (n++ >= 60) {
+				fields["…"] = "more fields";
+				break;
+			}
+			fields[k] = isSecretField(k, v) ? MASK : sanitize(v, depth + 1, ancestors, limits);
 		}
-		out[k] = SECRET_KEY.test(k) && (typeof v === "string" || typeof v === "number") ? "•••" : sanitize(v, depth + 1, seen, limits);
+		out = fields;
 	}
+	ancestors.delete(value);
 	return out;
 }
 
-function measure(e: LogEntry): number {
+function jsonLength(v: unknown): number {
 	try {
-		return JSON.stringify(e).length;
+		return (JSON.stringify(v) ?? "").length;
 	} catch {
-		return 1_000;
+		return Number.POSITIVE_INFINITY;
 	}
 }
 
-/** Add an entry. Data is sanitized and size-capped here, so callers can pass anything. */
-export function log(entry: Omit<LogEntry, "id" | "t"> & { t?: number }): void {
-	let data: unknown = undefined;
-	if (entry.data !== undefined) {
-		const size = (v: unknown) => {
-			try {
-				return (JSON.stringify(v) ?? "").length;
-			} catch {
-				return Number.POSITIVE_INFINITY;
-			}
-		};
-		for (const limits of LEVELS) {
-			data = sanitize(entry.data, 0, new WeakSet(), limits);
-			if (size(data) <= MAX_DATA_CHARS) break;
-		}
-		if (size(data) > MAX_DATA_CHARS) {
-			let text: string;
-			try {
-				text = JSON.stringify(data) ?? "";
-			} catch {
-				text = String(data);
-			}
-			data = `${text.slice(0, MAX_DATA_CHARS)}… (${text.length} chars, shortened)`;
-		}
+/** Sanitized data that fits MAX_DATA_CHARS: shrunk level by level, and as a last resort cut as text. */
+function compactData(data: unknown): unknown {
+	let out: unknown;
+	for (const limits of LEVELS) {
+		out = sanitize(data, 0, new WeakSet(), limits);
+		if (jsonLength(out) <= MAX_DATA_CHARS) return out;
 	}
+	let text: string;
+	try {
+		text = JSON.stringify(out) ?? "";
+	} catch {
+		text = String(out);
+	}
+	return `${text.slice(0, MAX_DATA_CHARS)}… (${text.length} chars, shortened)`;
+}
+
+/** Add an entry. Text and data are sanitized and size-capped here, so callers can pass anything. */
+export function log(entry: Omit<LogEntry, "id" | "t"> & { t?: number }): void {
+	const message = redactHead(entry.message);
 	const e: LogEntry = {
 		...entry,
 		id: nextId++,
 		t: entry.t ?? Date.now(),
-		message: entry.message.length > 2_000 ? `${entry.message.slice(0, 2_000)}…` : entry.message,
+		message: message.length > MAX_MESSAGE_CHARS ? `${message.slice(0, MAX_MESSAGE_CHARS)}…` : message,
 		url: entry.url ? redactUrl(entry.url) : undefined,
-		data,
+		data: entry.data === undefined ? undefined : compactData(entry.data),
 	};
-	const size = measure(e);
+	const measured = jsonLength(e);
+	const size = Number.isFinite(measured) ? measured : 1_000;
 	entries.push(e);
 	sizes.set(e.id, size);
 	chars += size;
@@ -205,10 +235,6 @@ export function devlogVersion(): number {
 	return version;
 }
 
-/* ------------------------------------------------------------------ */
-/* Capture                                                             */
-/* ------------------------------------------------------------------ */
-
 function describeArgs(args: unknown[]): { message: string; data?: unknown } {
 	const parts: string[] = [];
 	const extra: unknown[] = [];
@@ -247,7 +273,7 @@ async function bodyPreview(response: Response): Promise<unknown> {
 		try {
 			return JSON.parse(text);
 		} catch {
-			/* fall through */
+			// Not JSON after all: keep it as text.
 		}
 	}
 	return text;
@@ -318,7 +344,7 @@ export function installDevlog(): void {
 	if (installed || typeof window === "undefined") return;
 	installed = true;
 
-	// Console: everything still prints as before; a copy is kept here.
+	// Console output still prints; a copy is kept here.
 	const levels = [
 		["error", "error"],
 		["warn", "warn"],
@@ -386,7 +412,7 @@ export function installDevlog(): void {
 			return response;
 		} catch (err) {
 			const ms = Math.round(performance.now() - started);
-			const aborted = (err as Error)?.name === "AbortError";
+			const aborted = typeof err === "object" && err !== null && "name" in err && err.name === "AbortError";
 			log({
 				kind: aborted ? "debug" : "api",
 				source,
@@ -402,10 +428,6 @@ export function installDevlog(): void {
 		}
 	};
 }
-
-/* ------------------------------------------------------------------ */
-/* Panel state                                                         */
-/* ------------------------------------------------------------------ */
 
 export type DevlogTab = "all" | "errors" | "network" | "desktop" | "events" | "console" | "system";
 

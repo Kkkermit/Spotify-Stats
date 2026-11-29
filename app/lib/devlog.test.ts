@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDevlog, getDevlog, installDevlog, log, redactUrl, sanitize, tauriIpcCommand, useDevlogUI } from "./devlog";
+import { clearDevlog, getDevlog, installDevlog, log, redactText, redactUrl, sanitize, tauriIpcCommand, useDevlogUI } from "./devlog";
 import { toast, useToasts } from "./notify";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -24,6 +24,48 @@ describe("keeping secrets out", () => {
 		expect(text).not.toMatch(/BQD123|AQB456|abc\.def/);
 		expect(text).toContain("•••");
 		expect(sanitize(new URLSearchParams("grant_type=refresh_token&refresh_token=AQB&client_id=c"))).toEqual({ grant_type: "refresh_token", refresh_token: "•••", client_id: "c" });
+	});
+
+	it("masks camelCase secret fields and the desktop sign-in state", () => {
+		// platform.ts logs every desktop command with its arguments, oauth_listen's included.
+		const text = JSON.stringify(sanitize({ accessToken: "BQD1", refreshToken: "AQB2", codeVerifier: "ver3", clientSecret: "sec4", args: { port: 43821, expectedState: "st5" } }));
+		expect(text).not.toMatch(/BQD1|AQB2|ver3|sec4|st5/);
+		expect(text).toContain("43821");
+	});
+
+	it("masks a secret field whatever its value holds", () => {
+		const text = JSON.stringify(sanitize({ token: ["abc1"], code: { value: "abc2" }, authorization: undefined, state: false }));
+		expect(text).not.toMatch(/abc1|abc2/);
+		expect(sanitize({ state: false })).toEqual({ state: false });
+	});
+
+	it("masks secrets inside free text: strings, error messages, fragments and unparseable URLs", () => {
+		const text = JSON.stringify(
+			sanitize({
+				note: "Redirected to http://127.0.0.1:43821/callback?code=AQD1&state=st2",
+				header: "Authorization: Bearer BQD3",
+				body: '{"access_token": "BQD4", "expires_in": 3600}',
+				error: new Error("Token request failed: grant_type=authorization_code&code=AQD5&code_verifier=ver6"),
+			}),
+		);
+		expect(text).not.toMatch(/AQD1|st2|BQD3|BQD4|AQD5|ver6/);
+		expect(text).toContain("expires_in");
+		expect(text).toContain("grant_type=authorization_code");
+		expect(redactUrl("http://[bad?code=AQD7")).not.toContain("AQD7");
+		expect(redactUrl("https://app.example/#access_token=BQD8&token_type=Bearer")).not.toContain("BQD8");
+	});
+
+	it("stays fast on crafted text", () => {
+		for (const text of ["&a".repeat(50_000), `&${"a".repeat(100_000)}`, `"a"${" ".repeat(100_000)}`, `"code":"${"\\".repeat(100_000)}`, `Bearer${" ".repeat(100_000)}x`]) {
+			const started = performance.now();
+			redactText(text);
+			expect(performance.now() - started).toBeLessThan(200);
+		}
+	});
+
+	it("copies a value that appears twice instead of calling it a loop", () => {
+		const shared = { name: "a" };
+		expect(sanitize({ first: shared, second: shared })).toEqual({ first: { name: "a" }, second: { name: "a" } });
 	});
 
 	it("keeps data small: long text, long lists, binary and loops are summarised", () => {
@@ -78,6 +120,14 @@ describe("capturing", () => {
 		expect(err).toMatchObject({ kind: "error", source: "console", message: "Something broke Error: boom" });
 		expect(warn).toMatchObject({ kind: "warn", message: "Careful" });
 		expect(spy).toHaveBeenCalled();
+	});
+
+	it("masks secrets in console messages and toasts", () => {
+		console.warn("No route matches /callback?code=AQDcode&state=st4te");
+		toast("Couldn't refresh", { description: "Header was Bearer BQDtoken", tone: "error" });
+		const text = JSON.stringify(getDevlog().slice(-2));
+		expect(text).not.toMatch(/AQDcode|st4te|BQDtoken/);
+		expect(text).toContain("No route matches /callback?code=•••");
 	});
 
 	it("logs every request with status and timing, without the Authorization header", async () => {

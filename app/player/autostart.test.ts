@@ -237,6 +237,16 @@ describe("startSpotifyHidden", () => {
 		expect(deviceCalls).toHaveLength(3);
 	});
 
+	it("leaves no timers behind once Spotify is online", async () => {
+		const outcome = startSpotifyHidden();
+		await advance(3_000);
+		await expect(outcome).resolves.toHaveProperty("device");
+		// The developer log batches its updates into the next frame.
+		await advance(100);
+		// Each poll's deadline guard used to stay scheduled for the rest of the 25-second wait.
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it("concurrent calls share one attempt", async () => {
 		const a = startSpotifyHidden();
 		const b = startSpotifyHidden();

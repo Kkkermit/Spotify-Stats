@@ -103,52 +103,53 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		lastLocalChange = Date.now();
 		try {
 			await action(undefined);
-			// Polls that started before the server applied this change would show the old state.
+			// Polls that started before Spotify applied this change would show the old state.
 			lastLocalChange = Date.now();
 			if (gen === generation) set({ issue: null });
 			return true;
 		} catch (err) {
-			if (err instanceof SpotifyError && err.code === "no_active_device") {
-				const devices = await get().refreshDevices().catch(() => []);
-				if (gen !== generation) return false;
-				let device = pickDevice(devices, get().webDeviceId);
-				// Nothing on this PC to play on: use this PC if it's online after all, else start
-				// Spotify hidden and use it. A phone or speaker that happens to be online (even one
-				// flagged active) is only the fallback.
-				if (autostart && !isComputer(device) && device?.id !== get().webDeviceId && canAutostart()) {
-					const computer = devices.find((d) => isComputer(d));
-					if (computer) device = computer;
-					else {
-						const waiter = ++launchWaiter;
-						const started = await launchInBackground(gen);
-						// Presses made during the wait share it; only the latest one carries on.
-						if (gen !== generation || waiter !== launchWaiter) return false;
-						if ("device" in started) device = started.device;
-						else if (!device?.id) {
-							reportLaunchFailure(started);
-							return false;
-						}
-					}
-				}
-				if (device?.id) {
-					try {
-						await api.transferPlayback(device.id, false);
-						await action(device.id);
-						if (gen !== generation) return false;
-						// Polls that started before this reached Spotify would show the old state.
-						lastLocalChange = Date.now();
-						set({ issue: null });
-						return true;
-					} catch (retryErr) {
-						if (gen !== generation) return false;
-						return handleError(retryErr);
-					}
-				}
-				set({ issue: "no_device" });
-				return false;
-			}
-			return handleError(err);
+			if (!(err instanceof SpotifyError && err.code === "no_active_device")) return handleError(err);
 		}
+		const device = await retryTarget(gen, autostart);
+		if (device === null) return false;
+		if (!device?.id) {
+			set({ issue: "no_device" });
+			return false;
+		}
+		try {
+			await api.transferPlayback(device.id, false);
+			await action(device.id);
+			if (gen !== generation) return false;
+			lastLocalChange = Date.now();
+			set({ issue: null });
+			return true;
+		} catch (retryErr) {
+			if (gen !== generation) return false;
+			return handleError(retryErr);
+		}
+	}
+
+	/**
+	 * Where to retry a command Spotify found no active device for: undefined when there is
+	 * nowhere to play, null to stop quietly (the session changed, a newer press took over, or a
+	 * failed launch was already reported).
+	 */
+	async function retryTarget(gen: number, autostart: boolean): Promise<Device | undefined | null> {
+		const devices = await get().refreshDevices().catch((): Device[] => []);
+		if (gen !== generation) return null;
+		const device = pickDevice(devices, get().webDeviceId);
+		// Music belongs on this PC: use it if it's online after all, else start Spotify hidden. A
+		// phone or speaker that happens to be online (even one flagged active) is only the fallback.
+		if (!autostart || isComputer(device) || device?.id === get().webDeviceId || !canAutostart()) return device;
+		const computer = devices.find(isComputer);
+		if (computer) return computer;
+		const waiter = ++launchWaiter;
+		const started = await launchInBackground(gen);
+		if (gen !== generation || waiter !== launchWaiter) return null;
+		if ("device" in started) return started.device;
+		if (device?.id) return device;
+		reportLaunchFailure(started);
+		return null;
 	}
 
 	function reportLaunchFailure(started: Exclude<AutostartOutcome, { device: unknown }>) {
@@ -178,7 +179,7 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			else if (err.code === "network") set({ issue: "offline" });
 			else toast("Spotify couldn't do that", { description: err.message, tone: "error" });
 		} else {
-			toast("Something went wrong", { description: (err as Error)?.message, tone: "error" });
+			toast("Something went wrong", { description: err instanceof Error ? err.message : undefined, tone: "error" });
 		}
 		void get().refresh();
 		return false;
@@ -262,9 +263,12 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		seek: async (ms) => {
-			pendingSeek = { ms, at: Date.now(), uri: get().state?.item?.uri ?? null };
-			patch({ progressMs: ms, fetchedAt: Date.now() });
-			await withDevice(() => api.seek(ms));
+			const mine = { ms, at: Date.now(), uri: get().state?.item?.uri ?? null };
+			pendingSeek = mine;
+			patch({ progressMs: ms, fetchedAt: mine.at });
+			const ok = await withDevice(() => api.seek(ms));
+			// Refused: the position Spotify reports is the real one, so stop overriding it.
+			if (!ok && pendingSeek === mine) pendingSeek = null;
 			scheduleRefresh(get);
 		},
 
@@ -322,15 +326,13 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 			scheduleRefresh(get);
 		},
 
-		playContext: async (contextUri, options = {}) => {
-			if (options.shuffle !== undefined) {
+		playContext: async (contextUri, { offsetUri, shuffle } = {}) => {
+			if (shuffle !== undefined) {
 				// Part of "play this", so it may start Spotify; the play below then finds it ready.
-				await withDevice(() => api.setShuffle(options.shuffle!), { autostart: true });
+				await withDevice(() => api.setShuffle(shuffle), { autostart: true });
 			}
-			const ok = await withDevice((deviceId) => api.play({ deviceId, contextUri, offset: options.offsetUri ? { uri: options.offsetUri } : undefined }), {
-				autostart: true,
-			});
-			if (ok) announce(options.shuffle ? "Shuffle playing" : "Playing");
+			const ok = await withDevice((deviceId) => api.play({ deviceId, contextUri, offset: offsetUri ? { uri: offsetUri } : undefined }), { autostart: true });
+			if (ok) announce(shuffle ? "Shuffle playing" : "Playing");
 			scheduleRefresh(get);
 		},
 
@@ -349,11 +351,14 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 		},
 
 		openSpotifyApp: async () => {
+			const gen = generation;
 			await openExternal("spotify:");
 			// Spotify takes a few seconds to register as a Connect device; poll and auto-select it.
 			for (let i = 0; i < 8; i++) {
 				await new Promise((r) => setTimeout(r, 1500));
+				if (gen !== generation) return;
 				const devices = await get().refreshDevices().catch(() => []);
+				if (gen !== generation) return;
 				const device = pickDevice(devices, null);
 				if (device?.id) {
 					await get().transfer(device.id, false);
@@ -365,17 +370,16 @@ export const usePlayer = create<PlayerStore>()((set, get) => {
 
 		startSpotify: async () => {
 			const gen = generation;
-			// Already online on this PC: just use it.
-			const online = (await get().refreshDevices().catch(() => [])).find((d) => isComputer(d));
+			const online = (await get().refreshDevices().catch((): Device[] => [])).find(isComputer);
 			if (gen !== generation) return false;
-			if (online?.id) return get().transfer(online.id, false, online.name);
+			if (online) return get().transfer(online.id, false, online.name);
 			const started = await launchInBackground(gen);
 			if (gen !== generation) return false;
 			if (!("device" in started)) {
 				reportLaunchFailure(started);
 				return false;
 			}
-			return get().transfer(started.device.id!, false, started.device.name);
+			return get().transfer(started.device.id, false, started.device.name);
 		},
 
 		clearIssue: () => set({ issue: null }),

@@ -1,6 +1,8 @@
 export const LIMITS = {
 	/** Longest lyrics text we will parse (real songs are a few KB). */
 	chars: 200_000,
+	/** Longest Lyricsfile: YAML with a timestamp per word runs far longer than the lyrics. */
+	lyricsfileChars: 500_000,
 	lines: 2_000,
 	wordsPerLine: 120,
 } as const;

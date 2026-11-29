@@ -28,7 +28,6 @@ interface Line {
 }
 
 const MAX_DEPTH = 10;
-const MAX_BYTES = 500_000;
 
 function stripComment(text: string): string {
 	const i = text.search(/(^|\s)#/);
@@ -117,12 +116,13 @@ function splitKey(text: string): { key: string; rest: string } | null {
 const isSeqItem = (text: string) => text === "-" || text.startsWith("- ");
 
 export function parseYamlSubset(src: string): YamlValue {
-	if (src.length > MAX_BYTES) throw new Unsupported("too large");
+	if (src.length > LIMITS.lyricsfileChars) throw new Unsupported("too large");
 	const lines: Line[] = [];
 	let seenContent = false;
 	for (const raw of src.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
-		const m = /^( *)(.*)$/.exec(raw)!;
-		const body = m[2].trimEnd();
+		// Not a regex with `.`: that stops at U+2028/U+2029, which YAML 1.2 treats as ordinary text.
+		const indent = raw.search(/[^ ]|$/);
+		const body = raw.slice(indent).trimEnd();
 		if (body.startsWith("\t")) throw new Unsupported("tab indentation");
 		if (body === "---" || body.startsWith("%")) {
 			if (seenContent) break; // a second document: ignore it
@@ -131,7 +131,7 @@ export function parseYamlSubset(src: string): YamlValue {
 		if (body === "...") break;
 		const blank = body === "" || body.startsWith("#");
 		seenContent ||= !blank;
-		lines.push({ indent: m[1].length, text: body, blank });
+		lines.push({ indent, text: body, blank });
 	}
 
 	let i = 0;

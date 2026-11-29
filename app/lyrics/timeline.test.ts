@@ -230,6 +230,13 @@ plain: |
 		expect(items[2].words).toHaveLength(4);
 	});
 
+	it("keeps word timing when the text holds a Unicode line or paragraph separator", () => {
+		const src = "lines:\n  - start_ms: 1000\n    words:\n      - text: \"Hello \"\n        start_ms: 1000\n      - text: world again\n        start_ms: 1500\n";
+		const raw = parseLyricsfile(src);
+		expect(raw?.[0].words?.map((w) => w.start)).toEqual([1000, 1500]);
+		expect(raw?.[0].text).toContain("world again");
+	});
+
 	it("gives up on anything outside the subset, or with bad timing", () => {
 		const bad = [
 			"lines: [1, 2]",

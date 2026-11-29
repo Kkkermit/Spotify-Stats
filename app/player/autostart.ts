@@ -23,7 +23,10 @@ export const AUTOSTART = {
 	cooldownMs: 30_000,
 } as const;
 
-export type AutostartOutcome = { device: Device } | { error: "not_installed" | "failed" | "timeout" | "cancelled"; message?: string };
+/** A device playback can be moved to: it has an id and isn't restricted. */
+type UsableDevice = Device & { id: string };
+
+export type AutostartOutcome = { device: UsableDevice } | { error: "not_installed" | "failed" | "timeout" | "cancelled"; message?: string };
 
 let inFlight: { promise: Promise<AutostartOutcome>; isCancelled: () => boolean } | null = null;
 let lastLaunchAt = 0;
@@ -33,11 +36,20 @@ export function canAutostart(): boolean {
 	return IS_DESKTOP && useAuth.getState().status === "signed-in" && useSettings.getState().startSpotifyHidden;
 }
 
-export function isComputer(d: Device | undefined | null): boolean {
-	return Boolean(d?.id) && !d!.isRestricted && d!.type.toLowerCase() === "computer";
+export function isComputer(d: Device | undefined | null): d is UsableDevice {
+	return Boolean(d && d.id && !d.isRestricted && d.type.toLowerCase() === "computer");
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** `promise`, or `fallback` if it hasn't settled after `ms`. The timer is cleared either way. */
+function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<T>((resolve) => {
+		timer = setTimeout(() => resolve(fallback), ms);
+	});
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
 	if (Date.now() - lastLaunchAt >= AUTOSTART.cooldownMs) {
@@ -52,10 +64,13 @@ async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
 		if (isCancelled()) return { error: "cancelled" };
 		// A request that hangs (or sits out a long rate limit) mustn't hold the wait past its
 		// deadline; each poll gets at least one poll interval.
-		const late = sleep(Math.max(AUTOSTART.pollMs, deadline - Date.now())).then(() => [] as Device[]);
-		const devices = await Promise.race([api.getDevices().catch(() => [] as Device[]), late]);
+		const devices = await within(
+			api.getDevices().catch((): Device[] => []),
+			Math.max(AUTOSTART.pollMs, deadline - Date.now()),
+			[],
+		);
 		if (isCancelled()) return { error: "cancelled" };
-		const device = devices.find((d) => isComputer(d));
+		const device = devices.find(isComputer);
 		if (device) {
 			devlog.info("autostart", `Spotify is online: ${device.name}`);
 			// It's running: if it goes away later, the next Play may start it again at once.

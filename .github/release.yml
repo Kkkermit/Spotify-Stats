@@ -1,0 +1,25 @@
+# Groups the automatically generated release notes by pull-request label. Labels come from
+# .github/labeler.yml (by the files a pull request changes), Dependabot ("dependencies") and the
+# issue templates ("bug", "enhancement"); add or change them on a pull request before releasing.
+changelog:
+  exclude:
+    labels: [skip-changelog, duplicate, invalid, wontfix]
+  categories:
+    - title: New features
+      labels: [enhancement, feature]
+    - title: Bug fixes
+      labels: [bug, fix]
+    - title: Security
+      labels: [security]
+    - title: Accessibility
+      labels: [accessibility]
+    - title: Desktop app
+      labels: [desktop]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Tests, CI and tooling
+      labels: [tests, ci]
+    - title: Other changes
+      labels: ["*"]

@@ -39,6 +39,7 @@
 		"test:coverage": "vitest run --coverage",
 		"e2e": "playwright test",
 		"check": "npm run typecheck && npm run lint && npm run test && npm run build",
+		"version:set": "node scripts/set-version.mjs",
 		"tauri": "tauri",
 		"desktop:dev": "tauri dev",
 		"desktop:build": "tauri build"

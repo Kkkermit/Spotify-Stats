@@ -1,13 +1,24 @@
 name: Desktop app
 
-# Builds the installable desktop app. Every run uploads the installers as downloadable
-# artifacts (Windows .exe/.msi, Linux .deb/.AppImage, macOS .dmg); pushing a tag like v1.0.0
-# also drafts a GitHub Release with them and their SHA-256 checksums.
+# Builds the installable desktop app on Windows, Linux and macOS and uploads the installers as
+# downloadable artifacts of the run (Windows .exe/.msi and a portable .exe, Linux .deb/.AppImage,
+# a macOS .dmg for both Apple silicon and Intel). Runs when the app's code changes, by hand, and
+# from the release workflow, which attaches these files to the GitHub Release.
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main, "feature/**"]
-    tags: ["v*"]
+    paths:
+      - "app/**"
+      - "src-tauri/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - ".github/workflows/desktop.yml"
+  pull_request:
     paths:
       - "app/**"
       - "src-tauri/**"
@@ -22,7 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  # github.workflow is the caller's name when the release workflow runs this, so a release build
+  # and a push build of the same branch don't cancel each other.
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,14 +52,18 @@ jobs:
               src-tauri/target/release/bundle/msi/*.msi
               src-tauri/target/release/spotify-stats.exe
           - name: Linux
+            # The oldest supported Ubuntu, so the .deb and .AppImage run on older distributions too.
             os: ubuntu-22.04
             artifacts: |
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/appimage/*.AppImage
           - name: macOS
             os: macos-latest
+            # One app for Apple silicon and Intel Macs.
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            tauri-args: --target universal-apple-darwin
             artifacts: |
-              src-tauri/target/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     env:
       # Optional: a repository *variable* (not a secret; Client IDs are public) to pre-fill the
@@ -66,39 +83,26 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: ${{ matrix.rust-targets }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
       - run: npm ci
       - name: Build desktop app
-        run: npx tauri build
+        shell: bash
+        env:
+          TAURI_ARGS: ${{ matrix.tauri-args }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          bundles=()
+          # The MSI installer (WiX) only accepts numeric versions, so a pre-release such as
+          # 1.2.0-beta.1 ships with the NSIS installer alone.
+          if [[ "$RUNNER_OS" == Windows && "$version" == *-* ]]; then bundles=(--bundles nsis); fi
+          npx tauri build $TAURI_ARGS "${bundles[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: statsify-${{ runner.os }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
           retention-days: 14
-
-  release:
-    name: Draft GitHub release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          path: artifacts
-      - name: Checksums
-        run: |
-          shopt -s globstar
-          sha256sum artifacts/**/*.* | sed 's#artifacts/[^/]*/##' > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-      - name: Create draft release with installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          shopt -s globstar
-          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft --generate-notes \
-            --title "Statsify ${GITHUB_REF_NAME}" artifacts/**/*.* SHA256SUMS.txt

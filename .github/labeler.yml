@@ -1,0 +1,20 @@
+# Labels a pull request by the files it changes (used by .github/workflows/labeler.yml). The
+# release notes group changes by these labels (.github/release.yml).
+desktop:
+  - changed-files:
+      - any-glob-to-any-file: ["src-tauri/**"]
+
+# Only when every changed file matches one of these, so a feature that also updates
+# its docs or tests is still listed as a feature.
+documentation:
+  - changed-files:
+      - any-glob-to-all-files: ["**/*.md", "docs/**", "LICENSE"]
+
+tests:
+  - changed-files:
+      - any-glob-to-all-files:
+          ["e2e/**", "**/*.test.ts", "**/*.test.tsx", "scripts/setupTests.ts", "src-tauri/tests/**"]
+
+ci:
+  - changed-files:
+      - any-glob-to-all-files: [".github/**", "scripts/**"]

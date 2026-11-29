@@ -1,15 +1,22 @@
 name: CI
 
+# Every check a change must pass: types, lint, unit tests, the production build, end-to-end tests
+# (demo mode at three screen sizes, with axe accessibility checks) and the Rust checks. The
+# release workflow runs it too (workflow_call), so a tag is only released from a green commit.
 on:
   push:
     branches: [main, "feature/**"]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when the release workflow runs this, so its run and the
+  # push run on the same branch don't cancel each other.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,10 +36,25 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Upload the web build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: statsify-web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests (demo mode, 3 screen sizes, axe accessibility)
         run: npm run e2e
+      - name: Upload screenshots of failed end-to-end tests
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   rust:
     name: Desktop shell (Rust)

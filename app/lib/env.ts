@@ -3,8 +3,8 @@
  * and the Client ID is supplied by each user (in-app setup or a local, git-ignored .env).
  */
 
-export const DESKTOP_OAUTH_PORT = 43821;
-export const DESKTOP_REDIRECT_URI = `http://127.0.0.1:${DESKTOP_OAUTH_PORT}/callback`;
+export const DESKTOP_SIGN_IN_PORT = 43821;
+export const DESKTOP_REDIRECT_URI = `http://127.0.0.1:${DESKTOP_SIGN_IN_PORT}/callback`;
 
 export const SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard";
 export const SPOTIFY_DATA_REQUEST_URL = "https://www.spotify.com/account/privacy/";

@@ -13,7 +13,7 @@ import { openEntity } from "../history/sheetStore";
 import { Segmented } from "../ui/Controls";
 import { Notice } from "../ui/Feedback";
 import { Section } from "../ui/Layout";
-import type { HistoryInsightsData } from "./historyInsights";
+import type { HistoryInsightsData } from "./historyInsightsData";
 
 type OpenEntity = (ref: EntityRef) => void;
 

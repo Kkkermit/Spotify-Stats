@@ -8,15 +8,20 @@ describe("file names", () => {
 		const root = process.cwd();
 		const seen = new Map<string, string>();
 		const clashes: string[] = [];
+		const note = (key: string, path: string) => {
+			const other = seen.get(key);
+			if (other && other !== path) clashes.push(`${other} <> ${path}`);
+			else seen.set(key, path);
+		};
 		const walk = (dir: string) => {
 			for (const entry of readdirSync(dir, { withFileTypes: true })) {
 				if (["node_modules", ".git", "target", "dist", "test-results", "playwright-report", "gen"].includes(entry.name)) continue;
-				const path = join(dir, entry.name);
-				const key = relative(root, path).toLowerCase();
-				const other = seen.get(key);
-				if (other) clashes.push(`${other} <> ${relative(root, path)}`);
-				else seen.set(key, relative(root, path));
-				if (entry.isDirectory()) walk(path);
+				const path = relative(root, join(dir, entry.name));
+				note(path.toLowerCase(), path);
+				// Imports leave the extension off, so Foo.tsx and foo.ts are the same module there.
+				const module = path.replace(/\.(tsx?|jsx?)$/, "");
+				if (module !== path) note(`module:${module.toLowerCase()}`, path);
+				if (entry.isDirectory()) walk(join(dir, entry.name));
 			}
 		};
 		for (const dir of ["app", "e2e", "public", "docs", "src-tauri"]) walk(join(root, dir));

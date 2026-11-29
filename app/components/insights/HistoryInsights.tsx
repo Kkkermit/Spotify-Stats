@@ -7,7 +7,7 @@ import { cn } from "../../lib/cn";
 import { openEntity } from "../history/sheetStore";
 import { Segmented } from "../ui/Controls";
 import { EmptyState } from "../ui/Feedback";
-import { historyInsights } from "./historyInsights";
+import { historyInsights } from "./historyInsightsData";
 import {
 	ChartsSection,
 	DiscoverySection,

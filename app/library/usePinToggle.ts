@@ -1,8 +1,5 @@
 import { announce, toast } from "../lib/notify";
-import type { Playlist } from "../spotify/types";
-import { MAX_PINS, useShelf, type Folder } from "./shelf";
-
-type PlaylistLike = Pick<Playlist, "id" | "name" | "images">;
+import { MAX_PINS, useShelf, type Folder, type PlaylistLike } from "./shelf";
 
 /** Pin or unpin, and say what happened (including when the sidebar is already full). */
 export function usePinToggle() {

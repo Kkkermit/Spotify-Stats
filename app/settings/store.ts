@@ -5,7 +5,6 @@ import type { TimeRange } from "../spotify/types";
 import { ACCENT_IDS, DEFAULT_ACCENT_COLOR, normalizeHex, type AccentId } from "./accent";
 
 export type ThemeId = "midnight" | "oled" | "forest" | "light" | "contrast" | "system";
-export type { AccentId };
 export type MotionPref = "system" | "full" | "reduced";
 /** Flowing album-colour background: in full screen only, everywhere, or never. */
 export type AlbumBackground = "fullscreen" | "always" | "off";
@@ -99,7 +98,7 @@ export function sanitizeSettings(raw: unknown): Settings {
 	const d = DEFAULT_SETTINGS;
 	return {
 		theme: pick(r.theme, ["midnight", "oled", "forest", "light", "contrast", "system"], d.theme),
-		// Mint was folded into Teal (emerald) when any colour became possible.
+		// "mint", a preset before custom colours existed, became Teal ("emerald").
 		accent: pick(r.accent === "mint" ? "emerald" : r.accent, ACCENT_IDS, d.accent),
 		accentColor: normalizeHex(r.accentColor) ?? d.accentColor,
 		transparency: bool(r.transparency, d.transparency),
@@ -123,7 +122,10 @@ export function sanitizeSettings(raw: unknown): Settings {
 	};
 }
 
-/** Upgrade settings saved by older versions (v2: Mica is no longer the default window material). */
+/**
+ * Upgrade settings saved by older versions. Version 1 defaulted to Mica, which only tints with
+ * the wallpaper and hides the apps behind the window, so it moves to Clear ("none").
+ */
 export function migrateSettings(persisted: unknown, version: number): Record<string, unknown> {
 	const p = { ...(persisted && typeof persisted === "object" ? (persisted as Record<string, unknown>) : {}) };
 	if (version < 2 && p.desktopEffect === "mica") p.desktopEffect = "none";
@@ -145,8 +147,7 @@ export const useSettings = create<SettingsStore>()(
 		{
 			name: "ss.settings",
 			version: 2,
-			// v2: the default window material became Clear (see-through) instead of Mica, which only
-			// tints with the wallpaper and hides the apps behind the window.
+			// Not yet valid settings: merge() checks every field.
 			migrate: (persisted, version) => migrateSettings(persisted, version) as unknown as SettingsStore,
 			storage: createJSONStorage(() => localStorage),
 			partialize: (s) => {
@@ -166,5 +167,3 @@ export const THEMES: { id: ThemeId; label: string; description: string; swatch: 
 	{ id: "contrast", label: "High contrast", description: "Maximum legibility", swatch: ["#000000", "#ffffff", "#9dff70"] },
 	{ id: "system", label: "Match system", description: "Midnight or Light from your OS", swatch: ["#070707", "#f3f5f1", "#7ed957"] },
 ];
-
-export { ACCENT_PRESETS as ACCENTS } from "./accent";

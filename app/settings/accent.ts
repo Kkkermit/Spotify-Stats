@@ -37,8 +37,6 @@ export function accentColor(accent: AccentId, custom: string): string {
 	return ACCENT_PRESETS.find((p) => p.id === accent)?.color ?? DEFAULT_ACCENT_COLOR;
 }
 
-// ---------- colour maths ----------
-
 /** sRGB channels, 0..1. */
 export type Rgb = [number, number, number];
 
@@ -105,7 +103,7 @@ function oklabToLinear([L, a, b]: Lab): Rgb {
 const inGamut = (lin: Rgb) => lin.every((c) => c >= -1e-4 && c <= 1 + 1e-4);
 
 /** The colour at OKLCH lightness L (0..1), same hue; chroma is reduced if needed to stay in sRGB. */
-export function withLightness(rgb: Rgb, L: number): Rgb {
+function withLightness(rgb: Rgb, L: number): Rgb {
 	const [, a, b] = rgbToOklab(rgb);
 	const target = Math.min(1, Math.max(0, L));
 	let lo = 0;
@@ -122,7 +120,7 @@ export function withLightness(rgb: Rgb, L: number): Rgb {
 	return lin.map((c) => toGamma(Math.min(1, Math.max(0, c)))) as Rgb;
 }
 
-export function lightness(rgb: Rgb): number {
+function lightness(rgb: Rgb): number {
 	return rgbToOklab(rgb)[0];
 }
 
@@ -138,7 +136,7 @@ export function mix(a: Rgb, b: Rgb, t: number): Rgb {
  * The colour, made lighter (or darker) only as much as needed for `min` contrast against every
  * background. Returns it unchanged when it already passes.
  */
-export function ensureContrast(rgb: Rgb, backgrounds: Rgb[], min: number, direction: "lighter" | "darker"): Rgb {
+function ensureContrast(rgb: Rgb, backgrounds: Rgb[], min: number, direction: "lighter" | "darker"): Rgb {
 	// Judged on the colour as it will be written (#rrggbb), so rounding can't tip it under.
 	const passes = (c: Rgb) => backgrounds.every((bg) => contrast(snap(c), bg) >= min);
 	if (passes(rgb)) return rgb;
@@ -160,8 +158,6 @@ export function ensureContrast(rgb: Rgb, backgrounds: Rgb[], min: number, direct
 
 /** Round to the nearest #rrggbb colour. */
 const snap = (c: Rgb): Rgb => c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255) / 255) as Rgb;
-
-// ---------- tokens ----------
 
 export type ResolvedTheme = "midnight" | "oled" | "forest" | "light" | "contrast";
 
@@ -238,6 +234,3 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 		...Object.fromEntries(heat.map((c, i) => [`--heat-${i}`, rgbToHex(c)])),
 	};
 }
-
-/** Every property accentTokens sets, so they can be removed again. */
-export const ACCENT_TOKEN_NAMES = Object.keys(accentTokens(DEFAULT_ACCENT_COLOR, "midnight"));

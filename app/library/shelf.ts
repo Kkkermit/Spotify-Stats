@@ -10,7 +10,7 @@ import { useMe } from "../spotify/queries";
 import type { Playlist } from "../spotify/types";
 
 export const MAX_PINS = 4;
-export const MAX_FOLDERS = 50;
+const MAX_FOLDERS = 50;
 const MAX_NAME = 60;
 
 export interface PinRef {
@@ -31,6 +31,9 @@ export interface PlaylistLabel {
 	image?: string;
 }
 
+/** The parts of a playlist the shelf works with. */
+export type PlaylistLike = Pick<Playlist, "id" | "name" | "images">;
+
 export interface Shelf {
 	pins: PinRef[];
 	folders: Folder[];
@@ -49,12 +52,17 @@ interface Store {
 	renameFolder: (account: string, id: string, name: string) => void;
 	deleteFolder: (account: string, id: string) => void;
 	setInFolder: (account: string, folderId: string, playlistId: string, inFolder: boolean, label?: PlaylistLabel) => void;
-	rememberLabels: (account: string, playlists: Pick<Playlist, "id" | "name" | "images">[]) => void;
+	rememberLabels: (account: string, playlists: PlaylistLike[]) => void;
 }
 
 const samePin = (a: PinRef, b: PinRef) => a.kind === b.kind && a.id === b.id;
 const cleanName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
-const labelOf = (p: Pick<Playlist, "name" | "images">): PlaylistLabel => ({ name: p.name, image: [...p.images].sort((a, b) => (a.width ?? 0) - (b.width ?? 0)).find((i) => (i.width ?? 64) >= 64)?.url ?? p.images[0]?.url });
+
+/** The name, and the smallest picture that is still sharp at sidebar size. */
+function labelOf(p: Pick<Playlist, "name" | "images">): PlaylistLabel {
+	const bySize = [...p.images].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+	return { name: p.name, image: bySize.find((i) => (i.width ?? 64) >= 64)?.url ?? p.images[0]?.url };
+}
 
 function newId(): string {
 	return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
@@ -74,9 +82,9 @@ export function sanitizeShelf(raw: unknown): Shelf {
 	for (const p of Array.isArray(r.pins) ? r.pins : []) {
 		const pin = p as Partial<PinRef>;
 		if (!(pin && (pin.kind === "playlist" || pin.kind === "folder") && str(pin.id, 64))) continue;
-		if (pin.kind === "folder" && !folderIds.has(pin.id)) continue;
-		if (pins.some((x) => samePin(x, pin as PinRef))) continue;
-		if (pins.length < MAX_PINS) pins.push({ kind: pin.kind, id: pin.id });
+		const ref: PinRef = { kind: pin.kind, id: pin.id };
+		if (ref.kind === "folder" && !folderIds.has(ref.id)) continue;
+		if (!pins.some((x) => samePin(x, ref)) && pins.length < MAX_PINS) pins.push(ref);
 	}
 	const labels: Record<string, PlaylistLabel> = {};
 	if (r.labels && typeof r.labels === "object") {
@@ -163,38 +171,42 @@ export const useShelfStore = create<Store>()(
 );
 
 /** Which account's shelf to use: the demo's, the signed-in user's, or none yet. */
-export function useShelfAccount(): string | null {
+function useShelfAccount(): string | null {
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
 	if (status === "demo") return "demo";
 	return status === "signed-in" && me?.id ? `user:${me.id}` : null;
 }
 
-/** The current account's shelf, and its actions bound to that account. */
+/** The current account's shelf, and its actions bound to that account (no-ops until there is one). */
 export function useShelf() {
 	const account = useShelfAccount();
 	const shelf = useShelfStore((s) => (account ? s.byAccount[account] : undefined)) ?? EMPTY;
 	const store = useShelfStore.getState();
-	const a = account ?? "";
+	const forAccount = <R>(action: (account: string) => R, fallback: R): R => (account ? action(account) : fallback);
 	return {
 		account,
 		...shelf,
 		isPinned: (pin: PinRef) => shelf.pins.some((p) => samePin(p, pin)),
 		foldersWith: (playlistId: string) => shelf.folders.filter((f) => f.playlists.includes(playlistId)),
-		togglePin: (pin: PinRef, playlist?: Pick<Playlist, "name" | "images">) => (account ? store.togglePin(a, pin, playlist ? labelOf(playlist) : undefined) : ("full" as PinResult)),
-		movePin: (pin: PinRef, by: -1 | 1) => account && store.movePin(a, pin, by),
-		createFolder: (name: string, playlists: Pick<Playlist, "id" | "name" | "images">[] = []) =>
-			account
-				? store.createFolder(
+		togglePin: (pin: PinRef, playlist?: Pick<Playlist, "name" | "images">) =>
+			forAccount<PinResult>((a) => store.togglePin(a, pin, playlist ? labelOf(playlist) : undefined), "full"),
+		movePin: (pin: PinRef, by: -1 | 1) => forAccount((a) => store.movePin(a, pin, by), undefined),
+		createFolder: (name: string, playlists: PlaylistLike[] = []) =>
+			forAccount(
+				(a) =>
+					store.createFolder(
 						a,
 						name,
 						playlists.map((p) => p.id),
 						Object.fromEntries(playlists.map((p) => [p.id, labelOf(p)])),
-					)
-				: null,
-		renameFolder: (id: string, name: string) => account && store.renameFolder(a, id, name),
-		deleteFolder: (id: string) => account && store.deleteFolder(a, id),
-		setInFolder: (folderId: string, playlist: Pick<Playlist, "id" | "name" | "images">, inFolder: boolean) => account && store.setInFolder(a, folderId, playlist.id, inFolder, labelOf(playlist)),
-		rememberLabels: (playlists: Pick<Playlist, "id" | "name" | "images">[]) => account && store.rememberLabels(a, playlists),
+					),
+				null,
+			),
+		renameFolder: (id: string, name: string) => forAccount((a) => store.renameFolder(a, id, name), undefined),
+		deleteFolder: (id: string) => forAccount((a) => store.deleteFolder(a, id), undefined),
+		setInFolder: (folderId: string, playlist: PlaylistLike, inFolder: boolean) =>
+			forAccount((a) => store.setInFolder(a, folderId, playlist.id, inFolder, labelOf(playlist)), undefined),
+		rememberLabels: (playlists: PlaylistLike[]) => forAccount((a) => store.rememberLabels(a, playlists), undefined),
 	};
 }

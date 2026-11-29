@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-export const PLAYLIST_SORTS = ["position", "title", "artist", "album", "added", "duration"] as const;
+const PLAYLIST_SORTS = ["position", "title", "artist", "album", "added", "duration"] as const;
 export type PlaylistSort = (typeof PLAYLIST_SORTS)[number];
 
 interface Prefs {
@@ -18,7 +18,7 @@ interface Store {
 }
 
 /** The sort order picked for each playlist, remembered across visits and restarts. */
-export const usePlaylistPrefs = create<Store>()(
+const usePlaylistPrefs = create<Store>()(
 	persist(
 		(set) => ({
 			byId: {},
@@ -58,7 +58,11 @@ export function usePlaylistSort(id: string | undefined): { sort: PlaylistSort; d
 	return {
 		sort,
 		desc,
-		setSort: (next) => id && save(id, { sort: next, desc }),
-		setDesc: (next) => id && save(id, { sort, desc: next }),
+		setSort: (next) => {
+			if (id) save(id, { sort: next, desc });
+		},
+		setDesc: (next) => {
+			if (id) save(id, { sort, desc: next });
+		},
 	};
 }

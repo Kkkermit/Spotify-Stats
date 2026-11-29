@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
 import { IS_DESKTOP, onWindowFocusChange, setWebviewZoom, setWindowEffect, type DesktopEffect, type WindowEffect } from "../lib/platform";
@@ -7,7 +8,7 @@ import { accentColor, accentTokens } from "./accent";
 import { clampScale, UI_SCALE, useSettings, type ThemeId } from "./store";
 
 /** The accent tokens of the last session, which index.html applies before the first paint. */
-export const ACCENT_CACHE_KEY = "ss.accentVars";
+const ACCENT_CACHE_KEY = "ss.accentVars";
 
 export function resolveTheme(theme: ThemeId, prefersLight: boolean): Exclude<ThemeId, "system"> {
 	if (theme !== "system") return theme;
@@ -54,7 +55,21 @@ function useWindowFocused(): boolean {
 
 /** Writes the user's appearance settings onto <html> as data attributes and CSS variables. */
 export function useApplySettings(): void {
-	const s = useSettings();
+	// Only what is applied here: this runs in the app root, which re-renders when it changes.
+	const s = useSettings(
+		useShallow(({ theme, accent, accentColor, transparency, transparencyLevel, blur, performance, motion, uiScale, desktopEffect }) => ({
+			theme,
+			accent,
+			accentColor,
+			transparency,
+			transparencyLevel,
+			blur,
+			performance,
+			motion,
+			uiScale,
+			desktopEffect,
+		})),
+	);
 	const prefersLight = useMediaQuery("(prefers-color-scheme: light)");
 	const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 	const theme = resolveTheme(s.theme, prefersLight);

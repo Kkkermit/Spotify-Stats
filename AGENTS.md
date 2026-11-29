@@ -29,7 +29,7 @@ with no account and no network; the end-to-end tests use it.
 
 | Layer         | Choice                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------- |
-| UI            | React 19, TypeScript 6 (strict), React Router 7 (lazy routes)                           |
+| UI            | React 19, TypeScript 6 (strict), React Router 8 (lazy routes)                           |
 | Build         | Vite 8 (Rolldown), Tailwind CSS 4 through `@tailwindcss/vite` (no Tailwind config file) |
 | Server state  | TanStack Query 5                                                                        |
 | Client state  | Zustand 5 (some stores persisted to `localStorage`)                                     |
@@ -699,8 +699,8 @@ Linux; check again when you touch these paths):
 
 - Use `127.0.0.1`, never `localhost`, for dev URLs and redirect URIs.
 - `cargo` builds need `dist/index.html` to exist (see Commands).
-- `package.json` overrides `playwright-core` to the same version as `@playwright/test`; bump them
-  together.
+- `package.json` pins `playwright-core` to `@playwright/test`'s version (`"$@playwright/test"` in
+  `overrides`), so bumping `@playwright/test` (by hand or by Dependabot) moves both.
 - Not every file is Prettier-formatted yet; format files you add, but don't reformat whole files
   you only touch lightly.
 - `IS_DESKTOP` is decided once at start-up; a Tauri bridge appearing later is ignored on purpose.

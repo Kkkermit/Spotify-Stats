@@ -63,7 +63,7 @@
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
 		"@eslint/js": "10.0.1",
-		"@playwright/test": "1.63.0",
+		"@playwright/test": "1.65.1",
 		"@tailwindcss/vite": "4.3.5",
 		"@tauri-apps/cli": "2.12.6",
 		"@testing-library/jest-dom": "8.0.0",
@@ -89,6 +89,6 @@
 		"vitest": "5.1.2"
 	},
 	"overrides": {
-		"playwright-core": "1.63.0"
+		"playwright-core": "$@playwright/test"
 	}
 }

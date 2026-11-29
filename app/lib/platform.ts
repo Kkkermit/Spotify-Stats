@@ -87,7 +87,7 @@ export function invokeDesktop<T>(cmd: string, args?: Record<string, unknown>): P
 export async function desktopOAuthListen(
 	port: number,
 	expectedState: string,
-): Promise<{ port: number; waitForCallback: Promise<string>; cancel: () => void }> {
+): Promise<{ waitForCallback: Promise<string>; cancel: () => void }> {
 	const { listen } = await import("@tauri-apps/api/event");
 	let unlisten: (() => void) | undefined;
 	let settle: { resolve: (url: string) => void; reject: (err: Error) => void } | undefined;
@@ -109,15 +109,14 @@ export async function desktopOAuthListen(
 		unlisten?.();
 		unlisten = undefined;
 	};
-	let boundPort: number;
 	try {
-		boundPort = await invoke<number>("oauth_listen", { port, expectedState });
+		// The listener binds exactly this port or fails, so the redirect URI never depends on its answer.
+		await invoke<number>("oauth_listen", { port, expectedState });
 	} catch (err) {
 		cleanup();
 		throw err instanceof Error ? err : new Error(String(err));
 	}
 	return {
-		port: boundPort,
 		waitForCallback,
 		cancel: () => {
 			cleanup();

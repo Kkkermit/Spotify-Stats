@@ -7,7 +7,7 @@
  * Tokens live only on this machine (localStorage of the app's WebView profile).
  */
 import { create } from "zustand";
-import { DESKTOP_OAUTH_PORT, envClientId, IS_DESKTOP, webRedirectUri } from "../lib/env";
+import { DESKTOP_OAUTH_PORT, DESKTOP_REDIRECT_URI, envClientId, IS_DESKTOP, webRedirectUri } from "../lib/env";
 import { desktopOAuthListen, openExternal } from "../lib/platform";
 import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
@@ -174,7 +174,8 @@ async function startLogin(): Promise<void> {
 		const state = randomString(32, ALPHANUMERIC);
 		const listener = await desktopOAuthListen(DESKTOP_OAUTH_PORT, state);
 		desktopCancel = listener.cancel;
-		const url = await prepareAuthorizeUrl(id, `http://127.0.0.1:${listener.port}/callback`, state);
+		// The address registered in the Spotify app, which the listener just bound.
+		const url = await prepareAuthorizeUrl(id, DESKTOP_REDIRECT_URI, state);
 		// If no browser could be opened, keep listening and let the user copy the link instead.
 		if (!(await openExternal(url))) useAuth.setState({ manualUrl: url });
 		await completeLogin(await listener.waitForCallback);

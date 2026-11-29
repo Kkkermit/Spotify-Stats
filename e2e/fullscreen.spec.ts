@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors, WCAG_TAGS } from "./helpers";
 
 desktopOnlyUnlessAllSizes();
 
@@ -64,7 +64,7 @@ test.describe("full-screen player", () => {
 			expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
 		}
 		await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
-		const results = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+		const results = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(WCAG_TAGS).analyze();
 		expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
 	});
 

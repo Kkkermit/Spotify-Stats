@@ -57,13 +57,13 @@ export async function settled(page: Page): Promise<void> {
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
-/** No serious or critical WCAG 2.1 A/AA violations (axe). Embedded Spotify players are excluded. */
+/** The WCAG levels the app conforms to: 2.0, 2.1 and 2.2, A and AA (2.2 adds target size). */
+export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** No serious or critical WCAG 2.2 A/AA violations (axe). Embedded Spotify players are excluded. */
 export async function noSeriousA11y(page: Page, label: string): Promise<void> {
 	await settleAnimations(page);
-	const results = await new AxeBuilder({ page })
-		.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-		.exclude("iframe")
-		.analyze();
+	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).exclude("iframe").analyze();
 	const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
 	expect(
 		serious.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")} – ${v.help}`),

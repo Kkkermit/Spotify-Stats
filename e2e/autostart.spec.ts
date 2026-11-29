@@ -438,7 +438,8 @@ test.describe("devices dialog", () => {
 		if (await startButton(page).isVisible()) await startButton(page).click();
 		else await pc.click();
 		await expect(devicesDialog(page)).toBeHidden({ timeout: 10_000 });
-		expect(ctx.connect.transfers().map((t) => t.device_ids[0])).toEqual([THIS_PC.id]);
+		// Picking a device closes the dialog at once; the transfer request follows.
+		await expect.poll(() => ctx.connect.transfers().map((t) => t.device_ids[0])).toEqual([THIS_PC.id]);
 		expect(ctx.desktop.launches).toEqual([]);
 	});
 });

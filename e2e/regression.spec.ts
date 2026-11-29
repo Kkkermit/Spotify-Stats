@@ -1,0 +1,137 @@
+import { expect, test, type Page } from "@playwright/test";
+import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { mockSpotify } from "./mock-spotify";
+
+/**
+ * Regressions from the race-condition and slow-network pass: saves that outlive their page, two
+ * tabs sharing storage, the device going offline, and focus while a page is still arriving.
+ */
+
+desktopOnlyUnlessAllSizes();
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Open a playlist from the library, then come back, so its page code is already loaded. */
+async function warmUpPlaylistPage(page: Page, name: string) {
+	await page.getByRole("navigation").getByRole("link", { name: "Library" }).first().click();
+	await page.getByRole("main").getByRole("link", { name, exact: true }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	await page.goBack();
+}
+
+test("a slow save to Spotify isn't offered again after leaving the page and coming back", async ({ page }) => {
+	const log = await mockSpotify(page, { scope: "user-top-read playlist-modify-private" });
+	let slow = false;
+	await page.route("https://api.spotify.com/v1/me/playlists", async (route) => {
+		if (slow && route.request().method() === "POST") await pause(3_000);
+		return route.fallback();
+	});
+	await page.goto("/streams?range=24h");
+	const group = page.getByRole("group", { name: "Top songs as a playlist" });
+	await expect(group).toBeVisible({ timeout: 20_000 });
+	slow = true;
+	await group.getByRole("button", { name: /^Save to Spotify/ }).dblclick();
+	await page.getByRole("navigation").getByRole("link", { name: "Overview" }).first().click();
+	await expect(page.getByRole("heading", { level: 1, name: /good (morning|afternoon|evening)|up late/i })).toBeVisible();
+	await page.goBack();
+	await expect(group.getByRole("button", { name: /^Saving…/ })).toBeDisabled();
+	await expect(group.getByRole("button", { name: /^Save to Spotify/ })).toBeEnabled({ timeout: 10_000 });
+	expect(log.created).toHaveLength(1);
+	expect(log.created[0].uris.length).toBeGreaterThan(0);
+});
+
+test("two tabs: a folder made in one survives a pin made in the other", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	for (const tab of [a, b]) {
+		await seedDemo(tab);
+		await tab.goto("/library");
+		await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
+	}
+	await a.getByRole("main").getByRole("button", { name: "New folder" }).click();
+	await a.getByRole("dialog", { name: "New folder" }).getByRole("textbox").fill("Made in tab A");
+	await a.keyboard.press("Enter");
+	await expect(a.getByRole("main").getByRole("link", { name: /Made in tab A/ })).toBeVisible();
+	// The other tab shows it without a reload...
+	await expect(b.getByRole("main").getByRole("link", { name: /Made in tab A/ })).toBeVisible();
+
+	// ...and pinning a playlist there keeps it.
+	const card = b.locator(".card-interactive").filter({ has: b.getByRole("link", { name: "Focus Flow", exact: true }) });
+	await card.hover();
+	await card.getByRole("button", { name: "More for Focus Flow" }).click();
+	await b.getByRole("menuitem", { name: "Pin to sidebar" }).click();
+	await expect(a.getByRole("list", { name: "Pinned" }).getByRole("link", { name: "Focus Flow" })).toBeVisible();
+	for (const tab of [a, b]) {
+		await tab.reload();
+		await expect(tab.getByRole("main").getByRole("link", { name: /Made in tab A/ })).toBeVisible();
+		await expect(tab.getByRole("list", { name: "Pinned" }).getByRole("link", { name: "Focus Flow" })).toBeVisible();
+	}
+});
+
+test("two tabs: changing the theme in one doesn't get undone by the other", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	for (const tab of [a, b]) {
+		await seedDemo(tab);
+		await tab.goto("/settings");
+		await expect(tab.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+	}
+	await a.getByRole("radio", { name: /^Light/ }).click();
+	await expect(a.locator("html")).toHaveAttribute("data-theme", "light");
+	await expect(b.locator("html")).toHaveAttribute("data-theme", "light");
+	await b.getByRole("switch", { name: "Show lyrics" }).click();
+	await a.reload();
+	await expect(a.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("the demo keeps working when the device goes offline", async ({ page }) => {
+	const errors = trackErrors(page);
+	await seedDemo(page);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await warmUpPlaylistPage(page, "Late Night Drive");
+	await page.context().setOffline(true);
+	await page.getByRole("main").getByRole("link", { name: "Focus Flow", exact: true }).click();
+	await expect(page.getByRole("heading", { level: 1, name: "Focus Flow" })).toBeVisible();
+	await expect(page.getByRole("main").getByRole("row").first()).toBeVisible();
+	await page.context().setOffline(false);
+	expect(errors).toEqual([]);
+});
+
+test("a page that couldn't load while offline loads by itself when the connection is back", async ({ page }) => {
+	await mockSpotify(page);
+	let offline = false;
+	await page.route("https://api.spotify.com/**", (route) => (offline ? route.abort("internetdisconnected") : route.fallback()));
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await warmUpPlaylistPage(page, "Playlist 1");
+	offline = true;
+	await page.context().setOffline(true);
+	await page.getByRole("main").getByRole("link", { name: "Playlist 2", exact: true }).click();
+	// Says so, instead of a skeleton waiting for the network.
+	await expect(page.getByRole("alert").filter({ hasText: "You're offline" })).toBeVisible({ timeout: 20_000 });
+	offline = false;
+	await page.context().setOffline(false);
+	await expect(page.getByRole("heading", { level: 1, name: "Playlist 2" })).toBeVisible();
+	await expect(page.getByRole("alert").filter({ hasText: "You're offline" })).toHaveCount(0);
+});
+
+test("search opened while the next page is still downloading keeps the focus", async ({ page, isMobile }) => {
+	test.skip(isMobile, "Keyboard shortcuts are for physical keyboards");
+	await seedDemo(page);
+	// A slow connection: the Top page's code takes a while to arrive.
+	await page.route(/\/assets\/Top-[\w-]+\.js$/, async (route) => {
+		await pause(1_500);
+		await route.fallback();
+	});
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await page.locator("body").press("g");
+	await page.locator("body").press("t");
+	await page.locator("body").press("/");
+	await expect(page.locator("#global-search")).toBeFocused();
+	await expect(page.getByRole("heading", { level: 1, name: "Your top tracks" })).toBeVisible();
+	await page.keyboard.type("dream");
+	await expect(page.locator("#global-search")).toBeFocused();
+	await expect(page.locator("#global-search")).toHaveValue("dream");
+});

@@ -46,6 +46,10 @@ export interface Scenario {
 	clocked?: boolean;
 	/** Extra persisted settings (merged over the defaults the harness seeds). */
 	settings?: Record<string, unknown>;
+	/** Scopes the stored sign-in was granted ("" means not recorded, as for older sign-ins). */
+	scope?: string;
+	/** Creating a playlist is refused for lack of the playlist-modify scope. */
+	noPlaylistScope?: boolean;
 }
 
 export interface MockLog {
@@ -53,6 +57,8 @@ export interface MockLog {
 	tokenRequests: URLSearchParams[];
 	playBodies: Raw[];
 	lyricsRequests: { path: string; params: Record<string, string>; client: string | null; auth: string | null; cookie: string | null }[];
+	/** Playlists the app created, with the songs it added. */
+	created: { id: string; name: string; description: string; public: unknown; uris: string[] }[];
 	/** The fake player's position right now (ms). */
 	position: () => number;
 }
@@ -202,7 +208,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<MockLog> {
 	const s: Scenario = { premium: true, refresh: "ok", ...scenario };
 	const cat = makeCatalog(s);
-	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [], lyricsRequests: [], position: () => position() };
+	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [], lyricsRequests: [], created: [], position: () => position() };
 	const remaining429 = new Map(Object.entries(s.rateLimit ?? {}));
 	let tokenCounter = 1;
 	const player = { playing: false, progress: 30_000, at: Date.now(), index: 0, shuffle: false, repeat: "off", volume: 50, device: "d1", uris: cat.playlists[0]?.trackIds.map((i) => cat.tracks[i].uri) ?? [] };
@@ -214,16 +220,16 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 	const devices = s.devices ?? [{ id: "d1", name: "Test PC", type: "Computer", is_active: true }];
 
 	await page.addInitScript(
-		({ clientId, expired, settings }) => {
+		({ clientId, expired, settings, scope }) => {
 			if (sessionStorage.getItem("mock-seeded")) return;
 			sessionStorage.setItem("mock-seeded", "1");
 			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced", ...settings }, version: 1 }));
 			localStorage.setItem(
 				"ss.auth",
-				JSON.stringify({ accessToken: "access-0", refreshToken: "refresh-0", expiresAt: Date.now() + (expired ? -1000 : 3_600_000), scope: "" }),
+				JSON.stringify({ accessToken: "access-0", refreshToken: "refresh-0", expiresAt: Date.now() + (expired ? -1000 : 3_600_000), scope }),
 			);
 		},
-		{ clientId: CLIENT_ID, expired: Boolean(s.expired), settings: s.settings ?? {} },
+		{ clientId: CLIENT_ID, expired: Boolean(s.expired), settings: s.settings ?? {}, scope: s.scope ?? "" },
 	);
 
 	let lyricsFailures = s.lyricsFailures ?? 0;
@@ -361,6 +367,26 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 			if (path === "/me/player/devices") return json(route, { devices: devices.map((d) => ({ ...d, is_restricted: false, volume_percent: 50 })) });
 			if (path === "/me/player/queue") return json(route, { currently_playing: cat.tracks[0], queue: cat.tracks.slice(1, 6) });
 			return json(route, { error: { status: 404, message: "Service not found" } }, 404);
+		}
+
+		// Instant playlists
+		if (method === "POST" && path === "/me/playlists") {
+			if (s.noPlaylistScope) return json(route, { error: { status: 403, message: "Insufficient client scope" } }, 403);
+			const body = req.postDataJSON();
+			const id = `made${log.created.length + 1}`;
+			log.created.push({ id, name: body.name, description: body.description, public: body.public, uris: [] });
+			return json(
+				route,
+				{ id, type: "playlist", name: body.name, description: body.description, public: body.public, collaborative: false, uri: `spotify:playlist:${id}`, snapshot_id: "s1", images: [], owner: { id: "me", display_name: "Test User" }, external_urls: { spotify: `https://open.spotify.com/playlist/${id}` }, items: { total: 0 } },
+				201,
+			);
+		}
+		const addTo = /^\/playlists\/([^/]+)\/items$/.exec(path);
+		if (method === "POST" && addTo) {
+			const made = log.created.find((c) => c.id === addTo[1]);
+			if (!made) return json(route, { error: { status: 404, message: "Not found" } }, 404);
+			made.uris.push(...req.postDataJSON().uris);
+			return json(route, { snapshot_id: "s2" }, 201);
 		}
 
 		// Player mutations

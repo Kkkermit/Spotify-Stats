@@ -76,6 +76,37 @@ export async function getPlaylistItems(
 	return compact(items.map(N.playlistItem));
 }
 
+/**
+ * A new private playlist in the user's account. The 2026 API creates it at `/me/playlists`; apps
+ * that still have the legacy per-user path get that instead.
+ */
+export async function createPlaylist(name: string, description: string, userId: string): Promise<Playlist> {
+	const body = { name, description, public: false };
+	const raw = await spotify<Raw>("/me/playlists", { method: "POST", body }).catch((err: unknown) => {
+		if (err instanceof SpotifyError && (err.status === 404 || err.status === 405)) {
+			return spotify<Raw>(`/users/${encodeURIComponent(userId)}/playlists`, { method: "POST", body });
+		}
+		throw err;
+	});
+	return N.playlist(raw);
+}
+
+/** Add tracks to a playlist in order, 100 per request (Spotify's limit), `/items` or the legacy `/tracks`. */
+export async function addPlaylistItems(id: string, uris: string[]): Promise<void> {
+	const safeId = encodeURIComponent(id);
+	let path = `/playlists/${safeId}/items`;
+	for (let i = 0; i < uris.length; i += 100) {
+		const body = { uris: uris.slice(i, i + 100) };
+		await spotify(path, { method: "POST", body }).catch((err: unknown) => {
+			if (i === 0 && err instanceof SpotifyError && err.status === 404) {
+				path = `/playlists/${safeId}/tracks`;
+				return spotify(path, { method: "POST", body });
+			}
+			throw err;
+		});
+	}
+}
+
 export async function getSavedTracks(
 	options: { max?: number; onProgress?: (loaded: number, total: number | null) => void } = {},
 ): Promise<{ items: SavedTrack[]; total: number | null }> {

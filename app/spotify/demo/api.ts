@@ -319,12 +319,54 @@ function demoCommand(url: URL, path: string, b: Raw): void {
 	}
 }
 
+/** Instant playlists: a new private playlist owned by the demo listener, first in the library. */
+function createDemoPlaylist(b: Raw): Raw {
+	const cat = demoCatalog();
+	const id = `demo${Math.random().toString(36).slice(2, 12)}`;
+	const meta = {
+		id,
+		type: "playlist",
+		name: typeof b.name === "string" && b.name.trim() ? b.name.slice(0, 100) : "New playlist",
+		description: typeof b.description === "string" ? b.description.slice(0, 300) : "",
+		collaborative: false,
+		public: false,
+		uri: `spotify:playlist:${id}`,
+		snapshot_id: id,
+		images: [],
+		owner: { id: cat.user.id, display_name: cat.user.display_name, type: "user" },
+		external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
+		items: { total: 0 },
+	};
+	cat.playlists.unshift({ meta, trackIds: [], addedAt: [] });
+	return meta;
+}
+
+function addDemoItems(id: string, b: Raw): Raw {
+	const p = playlistById(id);
+	const uris: unknown[] = Array.isArray(b.uris) ? b.uris : [];
+	const now = new Date().toISOString();
+	for (const uri of uris.slice(0, 100)) {
+		const trackId = typeof uri === "string" ? /^spotify:track:([A-Za-z0-9]+)$/.exec(uri)?.[1] : undefined;
+		if (!trackId || !trackById(trackId)) continue;
+		p.trackIds.push(trackId);
+		p.addedAt.push(now);
+	}
+	p.meta.items = { total: p.trackIds.length };
+	// Its cover becomes the first song's artwork, as Spotify does.
+	if (!p.meta.images.length && p.trackIds.length) p.meta.images = trackById(p.trackIds[0])?.album?.images ?? [];
+	return { snapshot_id: `${id}-${p.trackIds.length}` };
+}
+
 export async function demoRequest<T>(fullPath: string, method: string, body?: unknown): Promise<T> {
 	await latency();
 	const url = new URL(fullPath, "https://demo.local/v1");
 	const path = url.pathname.replace(/^\/v1/, "");
-	if (method === "GET") return demoGet(url, path, path.split("/").filter(Boolean)) as T;
-	demoCommand(url, path, body ?? {});
+	const seg = path.split("/").filter(Boolean);
+	if (method === "GET") return demoGet(url, path, seg) as T;
+	const b: Raw = body ?? {};
+	if (method === "POST" && path === "/me/playlists") return createDemoPlaylist(b) as T;
+	if (method === "POST" && seg[0] === "playlists" && seg.length === 3 && (seg[2] === "items" || seg[2] === "tracks")) return addDemoItems(seg[1], b) as T;
+	demoCommand(url, path, b);
 	return undefined as T;
 }
 

@@ -14,7 +14,8 @@ import {
 import type { Range } from "../../analytics/history";
 import type { Dataset } from "../../history/dataset";
 import { cn } from "../../lib/cn";
-import { formatDate, formatListening, formatNumber, formatRelative, pluralize } from "../../lib/format";
+import { formatDate, formatListening, formatNumber, formatPeriod, formatRelative, pluralize } from "../../lib/format";
+import { InstantPlaylist } from "../library/InstantPlaylist";
 import { Button } from "../ui/Button";
 import { Segmented, Select } from "../ui/Controls";
 import { EntityArt } from "./EntitySheet";
@@ -58,6 +59,19 @@ function dateCell(t: number, now: number): string {
  * Every song, artist or album played in the period, ranked any way you like. Each row opens
  * its details: streams, minutes, first and last listen, and more.
  */
+/** What a playlist of the songs in this order is about. */
+const PLAYLIST_TITLE: Record<EntitySort, string> = {
+	streams: "Top songs",
+	ms: "Top songs",
+	"streams-asc": "Least played songs",
+	"ms-asc": "Least played songs",
+	last: "Recently played songs",
+	"last-asc": "Songs not heard in a while",
+	first: "Newest discoveries",
+	"first-asc": "Earliest finds",
+	name: "Songs A–Z",
+};
+
 export function Rankings({
 	ds,
 	range,
@@ -198,6 +212,18 @@ export function Rankings({
 							<Button variant="outline" size="sm" onClick={() => setMore({ key: viewKey, shown: shown + 40 })}>
 								Show more ({formatNumber(rows.length - visible.length)} left)
 							</Button>
+						</div>
+					) : null}
+					{kind === "track" ? (
+						<div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+							<p className="text-sm text-muted">
+								The first {Math.min(rows.length, 50)} in this order, as a playlist
+							</p>
+							<InstantPlaylist
+								title={PLAYLIST_TITLE[sort]}
+								playlistName={`${PLAYLIST_TITLE[sort]} · ${formatPeriod(range, rangeLabel)}`}
+								uris={rows.slice(0, 50).map((r) => r.uri)}
+							/>
 						</div>
 					) : null}
 				</>

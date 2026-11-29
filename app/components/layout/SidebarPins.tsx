@@ -1,8 +1,8 @@
 import { ChevronRight, Folder as FolderIcon, ListMusic, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
-import { useShelf, type Folder, type PlaylistLabel } from "../../library/shelf";
+import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
 import { Artwork } from "../media/Artwork";
 import { sideLinkTone } from "./nav";
@@ -47,12 +47,14 @@ function UnpinButton({ name, onUnpin, collapsed }: { name: string; onUnpin: () =
 	);
 }
 
-function PlaylistLink({ id, label, collapsed, nested }: { id: string; label?: PlaylistLabel; collapsed: boolean; nested?: boolean }) {
+function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: string; label?: PlaylistLabel; collapsed: boolean; nested?: boolean; reorderable?: boolean }) {
 	const name = label?.name ?? "Playlist";
 	return (
 		<NavLink
 			to={`/playlist/${id}`}
 			title={collapsed ? name : undefined}
+			aria-describedby={reorderable ? "pin-reorder-hint" : undefined}
+			aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 			className={({ isActive }) =>
 				cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-9", nested && !collapsed && "lg:h-9 lg:pl-9", sideLinkTone(isActive))
 			}
@@ -63,17 +65,37 @@ function PlaylistLink({ id, label, collapsed, nested }: { id: string; label?: Pl
 	);
 }
 
-function FolderRow({ folder, labels, collapsed, open, onToggle, onUnpin }: { folder: Folder; labels: Record<string, PlaylistLabel>; collapsed: boolean; open: boolean; onToggle: () => void; onUnpin: () => void }) {
+function FolderRow({
+	folder,
+	labels,
+	collapsed,
+	open,
+	onToggle,
+	onUnpin,
+	itemProps,
+	className,
+}: {
+	folder: Folder;
+	labels: Record<string, PlaylistLabel>;
+	collapsed: boolean;
+	open: boolean;
+	onToggle: () => void;
+	onUnpin: () => void;
+	itemProps: Record<string, unknown>;
+	className?: string;
+}) {
 	const location = useLocation();
 	const active = location.pathname === "/library" && new URLSearchParams(location.search).get("folder") === folder.id;
 	const listId = `pinned-folder-${folder.id}`;
 	return (
-		<li>
+		<li className={className} {...itemProps}>
 			<div className="group/pin relative">
 				<NavLink
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
 					title={collapsed ? folder.name : undefined}
 					aria-current={active ? "page" : undefined}
+					aria-describedby="pin-reorder-hint"
+					aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 					className={cn(ROW, "justify-center", !collapsed && "lg:justify-start lg:pr-16", sideLinkTone(active))}
 				>
 					<span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
@@ -108,11 +130,118 @@ function FolderRow({ folder, labels, collapsed, open, onToggle, onUnpin }: { fol
 	);
 }
 
+const pinKey = (pin: PinRef) => `${pin.kind}:${pin.id}`;
+/** How far the pointer must move before a press on a pin becomes a drag (a click otherwise). */
+const DRAG_THRESHOLD_PX = 6;
+
+/**
+ * Reorder pins by dragging them (mouse or pen) or with Alt + ↑ / ↓. Pins move live as the pointer
+ * passes the middle of a neighbour. Touch is left to scrolling the sidebar.
+ */
+function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef[], moveTo: (pin: PinRef, index: number) => void, nameOf: (pin: PinRef) => string) {
+	// Only for the highlight: the drag itself lives in a ref, so fast pointer moves that arrive
+	// before React re-renders are never missed.
+	const [dragging, setDragging] = useState<string | null>(null);
+	const stop = useRef<(() => void) | null>(null);
+	// The press that ends a drag also clicks the link under it; that click must not navigate.
+	const swallowClick = useRef(false);
+	const latest = useRef({ pins, moveTo, nameOf });
+	useEffect(() => {
+		latest.current = { pins, moveTo, nameOf };
+	});
+	useEffect(() => () => stop.current?.(), []);
+
+	const onPointerDown = (pin: PinRef) => (e: ReactPointerEvent) => {
+		if (e.pointerType === "touch" || e.button !== 0 || (e.target as Element).closest("button")) return;
+		stop.current?.();
+		const key = pinKey(pin);
+		const startY = e.clientY;
+		let active = false;
+		const onMove = (ev: PointerEvent) => {
+			if (!active) {
+				if (Math.abs(ev.clientY - startY) < DRAG_THRESHOLD_PX) return;
+				active = true;
+				setDragging(key);
+				document.body.style.cursor = "grabbing";
+			}
+			const items = Array.from(listRef.current?.children ?? []) as HTMLElement[];
+			const from = items.findIndex((li) => li.dataset.pin === key);
+			// Where it belongs: after every other pin whose middle is above the pointer.
+			let to = 0;
+			items.forEach((li, i) => {
+				const r = li.getBoundingClientRect();
+				if (i !== from && ev.clientY > r.top + r.height / 2) to++;
+			});
+			if (from >= 0 && to !== from) latest.current.moveTo(pin, to);
+		};
+		const finish = (cancelled: boolean) => {
+			cleanup();
+			if (!active) return;
+			if (!cancelled) {
+				swallowClick.current = true;
+				window.setTimeout(() => (swallowClick.current = false), 0);
+				const list = latest.current.pins;
+				const at = list.findIndex((p) => pinKey(p) === key);
+				if (at >= 0) announce(`Moved ${latest.current.nameOf(pin)} to position ${at + 1} of ${list.length}`);
+			}
+		};
+		const onUp = () => finish(false);
+		const onCancel = () => finish(true);
+		const onKey = (ev: globalThis.KeyboardEvent) => ev.key === "Escape" && finish(true);
+		const cleanup = () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("keydown", onKey);
+			document.body.style.cursor = "";
+			setDragging(null);
+			stop.current = null;
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		window.addEventListener("keydown", onKey);
+		stop.current = cleanup;
+	};
+
+	const onKeyDown = (pin: PinRef) => (e: KeyboardEvent) => {
+		if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+		e.preventDefault();
+		const { pins: list, moveTo: move, nameOf: name } = latest.current;
+		const from = list.findIndex((p) => pinKey(p) === pinKey(pin));
+		const to = from + (e.key === "ArrowUp" ? -1 : 1);
+		if (from < 0 || to < 0 || to >= list.length) return;
+		move(pin, to);
+		announce(`Moved ${name(pin)} to position ${to + 1} of ${list.length}`);
+		// Moving the element in the page can drop focus; put it back on the same pin.
+		requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-pin="${pinKey(pin)}"] a`)?.focus());
+	};
+
+	return {
+		dragging,
+		itemProps: (pin: PinRef) => ({ "data-pin": pinKey(pin), onPointerDown: onPointerDown(pin), onKeyDown: onKeyDown(pin) }),
+		listProps: {
+			onClickCapture: (e: React.MouseEvent) => {
+				if (!swallowClick.current) return;
+				swallowClick.current = false;
+				e.preventDefault();
+				e.stopPropagation();
+			},
+			// Links and pictures are natively draggable; that would cancel ours.
+			onDragStart: (e: React.DragEvent) => e.preventDefault(),
+		},
+	};
+}
+
 /** The sidebar's Pinned section: up to four playlists or folders (folders open to show theirs). */
 export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 	const shelf = useShelf();
 	const [openFolders, setOpenFolders] = useState<string[]>(readOpen);
+	const listRef = useRef<HTMLUListElement>(null);
+	const nameOf = (pin: PinRef) => (pin.kind === "folder" ? (shelf.folders.find((f) => f.id === pin.id)?.name ?? "folder") : (shelf.labels[pin.id]?.name ?? "playlist"));
+	const reorder = usePinReorder(listRef, shelf.pins, shelf.movePinTo, nameOf);
 	if (!shelf.account || !shelf.pins.length) return null;
+	const dragClass = (pin: PinRef) => reorder.dragging === pinKey(pin) && "rounded-xl bg-surface-2 opacity-80 ring-2 ring-accent/60";
 
 	const toggleFolder = (id: string) => {
 		const next = openFolders.includes(id) ? openFolders.filter((x) => x !== id) : [...openFolders, id];
@@ -129,13 +258,18 @@ export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 			<p id="pinned-heading" className={cn("eyebrow mb-1.5 hidden px-3", !collapsed && "lg:block")}>
 				Pinned
 			</p>
-			<ul aria-labelledby="pinned-heading" className="space-y-0.5">
+			<p id="pin-reorder-hint" className="sr-only">
+				Drag to reorder, or press Alt with the up or down arrow.
+			</p>
+			<ul ref={listRef} aria-labelledby="pinned-heading" className="space-y-0.5 select-none" {...reorder.listProps}>
 				{shelf.pins.map((pin) => {
 					if (pin.kind === "folder") {
 						const folder = shelf.folders.find((f) => f.id === pin.id);
 						return folder ? (
 							<FolderRow
 								key={`f:${pin.id}`}
+								itemProps={reorder.itemProps(pin)}
+								className={dragClass(pin) || undefined}
 								folder={folder}
 								labels={shelf.labels}
 								collapsed={collapsed}
@@ -150,8 +284,8 @@ export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 					}
 					const label = shelf.labels[pin.id];
 					return (
-						<li key={`p:${pin.id}`} className="group/pin relative">
-							<PlaylistLink id={pin.id} label={label} collapsed={collapsed} />
+						<li key={`p:${pin.id}`} className={cn("group/pin relative", dragClass(pin))} {...reorder.itemProps(pin)}>
+							<PlaylistLink id={pin.id} label={label} collapsed={collapsed} reorderable />
 							<UnpinButton
 								name={label?.name ?? "playlist"}
 								collapsed={collapsed}

@@ -56,6 +56,7 @@ npm test                  # vitest run (unit + component)
 npm run build             # tsc -b && vite build -> dist/
 npm run preview           # serve dist/ on http://127.0.0.1:4173
 npm run e2e               # Playwright: builds, previews on :4173, runs desktop/tablet/phone
+E2E_PORT=4801 npm run e2e # the same on another port (several runs on one machine)
 npm run check             # typecheck + lint + test + build
 
 # Rust (inside src-tauri/). The crate embeds dist/, so build the web app first or create a
@@ -265,6 +266,8 @@ Authorization header) and responses are size-capped and type-checked. `timeline.
 YAML with linear-time parsers and limits; without word timing, words are spread across the line.
 `clock.ts` follows the player position every animation frame, eases out poll jitter and snaps on
 seeks; the views touch only the current word per frame (a CSS variable and a data attribute).
+Timing = the default for all songs (`lyricsOffsetMs` in settings) + the song's own nudge
+(`lyrics/offsets.ts`, `ss.lyrics-offsets`, keyed by track id like the clock, 500 songs kept).
 
 ### Visuals
 
@@ -283,7 +286,16 @@ lyrics or both), a modal that keeps focus inside.
 lookups, so it fetches one `/tracks/{id}` (then `/artists/{id}`) at a time, only for rows on
 screen, three requests at once, cached in `ss.art` (capped; misses retried after a week).
 `library/shelf.ts` stores the user's own playlist folders and up to four sidebar pins per account,
-because the API doesn't expose Spotify's folders.
+because the API doesn't expose Spotify's folders. Pins reorder by dragging (pointer events in
+`components/layout/SidebarPins.tsx`, mouse and pen) or Alt + ↑ / ↓.
+
+**Instant playlists** (`components/library/InstantPlaylist.tsx`): lists from the stats (Insights'
+top tracks, forgotten favourites, most skipped; the song rankings on Streams and All time) can be
+played (`playUris`, up to 100) or saved as a **private** playlist (`createPlaylist` +
+`addPlaylistItems` in `spotify/endpoints.ts`, 100 per request, `/me/playlists` and `/items` with
+legacy fallbacks). Saving needs the `playlist-modify-private` scope; sign-ins from before it was
+requested don't have it, so `hasScope()` (and Spotify's 403 "insufficient scope") lead to a
+"Sign in again" prompt instead of an error. Statsify never edits or deletes existing playlists.
 
 ### Settings and theming
 
@@ -486,6 +498,8 @@ modules that need context are welcome.
   - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
     bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
     online).
+  - `playlists.spec.ts`: instant playlists (demo, signed in, missing permission), per-song lyrics
+    timing, dragging and keyboard-moving pins.
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI

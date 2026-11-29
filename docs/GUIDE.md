@@ -157,6 +157,24 @@ own (kept on this PC, for your account):
 - **Pins:** up to four playlists or folders in the sidebar, under **Pinned**: **⋯ → Pin to
   sidebar** on a playlist, **Pin** on its page, or **Pin to sidebar** in a folder. A pinned folder
   opens in the sidebar (the arrow) to show its playlists. Hover a pin and press **×** to unpin.
+- **Reorder pins:** drag a pin up or down in the sidebar, or focus it and press <kbd>Alt</kbd>
+  <kbd>↑</kbd> / <kbd>↓</kbd>. The order is remembered.
+
+## Instant playlists
+
+Lists from your stats can become music in one click:
+
+- **Insights → Listening history:** *Top tracks* (for the period you picked), *Forgotten
+  favourites* (songs you played a lot but not in the last four months) and *Most skipped*.
+- **Streams:** under *Your songs*, the first 50 in the order you chose for the period, so "top of
+  March" is **Streams → Custom → March 1 to 31**, sorted by *Most streams*.
+
+**Play** starts them now (up to 100 songs). **Save to Spotify** makes a private playlist in your
+account, named after the list and period ("Top songs · March 2026"), and **Open** in the message
+goes to it. Statsify only ever creates private playlists and never changes existing ones.
+
+If you signed in before Statsify could save playlists, Spotify hasn't given it that permission
+yet: you'll be asked to **Sign in again** once and approve it. Nothing else changes.
 
 ## Other things you can do
 
@@ -165,7 +183,9 @@ own (kept on this PC, for your account):
 - **Details:** select any song, artist or album for streams, time, rank, first and last listen and more.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
   podcasts and audiobooks per show. Import the export on the **Import history** page.
-- **Lyrics:** press <kbd>L</kbd>. Click a line to jump there.
+- **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
+  late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
+  default for every song is in **Settings → Lyrics → Default timing**.
 - **Interface size:** *Settings → Appearance*, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> /
   <kbd>0</kbd>.
 - **Keyboard shortcuts:** press <kbd>?</kbd> for the full list.

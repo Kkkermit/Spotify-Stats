@@ -65,7 +65,7 @@ export function HistoryInsights({ ds }: { ds: Dataset }) {
 				<RecordsSection records={data.records} />
 				<HabitsSection data={data} />
 				<DiscoverySection points={data.discovery} />
-				<LongTailSection data={data} ds={ds} open={open} />
+				<LongTailSection periodLabel={preset.label} data={data} ds={ds} open={open} />
 				<YearsSection years={data.years} podcastMs={ds.podcastMs} />
 				{data.podcasts ? <PodcastsSection podcasts={data.podcasts} periodLabel={preset.label} /> : null}
 			</div>

@@ -8,6 +8,7 @@
  * keeps moving forwards. Real jumps (a seek, a skip, a long stall) snap straight to the new place.
  */
 import { useEffect, useRef } from "react";
+import { useSongOffset } from "./offsets";
 import { usePageVisible } from "../lib/hooks";
 import { liveProgress, usePlayer } from "../player/store";
 import { useSettings } from "../settings/store";
@@ -45,7 +46,8 @@ export function stepClock(prev: Clock | null, target: number, now: number, playi
  * once per player update while paused, so a paused view still follows seeks and skips.
  */
 export function usePlaybackClock(onTick: (ms: number) => void, enabled = true): void {
-	const offset = useSettings((s) => s.lyricsOffsetMs);
+	// The default timing for every song, plus this song's own (lyrics/offsets.ts).
+	const offset = useSettings((s) => s.lyricsOffsetMs) + useSongOffset().ms;
 	const visible = usePageVisible();
 	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
 	const tick = useRef(onTick);

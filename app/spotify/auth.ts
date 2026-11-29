@@ -21,6 +21,8 @@ const SCOPES = [
 	"user-library-read",
 	"playlist-read-private",
 	"playlist-read-collaborative",
+	// Saving instant playlists (Insights, Streams). Private only: Statsify never publishes.
+	"playlist-modify-private",
 	"user-follow-read",
 	"user-read-playback-state",
 	"user-modify-playback-state",
@@ -308,4 +310,19 @@ export function enterDemo(): void {
 	newSession();
 	writeJSON(DEMO_KEY, true);
 	useAuth.setState({ status: "demo", error: null });
+}
+
+/** The scope that lets Statsify create (private) playlists. */
+export const PLAYLIST_SCOPE = "playlist-modify-private";
+
+/**
+ * Whether the current sign-in granted `scope`. People who signed in before Statsify asked for it
+ * have a token without it and must sign in again. The demo can do everything; an unknown scope
+ * list (empty) is let through, and Spotify's 403 says otherwise.
+ */
+export function hasScope(scope: string): boolean {
+	const { status, tokens } = useAuth.getState();
+	if (status === "demo") return true;
+	if (!tokens) return false;
+	return !tokens.scope || tokens.scope.split(/\s+/).includes(scope);
 }

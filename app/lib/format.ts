@@ -113,3 +113,18 @@ export const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function hourLabel(hour: number): string {
 	return formatDate(new Date(2024, 0, 1, hour), { hour: "numeric" });
 }
+
+/** A period as a playlist name: "March 2026", "2025", "Mar 2 – Mar 29, 2026", or the label (All time). */
+export function formatPeriod(range: { from?: number; to?: number }, label: string): string {
+	if (range.from === undefined || range.to === undefined) return label;
+	const from = new Date(range.from);
+	const end = new Date(range.to);
+	const last = new Date(range.to - 1);
+	const startsDay = from.getHours() === 0 && from.getMinutes() === 0 && end.getHours() === 0 && end.getMinutes() === 0;
+	if (startsDay && from.getDate() === 1 && end.getDate() === 1) {
+		if (from.getMonth() === 0 && end.getMonth() === 0 && end.getFullYear() === from.getFullYear() + 1) return String(from.getFullYear());
+		if (from.getMonth() === last.getMonth() && from.getFullYear() === last.getFullYear()) return from.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+	}
+	const day = (d: Date) => formatDate(d.getTime(), { dateStyle: "medium" });
+	return day(from) === day(last) ? day(from) : `${day(from)} – ${day(last)}`;
+}

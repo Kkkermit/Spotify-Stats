@@ -1,4 +1,5 @@
 import { Award, BookOpen, CalendarDays, Clock3, Disc3, Flame, Headphones, Mic2, Music2, Podcast, Repeat, SkipForward, Timer } from "lucide-react";
+import { InstantPlaylist } from "../library/InstantPlaylist";
 import type { ReactNode } from "react";
 import { findEntity, type EntityRef, type EntityRow } from "../../analytics/entities";
 import * as H from "../../analytics/history";
@@ -178,6 +179,9 @@ export function TopListsSection({
 					}}
 				>
 					<BarList label="Top tracks" items={rankItems(data.tracks, (t) => t.artist)} />
+					<div className="mt-4">
+						<InstantPlaylist title="Top tracks" playlistName={`Top songs · ${periodLabel}`} uris={data.playlists.top} />
+					</div>
 				</ChartFrame>
 				<ChartFrame
 					title="Top albums"
@@ -423,7 +427,7 @@ function trackArt(ds: Dataset, t: H.RankedTrack): TrackLine["art"] {
 	return { ref: { kind: "track", track: t.index }, uri: t.uri, image: ds.tracks[t.index]?.i ?? null, name: t.name };
 }
 
-export function LongTailSection({ data, ds, open }: { data: HistoryInsightsData; ds: Dataset; open: OpenEntity }) {
+export function LongTailSection({ data, ds, open, periodLabel }: { data: HistoryInsightsData; ds: Dataset; open: OpenEntity; periodLabel: string }) {
 	return (
 		<Section id="long-tail" title="Least played & forgotten" description="The other end of the charts">
 			<div className="grid gap-6 lg:grid-cols-2">
@@ -456,6 +460,11 @@ export function LongTailSection({ data, ds, open }: { data: HistoryInsightsData;
 						}))}
 						empty="No forgotten favourites. You're loyal!"
 					/>
+					{data.forgotten.length ? (
+						<div className="mt-4">
+							<InstantPlaylist title="Forgotten favourites" playlistName="Forgotten favourites" uris={data.playlists.forgotten} />
+						</div>
+					) : null}
 				</ChartFrame>
 				{data.skips.length ? (
 					<ChartFrame
@@ -481,6 +490,9 @@ export function LongTailSection({ data, ds, open }: { data: HistoryInsightsData;
 								})}
 							max={1}
 						/>
+						<div className="mt-4">
+							<InstantPlaylist title="Most skipped" playlistName={`Most skipped · ${periodLabel}`} uris={data.playlists.skipped} />
+						</div>
 					</ChartFrame>
 				) : null}
 			</div>

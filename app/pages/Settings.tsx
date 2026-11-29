@@ -155,9 +155,13 @@ export default function Settings() {
 
 					<SettingsGroup title="Lyrics">
 						<Switch label="Show lyrics" description={LYRICS_PRIVACY_NOTE} checked={s.lyrics} onChange={(v) => s.set("lyrics", v)} />
-						<SliderSetting label="Timing" value={lyricsTimingLabel(s.lyricsOffsetMs)} hint="If lyrics run ahead of or behind the song on your setup, nudge them here or from the lyrics view.">
+						<SliderSetting
+							label="Default timing"
+							value={lyricsTimingLabel(s.lyricsOffsetMs)}
+							hint="For every song, if lyrics run ahead of or behind on your setup. One song out of step? Nudge just that song from the lyrics view; it's remembered."
+						>
 							<Slider
-								label="Lyrics timing"
+								label="Default lyrics timing"
 								value={s.lyricsOffsetMs / 100}
 								min={-LYRICS_OFFSET_LIMIT_MS / 100}
 								max={LYRICS_OFFSET_LIMIT_MS / 100}

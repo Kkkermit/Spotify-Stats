@@ -1,6 +1,9 @@
-import { entityRows, sortEntities } from "../../analytics/entities";
+import { entityRows, findEntity, sortEntities } from "../../analytics/entities";
 import * as H from "../../analytics/history";
 import { FLAG, rangeIndices, UNKNOWN, type Dataset } from "../../history/dataset";
+
+/** How many songs an instant playlist made from these lists holds. */
+const PLAYLIST_SIZE = 50;
 
 /** Everything the Listening history tab shows for one period, computed in one pass over the data. */
 export function historyInsights(ds: Dataset, range: H.Range, rankBy: H.RankBy, now: number) {
@@ -22,6 +25,12 @@ export function historyInsights(ds: Dataset, range: H.Range, rankBy: H.RankBy, n
 		if (ds.flags[i] & FLAG.offline) offline++;
 	}
 	const by = rankBy === "ms" ? "ms" : "streams";
+	const trackRows = sortEntities(entityRows(ds, "track", range), by);
+	const skips = H.mostSkipped(ds, range, 4, PLAYLIST_SIZE);
+	const uriOf = (name: string, artist: string) => {
+		const ref = findEntity(ds, "track", name, artist);
+		return ref?.kind === "track" ? ds.tracks[ref.track].u : null;
+	};
 	return {
 		summary: H.summary(ds, range),
 		series: H.timeSeries(ds, range, bucket),
@@ -29,12 +38,18 @@ export function historyInsights(ds: Dataset, range: H.Range, rankBy: H.RankBy, n
 		heat: H.heatmapDetail(ds, range),
 		calendar: H.calendarDays(ds, range),
 		artists: sortEntities(entityRows(ds, "artist", range), by).slice(0, 10),
-		tracks: sortEntities(entityRows(ds, "track", range), by).slice(0, 10),
+		tracks: trackRows.slice(0, 10),
 		albums: sortEntities(entityRows(ds, "album", range), by).slice(0, 10),
 		least: H.leastPlayed(ds, range, 12),
 		oneHitArtists: H.oneHitArtistsCount(ds, range),
 		forgotten: H.forgottenFavourites(ds, now, 120, 10),
-		skips: H.mostSkipped(ds, range),
+		skips: skips.slice(0, 15),
+		// Longer lists than shown, for playing or saving as a playlist.
+		playlists: {
+			top: trackRows.slice(0, PLAYLIST_SIZE).map((r) => r.uri),
+			forgotten: H.forgottenFavourites(ds, now, 120, PLAYLIST_SIZE).map((t) => t.uri),
+			skipped: skips.map((t) => uriOf(t.name, t.artist)),
+		},
 		platforms: H.platforms(ds, range),
 		countries: H.countries(ds, range),
 		discovery: H.discovery(ds, range).slice(-24),

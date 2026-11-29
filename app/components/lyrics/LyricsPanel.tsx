@@ -6,6 +6,7 @@ import { LRCLIB_URL, LyricsError } from "../../lyrics/lrclib";
 import type { useLyrics } from "../../lyrics/useLyrics";
 import { usePlayer } from "../../player/store";
 import { LYRICS_OFFSET_LIMIT_MS, useSettings } from "../../settings/store";
+import { useSongOffset } from "../../lyrics/offsets";
 import { useAuth } from "../../spotify/auth";
 import type { Track } from "../../spotify/types";
 import { Button } from "../ui/Button";
@@ -180,19 +181,23 @@ function LyricsCredit({ source }: { source: "lrclib" | "demo" }) {
 	);
 }
 
-/** Nudge lyric timing when Spotify's reported position runs a little early or late. */
+/**
+ * Nudge the playing song's lyric timing, when its lyrics run a little early or late. Saved for that
+ * song only, on top of the default timing for all songs in Settings.
+ */
 export function LyricsTiming({ className }: { className?: string }) {
-	const offset = useSettings((s) => s.lyricsOffsetMs);
-	const set = useSettings((s) => s.set);
-	const change = (delta: number) => set("lyricsOffsetMs", Math.max(-LYRICS_OFFSET_LIMIT_MS, Math.min(LYRICS_OFFSET_LIMIT_MS, Math.round((offset + delta) / 100) * 100)));
+	const { ms: offset, set } = useSongOffset();
+	const defaultMs = useSettings((s) => s.lyricsOffsetMs);
+	const change = (delta: number) => set(offset + delta);
 	const seconds = Math.abs(offset / 1000).toFixed(1);
 	const label = offset === 0 ? "In time" : offset > 0 ? `${seconds} s sooner` : `${seconds} s later`;
+	const onTopOf = defaultMs ? `, on top of your default (${Math.abs(defaultMs / 1000).toFixed(1)} s ${defaultMs > 0 ? "sooner" : "later"})` : "";
 	return (
 		<div role="group" aria-label="Lyrics timing" className={cn("inline-flex h-9 items-center rounded-full border border-line bg-surface-2/70 text-sm", className)}>
 			<button
 				type="button"
 				aria-label="Show lyrics later"
-				data-tip="Lyrics running ahead of the song? Show them 0.1 s later"
+				data-tip="Lyrics running ahead of this song? Show them 0.1 s later"
 				disabled={offset <= -LYRICS_OFFSET_LIMIT_MS}
 				onClick={() => change(-100)}
 				className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg disabled:opacity-40"
@@ -201,9 +206,9 @@ export function LyricsTiming({ className }: { className?: string }) {
 			</button>
 			<button
 				type="button"
-				onClick={() => set("lyricsOffsetMs", 0)}
+				onClick={() => set(0)}
 				disabled={offset === 0}
-				data-tip={offset === 0 ? "Lyrics timing" : "Reset lyrics timing"}
+				data-tip={offset === 0 ? `Timing for this song${onTopOf}` : `Reset this song's timing${onTopOf}`}
 				aria-label={offset === 0 ? "Lyrics timing: in time" : `Lyrics timing: ${label}. Reset`}
 				className="min-w-[5.5rem] px-1 text-center font-semibold text-fg tabular-nums disabled:cursor-default"
 			>
@@ -212,7 +217,7 @@ export function LyricsTiming({ className }: { className?: string }) {
 			<button
 				type="button"
 				aria-label="Show lyrics sooner"
-				data-tip="Lyrics lagging behind the song? Show them 0.1 s sooner"
+				data-tip="Lyrics lagging behind this song? Show them 0.1 s sooner"
 				disabled={offset >= LYRICS_OFFSET_LIMIT_MS}
 				onClick={() => change(100)}
 				className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg disabled:opacity-40"

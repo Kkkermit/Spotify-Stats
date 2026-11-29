@@ -13,7 +13,7 @@ export function useAlbumColors(enabled = true): { colors: RGB[]; scheme: "dark" 
 	const prefersLight = useMediaQuery("(prefers-color-scheme: light)");
 	const scheme = resolveTheme(theme, prefersLight) === "light" ? "light" : "dark";
 	const art = usePlayer((s) => pickImage(s.state?.item?.album.images, 64));
-	const { colors } = usePalette(enabled ? art : null);
+	const colors = usePalette(enabled ? art : null);
 	return { colors: useMemo(() => toneForBackground(colors, scheme), [colors, scheme]), scheme };
 }
 

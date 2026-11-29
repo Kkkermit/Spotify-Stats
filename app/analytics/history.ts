@@ -92,8 +92,6 @@ export interface Summary {
 	firstTs: number | null;
 	lastTs: number | null;
 	skipRate: number | null;
-	shuffleRate: number | null;
-	offlineRate: number | null;
 	longestStreak: { days: number; start: number | null; end: number | null };
 	currentStreak: number;
 	estimatedShare: number;
@@ -114,8 +112,6 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 	let totalMs = 0;
 	let streams = 0;
 	let skips = 0;
-	let shuffles = 0;
-	let offline = 0;
 	let detailed = 0;
 	let estimated = 0;
 	for (let i = s; i < e; i++) {
@@ -144,8 +140,6 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		else if (ds.platform[i] !== UNKNOWN) {
 			detailed++;
 			if (f & FLAG.skipped) skips++;
-			if (f & FLAG.shuffle) shuffles++;
-			if (f & FLAG.offline) offline++;
 		}
 	}
 	const plays = e - s;
@@ -178,8 +172,6 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		firstTs: plays ? ds.ts[s] : null,
 		lastTs: plays ? ds.ts[e - 1] : null,
 		skipRate: detailed ? skips / detailed : null,
-		shuffleRate: detailed ? shuffles / detailed : null,
-		offlineRate: detailed ? offline / detailed : null,
 		longestStreak: longest,
 		currentStreak: current,
 		estimatedShare: plays ? estimated / plays : 0,

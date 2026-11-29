@@ -64,9 +64,9 @@ export const useLyricsOffsets = create<Store>()(
 followOtherTabs(useLyricsOffsets);
 
 /** The playing song's own timing (0 when it has none), and a setter for it. */
-export function useSongOffset(): { key: string | null; ms: number; set: (ms: number) => void } {
+export function useSongOffset(): { ms: number; set: (ms: number) => void } {
 	const key = usePlayer((s) => offsetKey(s.state?.item));
 	const ms = useLyricsOffsets((s) => (key ? (s.byTrack[key]?.ms ?? 0) : 0));
 	const save = useLyricsOffsets((s) => s.set);
-	return { key, ms, set: (next) => key && save(key, next) };
+	return { ms, set: (next) => key && save(key, next) };
 }

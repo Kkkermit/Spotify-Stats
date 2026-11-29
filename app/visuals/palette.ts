@@ -149,17 +149,17 @@ function loadPalette(url: string): Promise<RGB[]> {
 }
 
 /** The palette of `url`'s artwork; the previous palette stays until the new one is ready. */
-export function usePalette(url: string | null | undefined): { colors: RGB[]; ready: boolean } {
-	const [state, setState] = useState<{ url: string | null; colors: RGB[] }>({ url: null, colors: FALLBACK_PALETTE });
+export function usePalette(url: string | null | undefined): RGB[] {
+	const [colors, setColors] = useState<RGB[]>(FALLBACK_PALETTE);
 	useEffect(() => {
 		if (!url) return;
 		let live = true;
-		void loadPalette(url).then((colors) => {
-			if (live) setState({ url, colors });
+		void loadPalette(url).then((next) => {
+			if (live) setColors(next);
 		});
 		return () => {
 			live = false;
 		};
 	}, [url]);
-	return { colors: url ? state.colors : FALLBACK_PALETTE, ready: !url || state.url === url };
+	return url ? colors : FALLBACK_PALETTE;
 }

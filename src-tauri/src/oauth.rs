@@ -9,6 +9,7 @@
 //! - only `GET /callback` requests whose `Host` is the loopback address and whose `state`
 //!   matches the sign-in the UI started are accepted; anything else gets an error page and the
 //!   listener keeps waiting, so a stray or hostile request can't end a sign-in;
+//! - single-use: the listener closes after the first genuine callback;
 //! - starting a new sign-in while one is pending reuses the running listener with the new state.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 const DONE_PAGE: &str = include_str!("../assets/oauth-done.html");
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(300);
+/// How often the listener checks whether it was cancelled or timed out.
+const POLL: Duration = Duration::from_millis(250);
+/// A cancelled listener lets go of its port within about one `POLL`, so a sign-in started right
+/// after a cancel retries the bind for this long before reporting the port as taken.
+const BIND_RETRY: Duration = Duration::from_secs(1);
 const BAD_REQUEST_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Statsify</title><p style=\"font-family:system-ui;padding:2rem\">This sign-in link doesn't match the sign-in in progress. Return to Statsify and try again.</p>";
 
 struct Listener {
@@ -56,30 +62,31 @@ fn html_response(body: &str, status: u16) -> tiny_http::Response<std::io::Cursor
         .with_header(header)
 }
 
+fn hex_digit(byte: Option<&u8>) -> Option<u8> {
+    byte.and_then(|b| char::from(*b).to_digit(16))
+        .map(|d| d as u8)
+}
+
+/// Decode `%XX` escapes and `+` (a space in query strings). Malformed escapes are kept as-is.
 fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        match bytes[i] {
-            b'%' if i + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
-                match u8::from_str_radix(hex, 16) {
-                    Ok(b) => {
-                        out.push(b);
-                        i += 3;
-                    }
-                    Err(_) => {
-                        out.push(b'%');
-                        i += 1;
-                    }
-                }
+        match (
+            bytes[i],
+            hex_digit(bytes.get(i + 1)),
+            hex_digit(bytes.get(i + 2)),
+        ) {
+            (b'%', Some(high), Some(low)) => {
+                out.push(high << 4 | low);
+                i += 3;
             }
-            b'+' => {
+            (b'+', ..) => {
                 out.push(b' ');
                 i += 1;
             }
-            b => {
+            (b, ..) => {
                 out.push(b);
                 i += 1;
             }
@@ -119,14 +126,55 @@ fn is_expected_callback(request: &tiny_http::Request, port: u16, expected_state:
         && query_param(url, "state").as_deref() == Some(expected_state)
 }
 
-/// Start listening for the OAuth redirect for `expected_state`. Returns the port in use.
-#[tauri::command]
-pub fn oauth_listen(
-    app: AppHandle,
-    state: State<'_, OAuthState>,
+fn bind(port: u16) -> Result<tiny_http::Server, String> {
+    let deadline = Instant::now() + BIND_RETRY;
+    loop {
+        match tiny_http::Server::http(("127.0.0.1", port)) {
+            Ok(server) => return Ok(server),
+            Err(_) if Instant::now() < deadline => std::thread::sleep(POLL / 5),
+            Err(err) => {
+                return Err(format!(
+                    "Could not open the sign-in listener on 127.0.0.1:{port}. Is another app using that port? ({err})"
+                ))
+            }
+        }
+    }
+}
+
+/// Answer requests until the genuine callback arrives (its URL is returned), the listener is
+/// cancelled, or `deadline` passes.
+fn serve(
+    server: &tiny_http::Server,
     port: u16,
-    expected_state: String,
-) -> Result<u16, String> {
+    cancel: &AtomicBool,
+    expected_state: &Mutex<String>,
+    deadline: Instant,
+) -> Option<String> {
+    while Instant::now() < deadline && !cancel.load(Ordering::SeqCst) {
+        let request = match server.recv_timeout(POLL) {
+            Ok(Some(request)) => request,
+            Ok(None) => continue,
+            Err(_) => return None,
+        };
+        let current = expected_state.lock().map(|s| s.clone()).unwrap_or_default();
+        if is_expected_callback(&request, port, &current) {
+            let url = format!("http://127.0.0.1:{port}{}", request.url());
+            let _ = request.respond(html_response(DONE_PAGE, 200));
+            return Some(url);
+        }
+        let status = if request.url().starts_with("/callback") {
+            400
+        } else {
+            404
+        };
+        let _ = request.respond(html_response(BAD_REQUEST_PAGE, status));
+    }
+    None
+}
+
+fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, String> {
+    let state = app.state::<OAuthState>();
+    // Held until the new listener is registered, so two quick sign-ins can't both bind.
     let mut guard = state
         .active
         .lock()
@@ -142,9 +190,7 @@ pub fn oauth_listen(
         }
     }
 
-    let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|err| {
-        format!("Could not open the sign-in listener on 127.0.0.1:{port}. Is another app using that port? ({err})")
-    })?;
+    let server = bind(port)?;
     let bound_port = server
         .server_addr()
         .to_ip()
@@ -162,47 +208,39 @@ pub fn oauth_listen(
 
     std::thread::spawn(move || {
         let deadline = Instant::now() + LISTEN_TIMEOUT;
-        while Instant::now() < deadline && !cancel.load(Ordering::SeqCst) {
-            match server.recv_timeout(Duration::from_millis(250)) {
-                Ok(Some(request)) => {
-                    let current = expected.lock().map(|s| s.clone()).unwrap_or_default();
-                    if is_expected_callback(&request, bound_port, &current) {
-                        let path = request.url().to_string();
-                        let _ = request.respond(html_response(DONE_PAGE, 200));
-                        let _ = app.emit(
-                            "oauth-callback",
-                            CallbackPayload {
-                                url: format!("http://127.0.0.1:{bound_port}{path}"),
-                            },
-                        );
-                        crate::show_main_window(&app);
-                        break;
-                    }
-                    let status = if request.url().starts_with("/callback") {
-                        400
-                    } else {
-                        404
-                    };
-                    let _ = request.respond(html_response(BAD_REQUEST_PAGE, status));
-                }
-                Ok(None) => continue,
-                Err(_) => break,
-            }
-        }
+        let callback = serve(&server, bound_port, &cancel, &expected, deadline);
         cancel.store(true, Ordering::SeqCst);
-        if let Some(state) = app.try_state::<OAuthState>() {
-            if let Ok(mut guard) = state.active.lock() {
-                if guard
-                    .as_ref()
-                    .is_some_and(|l| Arc::ptr_eq(&l.cancel, &cancel))
-                {
-                    *guard = None;
-                }
-            }
+        // Free the port before taking the lock: a new sign-in may hold it while it binds.
+        drop(server);
+        if let Some(url) = callback {
+            let _ = app.emit("oauth-callback", CallbackPayload { url });
+            crate::show_main_window(&app);
         }
+        let state = app.state::<OAuthState>();
+        if let Ok(mut guard) = state.active.lock() {
+            if guard
+                .as_ref()
+                .is_some_and(|l| Arc::ptr_eq(&l.cancel, &cancel))
+            {
+                *guard = None;
+            }
+        };
     });
 
     Ok(bound_port)
+}
+
+/// Start listening for the OAuth redirect for `expected_state`. Returns the port in use.
+/// Runs on a worker thread: binding may wait briefly for a just-cancelled listener.
+#[tauri::command]
+pub async fn oauth_listen(
+    app: AppHandle,
+    port: u16,
+    expected_state: String,
+) -> Result<u16, String> {
+    tauri::async_runtime::spawn_blocking(move || listen(app, port, expected_state))
+        .await
+        .map_err(|e| format!("Sign-in listener failed: {e}"))?
 }
 
 /// Stop a pending listener (the user cancelled sign-in).
@@ -214,6 +252,8 @@ pub fn oauth_cancel(state: State<'_, OAuthState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
 
     #[test]
     fn parses_and_decodes_query_params() {
@@ -230,5 +270,125 @@ mod tests {
         assert_eq!(percent_decode("a%2"), "a%2");
         assert_eq!(percent_decode("%zz"), "%zz");
         assert_eq!(percent_decode("a+b"), "a b");
+        assert_eq!(percent_decode("%41%62"), "Ab");
+    }
+
+    #[test]
+    fn percent_decoding_only_takes_hex_digits() {
+        // `u8::from_str_radix` would accept a sign ("+5" parses as 5) and decode this to 0x05;
+        // the `%` stays and the `+` is a space, as anywhere else in a query string.
+        assert_eq!(percent_decode("%+5"), "% 5");
+        assert_eq!(percent_decode("%-1x"), "%-1x");
+        assert_eq!(percent_decode("%é"), "%é");
+    }
+
+    struct Running {
+        port: u16,
+        cancel: Arc<AtomicBool>,
+        handle: std::thread::JoinHandle<Option<String>>,
+    }
+
+    /// A listener on a free port, serving on its own thread like `listen` does.
+    fn start(expected_state: &str, timeout: Duration) -> Running {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let expected = Arc::new(Mutex::new(expected_state.to_string()));
+        let flag = cancel.clone();
+        let handle = std::thread::spawn(move || {
+            serve(&server, port, &flag, &expected, Instant::now() + timeout)
+        });
+        Running {
+            port,
+            cancel,
+            handle,
+        }
+    }
+
+    /// Send a raw request and return the response's status code.
+    fn status_of(port: u16, request: &str) -> u16 {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+            .split(' ')
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap_or_else(|| panic!("no status line in {response:?}"))
+    }
+
+    fn get(port: u16, path: &str, host: &str) -> u16 {
+        status_of(
+            port,
+            &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"),
+        )
+    }
+
+    #[test]
+    fn only_the_genuine_callback_completes_sign_in() {
+        let running = start("s3cret", Duration::from_secs(30));
+        let port = running.port;
+        let host = format!("127.0.0.1:{port}");
+        // Wrong state, another path, a rebinding page's Host, a POST: refused, still waiting.
+        assert_eq!(get(port, "/callback?code=c&state=guess", &host), 400);
+        assert_eq!(get(port, "/callback?code=c", &host), 400);
+        assert_eq!(get(port, "/favicon.ico", &host), 404);
+        assert_eq!(
+            get(
+                port,
+                "/callback?code=c&state=s3cret",
+                &format!("evil.example:{port}")
+            ),
+            400
+        );
+        assert_eq!(
+            status_of(
+                port,
+                &format!(
+                    "POST /callback?code=c&state=s3cret HTTP/1.1\r\nHost: {host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ),
+            ),
+            400
+        );
+        assert!(!running.handle.is_finished(), "a bad request ended sign-in");
+
+        assert_eq!(get(port, "/callback?code=abc&state=s3cret", &host), 200);
+        let url = running.handle.join().unwrap();
+        assert_eq!(
+            url.as_deref(),
+            Some(format!("http://127.0.0.1:{port}/callback?code=abc&state=s3cret").as_str())
+        );
+    }
+
+    #[test]
+    fn a_cancelled_listener_stops_and_its_port_can_be_bound_again() {
+        let running = start("s3cret", Duration::from_secs(30));
+        let started = Instant::now();
+        running.cancel.store(true, Ordering::SeqCst);
+        assert_eq!(running.handle.join().unwrap(), None);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        // tiny_http releases the socket a moment after the server is dropped; bind waits for it.
+        let again = bind(running.port).expect("the port is free again");
+        drop(again);
+    }
+
+    #[test]
+    fn a_listener_gives_up_at_its_deadline() {
+        let running = start("s3cret", Duration::from_millis(300));
+        assert_eq!(running.handle.join().unwrap(), None);
+    }
+
+    #[test]
+    fn a_port_in_use_is_a_readable_error() {
+        let busy = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let port = busy.server_addr().to_ip().unwrap().port();
+        let started = Instant::now();
+        let err = bind(port).err().expect("the port is taken");
+        assert!(err.contains("Is another app using that port?"), "{err}");
+        assert!(started.elapsed() >= BIND_RETRY);
     }
 }

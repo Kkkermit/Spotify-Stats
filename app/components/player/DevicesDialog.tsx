@@ -24,7 +24,8 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 	const webError = usePlayer((s) => s.webPlayerError);
 	const demo = useAuth((s) => s.status === "demo");
 	const issue = usePlayer((s) => s.issue);
-	const canStart = IS_DESKTOP && !demo && hiddenStart;
+	// Not once Spotify turned out not to be installed: the button goes, so the text can't point to it.
+	const canStart = IS_DESKTOP && !demo && hiddenStart && issue !== "no_spotify";
 	const pcOnline = devices.some((d) => isComputer(d));
 
 	return (
@@ -53,7 +54,7 @@ export function DevicesDialog({ open, onClose }: { open: boolean; onClose: () =>
 					<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} disabled={devicesQuery.isFetching} onClick={() => void devicesQuery.refetch()}>
 						Refresh
 					</Button>
-					{canStart && !pcOnline && issue !== "no_spotify" ? (
+					{canStart && !pcOnline ? (
 						<Button
 							size="sm"
 							icon={launching ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <Laptop aria-hidden className="size-4" />}

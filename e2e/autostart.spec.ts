@@ -420,12 +420,14 @@ test.describe("devices dialog", () => {
 	});
 
 	test("if Spotify isn't installed, the dialog itself says so", async ({ page }) => {
-		// The banner is set behind the modal dialog; the dialog shows nothing and stays open.
+		// The banner is set behind the modal dialog, so the dialog says it itself, and stays open.
 		await setup(page, { launch: "not_installed" });
 		await devicesButton(page).click();
 		await startButton(page).click();
-		await expect(startButton(page)).toBeEnabled();
 		await expect(devicesDialog(page).getByText(/isn't installed/i)).toBeVisible({ timeout: 3_000 });
+		// Starting it again can't help: the button goes, and nothing points to it.
+		await expect(startButton(page)).toHaveCount(0);
+		await expect(devicesDialog(page).getByText(/no devices found/i)).not.toContainText("in the background");
 	});
 
 	test("with Spotify already online on this PC, the button doesn't start it a second time", async ({ page }) => {

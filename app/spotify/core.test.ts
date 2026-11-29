@@ -11,6 +11,11 @@ function json(body: unknown, init: ResponseInit = {}) {
 	return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" }, ...init });
 }
 
+/** `promise`, or a "still waiting" failure after `ms`. */
+function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+	return Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`still waiting after ${ms} ms`)), ms))]);
+}
+
 function signIn(expiresInMs = 3_600_000) {
 	useAuth.setState({
 		status: "signed-in",
@@ -171,6 +176,26 @@ describe("API client", () => {
 			.mockResolvedValueOnce(json({ ok: true }));
 		vi.stubGlobal("fetch", fetchMock);
 		await expect(spotify("/me")).resolves.toEqual({ ok: true });
+	});
+
+	it("fails at once instead of retrying early when Retry-After is long", async () => {
+		signIn();
+		const fetchMock = vi.fn(async () => json({ error: { status: 429, message: "API rate limit exceeded" } }, { status: 429, headers: { "Retry-After": "3600" } }));
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(within(500, spotify("/me"))).rejects.toMatchObject({ code: "rate_limited" });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("stops waiting to retry as soon as the request is aborted", async () => {
+		signIn();
+		const fetchMock = vi.fn(async () => new Response("", { status: 429, headers: { "Retry-After": "20" } }));
+		vi.stubGlobal("fetch", fetchMock);
+		const controller = new AbortController();
+		const request = spotify("/me", { signal: controller.signal });
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		controller.abort();
+		await expect(within(500, request)).rejects.toMatchObject({ name: "AbortError" });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it.each([

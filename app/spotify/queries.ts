@@ -68,14 +68,29 @@ export function usePlaylist(id: string | undefined) {
 	});
 }
 
+interface LoadProgress {
+	loaded: number;
+	total: number | null;
+}
+
+const NOT_STARTED: LoadProgress = { loaded: 0, total: null };
+
+/**
+ * Progress of a paged load. It belongs to one query key: the same page showing another
+ * playlist starts from zero instead of where the previous one got to.
+ */
+function useLoadProgress(key: string): [LoadProgress, (loaded: number, total: number | null) => void] {
+	const [state, setState] = useState({ key, ...NOT_STARTED });
+	return [state.key === key ? state : NOT_STARTED, (loaded, total) => setState({ key, loaded, total })];
+}
+
 /** Loads every item of a playlist, exposing progress for large lists. */
 export function usePlaylistItems(id: string | undefined) {
 	const scope = useScope();
-	const [progress, setProgress] = useState<{ loaded: number; total: number | null }>({ loaded: 0, total: null });
+	const [progress, onProgress] = useLoadProgress(`${scope}:${id}`);
 	const query = useQuery({
 		queryKey: [scope, "playlist-items", id],
-		queryFn: ({ signal }) =>
-			api.getPlaylistItems(id!, { signal, onProgress: (loaded, total) => setProgress({ loaded, total }) }),
+		queryFn: ({ signal }) => api.getPlaylistItems(id!, { signal, onProgress }),
 		enabled: useEnabled() && Boolean(id),
 		gcTime: 5 * 60_000,
 	});
@@ -84,10 +99,10 @@ export function usePlaylistItems(id: string | undefined) {
 
 export function useSavedTracks(enabled = true) {
 	const scope = useScope();
-	const [progress, setProgress] = useState<{ loaded: number; total: number | null }>({ loaded: 0, total: null });
+	const [progress, onProgress] = useLoadProgress(scope);
 	const query = useQuery({
 		queryKey: [scope, "saved-tracks"],
-		queryFn: () => api.getSavedTracks({ onProgress: (loaded, total) => setProgress({ loaded, total }) }),
+		queryFn: () => api.getSavedTracks({ onProgress }),
 		enabled: useEnabled() && enabled,
 	});
 	return { ...query, progress };

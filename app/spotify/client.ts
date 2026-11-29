@@ -39,7 +39,27 @@ export interface RequestOptions {
 	signal?: AbortSignal;
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Longest Retry-After worth waiting out; asked to wait longer, the request fails instead. */
+const MAX_RETRY_AFTER_S = 30;
+
+/** Wait before a retry, giving up as soon as the request is aborted. */
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(signal.reason);
+			return;
+		}
+		const onAbort = () => {
+			clearTimeout(timer);
+			reject(signal?.reason);
+		};
+		const timer = setTimeout(() => {
+			signal?.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal?.addEventListener("abort", onAbort, { once: true });
+	});
+}
 
 export function buildPath(path: string, query?: RequestOptions["query"]): string {
 	const clean = path.startsWith(API_BASE) ? path.slice(API_BASE.length) : path;
@@ -101,9 +121,9 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 				body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
 			});
 		} catch (err) {
-			if ((err as Error).name === "AbortError") throw err;
+			if (options.signal?.aborted) throw err;
 			if (method === "GET" && attempt < 3) {
-				await sleep(600 * attempt);
+				await wait(600 * attempt, options.signal);
 				continue;
 			}
 			throw new SpotifyError("Can't reach Spotify. Check your internet connection.", 0, "network");
@@ -116,11 +136,14 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 		}
 		if (response.status === 429 && attempt < 4) {
 			const retryAfter = Number(response.headers.get("Retry-After") ?? "1");
-			await sleep(Math.min(Number.isFinite(retryAfter) ? retryAfter : 1, 30) * 1000);
-			continue;
+			const seconds = Number.isFinite(retryAfter) ? Math.max(0, retryAfter) : 1;
+			if (seconds <= MAX_RETRY_AFTER_S) {
+				await wait(seconds * 1000, options.signal);
+				continue;
+			}
 		}
 		if (response.status >= 500 && method === "GET" && attempt < 3) {
-			await sleep(800 * attempt);
+			await wait(800 * attempt, options.signal);
 			continue;
 		}
 		if (response.status === 204 || response.status === 202) return undefined as T;

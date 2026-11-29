@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToasts } from "../lib/notify";
 import { useSettings } from "../settings/store";
+import { useAuth } from "../spotify/auth";
 import type { PlaybackState, Track } from "../spotify/types";
 import { resumeRequest, stoppedAt, useResume, watchPlayback } from "./resume";
 import { usePlayer } from "./store";
@@ -113,5 +114,35 @@ describe("resuming", () => {
 		void useResume.persist.rehydrate();
 		expect(Object.keys(useResume.getState().songs)).toEqual(["spotify:track:ok"]);
 		expect(useResume.getState().last).toBeNull();
+	});
+});
+
+describe("across sessions", () => {
+	const remembered = () => {
+		useResume.getState().remember("spotify:track:a", 100_000, 4 * MIN);
+		useResume.getState().setLast({ uri: "spotify:track:a", contextUri: null, positionMs: 100_000, durationMs: 4 * MIN, name: "A", at: Date.now() });
+	};
+	const forgotten = () => expect(useResume.getState()).toMatchObject({ songs: {}, last: null });
+	afterEach(() => useAuth.setState({ status: "signed-out", tokens: null }));
+
+	it("forgets where songs stopped when the session ends", () => {
+		useAuth.setState({ status: "signed-in" });
+		remembered();
+		useAuth.setState({ status: "signed-out", tokens: null });
+		forgotten();
+	});
+
+	it("never carries the demo's made-up songs into a real account", () => {
+		useAuth.setState({ status: "demo" });
+		remembered();
+		useAuth.setState({ status: "signing-in" });
+		forgotten();
+	});
+
+	it("keeps them while the session carries on", () => {
+		useAuth.setState({ status: "signed-in" });
+		remembered();
+		useAuth.setState({ status: "signed-in" });
+		expect(useResume.getState().last?.uri).toBe("spotify:track:a");
 	});
 });

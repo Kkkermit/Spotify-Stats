@@ -8,7 +8,8 @@
  *   forgotten it, Play continues that song (in its playlist or album) from the same point.
  *
  * Only songs (not podcasts, which Spotify resumes itself), and only stops between 20 seconds
- * in and 20 seconds from the end. Remembered for two weeks, on this device.
+ * in and 20 seconds from the end. Remembered for two weeks, on this device, for the session
+ * that played them.
  */
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -16,6 +17,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { formatDuration } from "../lib/format";
 import { toast } from "../lib/notify";
 import { useSettings } from "../settings/store";
+import { useAuth } from "../spotify/auth";
 import type { PlaybackState } from "../spotify/types";
 import type { PlayRequest } from "../spotify/endpoints";
 import { liveProgress, setResumeFallback, usePlayer } from "./store";
@@ -100,6 +102,16 @@ export const useResume = create<ResumeStore>()(
 		},
 	),
 );
+
+/**
+ * What was played, and when, is listening history, and it isn't stored per account: it goes when
+ * a session ends. The demo's made-up songs are dropped too, or the first Play in a real account
+ * would ask Spotify for a song that doesn't exist.
+ */
+useAuth.subscribe((s, prev) => {
+	if (s.status === prev.status) return;
+	if (s.status === "signed-out" || s.status === "demo" || prev.status === "demo") useResume.getState().clear();
+});
 
 /**
  * Where song A stopped, given the last snapshot of it and the first snapshot of what came

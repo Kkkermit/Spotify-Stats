@@ -5,12 +5,6 @@
  */
 import type { Artist, RecentPlay, Track } from "../spotify/types";
 
-export interface Movement {
-	track: Track;
-	rank: number;
-	previousRank: number | null;
-}
-
 /** Rank change of each short-term track compared with a longer range (null = new entry). */
 export function rankMovement(current: Track[], previous: Track[] | undefined): Map<string, number | null> {
 	const prev = new Map((previous ?? []).map((t, i) => [t.id, i]));

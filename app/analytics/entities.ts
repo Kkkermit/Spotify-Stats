@@ -65,14 +65,11 @@ export function entityKey(ref: EntityRef): string {
 			: `al${ref.album}-${ref.artist}`;
 }
 
-/** Does play `i` belong to this song, artist or album? */
-function matcher(ds: Dataset, ref: EntityRef): (i: number) => boolean {
-	if (ref.kind === "track") return (i) => ds.track[i] === ref.track;
-	if (ref.kind === "artist") return (i) => ds.tracks[ds.track[i]].a === ref.artist;
-	return (i) => {
-		const m = ds.tracks[ds.track[i]];
-		return m.al === ref.album && m.a === ref.artist;
-	};
+/** Is song `t` (a dataset track index) this song, or one of this artist's or album's? */
+function trackMatcher(ds: Dataset, ref: EntityRef): (t: number) => boolean {
+	if (ref.kind === "track") return (t) => t === ref.track;
+	if (ref.kind === "artist") return (t) => ds.tracks[t].a === ref.artist;
+	return (t) => ds.tracks[t].al === ref.album && ds.tracks[t].a === ref.artist;
 }
 
 function groupOf(ds: Dataset, kind: EntityKind): { group: Int32Array; refs: EntityRef[] } {
@@ -239,6 +236,46 @@ export interface EntityDetail {
 	days: number;
 }
 
+/** Streams and minutes per bucket (quiet buckets as zero) and per local day, for some plays. */
+function playsOverTime(ds: Dataset, indices: number[], bucket: Bucket): { series: EntitySeriesPoint[]; perDay: Map<number, { streams: number; ms: number }> } {
+	const series: EntitySeriesPoint[] = [];
+	const perDay = new Map<number, { streams: number; ms: number }>();
+	if (!indices.length) return { series, perDay };
+	const byBucket = new Map<number, EntitySeriesPoint>();
+	for (const i of indices) {
+		const day = localDay(ds.ts[i]);
+		const b = bucketOfDay(day, bucket);
+		const p = byBucket.get(b) ?? { t: b, streams: 0, ms: 0 };
+		const d = perDay.get(day) ?? { streams: 0, ms: 0 };
+		p.ms += ds.ms[i];
+		d.ms += ds.ms[i];
+		if (ds.ms[i] >= STREAM_MS) {
+			p.streams++;
+			d.streams++;
+		}
+		byBucket.set(b, p);
+		perDay.set(day, d);
+	}
+	// Capped in case of a very long history.
+	const end = bucketOfDay(localDay(ds.ts[indices[indices.length - 1]]), bucket);
+	for (let t = bucketOfDay(localDay(ds.ts[indices[0]]), bucket); t <= end && series.length < 600; t = nextBucket(t, bucket)) {
+		series.push(byBucket.get(t) ?? { t, streams: 0, ms: 0 });
+	}
+	return { series, perDay };
+}
+
+/** Share of plays skipped, counting only plays that say (Spotify's extended history), as Insights does. */
+function skipRateOf(ds: Dataset, indices: number[]): number | null {
+	let detailed = 0;
+	let skipped = 0;
+	for (const i of indices) {
+		if ((ds.flags[i] & FLAG.estimated) !== 0 || ds.platform[i] === UNKNOWN) continue;
+		detailed++;
+		if (ds.flags[i] & FLAG.skipped) skipped++;
+	}
+	return detailed ? skipped / detailed : null;
+}
+
 /** Everything the detail view shows for one song, artist or album. */
 export function entityDetail(ds: Dataset, ref: EntityRef, range?: Range): EntityDetail | null {
 	const allRows = entityRows(ds, ref.kind);
@@ -252,50 +289,15 @@ export function entityDetail(ds: Dataset, ref: EntityRef, range?: Range): Entity
 			? (entityRows(ds, ref.kind, range).find((r) => r.key === key) ?? null)
 			: null;
 
-	const match = matcher(ds, ref);
+	const belongs = trackMatcher(ds, ref);
 	const indices: number[] = [];
-	for (let i = 0; i < ds.ts.length; i++) if (match(i)) indices.push(i);
+	for (let i = 0; i < ds.ts.length; i++) if (belongs(ds.track[i])) indices.push(i);
 
 	const bucket = autoBucket(all.lastTs - all.firstTs);
-	const series: EntitySeriesPoint[] = [];
-	const perDay = new Map<number, { streams: number; ms: number }>();
-	let detailed = 0;
-	let skipped = 0;
-	if (indices.length) {
-		const byBucket = new Map<number, EntitySeriesPoint>();
-		for (const i of indices) {
-			const day = localDay(ds.ts[i]);
-			const b = bucketOfDay(day, bucket);
-			const p = byBucket.get(b) ?? { t: b, streams: 0, ms: 0 };
-			const d = perDay.get(day) ?? { streams: 0, ms: 0 };
-			p.ms += ds.ms[i];
-			d.ms += ds.ms[i];
-			if (ds.ms[i] >= STREAM_MS) {
-				p.streams++;
-				d.streams++;
-			}
-			byBucket.set(b, p);
-			perDay.set(day, d);
-			// Same rule as the Insights page: only extended-history plays say whether they were skipped.
-			if (!(ds.flags[i] & FLAG.estimated) && ds.platform[i] !== UNKNOWN) {
-				detailed++;
-				if (ds.flags[i] & FLAG.skipped) skipped++;
-			}
-		}
-		// Fill the gaps so quiet months read as zero. Capped in case of a very long history.
-		const end = bucketOfDay(localDay(ds.ts[indices[indices.length - 1]]), bucket);
-		for (
-			let t = bucketOfDay(localDay(ds.ts[indices[0]]), bucket), guard = 0;
-			t <= end && guard < 600;
-			t = nextBucket(t, bucket), guard++
-		) {
-			series.push(byBucket.get(t) ?? { t, streams: 0, ms: 0 });
-		}
-	}
+	const { series, perDay } = playsOverTime(ds, indices, bucket);
 	let bestDay: EntityDetail["bestDay"] = null;
 	for (const [day, d] of perDay) {
-		if (!bestDay || d.streams > bestDay.streams || (d.streams === bestDay.streams && d.ms > bestDay.ms))
-			bestDay = { t: day, streams: d.streams, ms: d.ms };
+		if (!bestDay || d.streams > bestDay.streams || (d.streams === bestDay.streams && d.ms > bestDay.ms)) bestDay = { t: day, streams: d.streams, ms: d.ms };
 	}
 	const play = (i: number): EntityPlay => ({
 		ts: ds.ts[i],
@@ -304,21 +306,14 @@ export function entityDetail(ds: Dataset, ref: EntityRef, range?: Range): Entity
 		skipped: Boolean(ds.flags[i] & FLAG.skipped),
 	});
 
-	let songs: EntityRow[] = [];
-	let albums: EntityRow[] = [];
-	if (ref.kind !== "track") {
-		const trackRows = entityRows(ds, "track").filter((r) => {
-			const m = ds.tracks[(r.ref as { track: number }).track];
-			return ref.kind === "artist" ? m.a === ref.artist : m.al === ref.album && m.a === ref.artist;
-		});
-		songs = sortEntities(trackRows, "streams").slice(0, 10);
-	}
-	if (ref.kind === "artist") {
-		albums = sortEntities(
-			entityRows(ds, "album").filter((r) => r.ref.kind === "album" && r.ref.artist === ref.artist),
-			"streams",
-		).slice(0, 6);
-	}
+	const songs = ref.kind === "track" ? [] : sortEntities(entityRows(ds, "track").filter((r) => r.ref.kind === "track" && belongs(r.ref.track)), "streams").slice(0, 10);
+	const albums =
+		ref.kind === "artist"
+			? sortEntities(
+					entityRows(ds, "album").filter((r) => r.ref.kind === "album" && r.ref.artist === ref.artist),
+					"streams",
+				).slice(0, 6)
+			: [];
 
 	return {
 		all,
@@ -331,7 +326,7 @@ export function entityDetail(ds: Dataset, ref: EntityRef, range?: Range): Entity
 		recent: indices.slice(-8).reverse().map(play),
 		firstPlay: indices.length ? play(indices[0]) : null,
 		bestDay: bestDay ? { ...bestDay, t: dayStart(bestDay.t) } : null,
-		skipRate: detailed ? skipped / detailed : null,
+		skipRate: skipRateOf(ds, indices),
 		days: perDay.size,
 	};
 }

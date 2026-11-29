@@ -15,7 +15,11 @@ export const STREAM_MS = 30_000;
 
 const DAY = 86_400_000;
 
-const SLOT = 15 * 60_000; // every time zone offset is a multiple of 15 minutes
+/** Every time zone offset, and every change of one, is a multiple of 15 minutes. */
+const SLOT = 15 * 60_000;
+
+/** Weekday of a local day number, Monday = 0 (1970-01-01 was a Thursday). */
+const weekdayOf = (day: number) => (((day + 3) % 7) + 7) % 7;
 
 /** Local calendar day number (days since 1970-01-01 in the user's time zone), DST-correct. */
 export function localDay(t: number): number {
@@ -69,7 +73,7 @@ function localColumns(ds: Dataset): LocalColumns {
 		const d = Math.floor(local / DAY);
 		day[i] = d;
 		hour[i] = Math.floor((local - d * DAY) / 3_600_000);
-		weekday[i] = (((d + 3) % 7) + 7) % 7; // 1970-01-01 was a Thursday
+		weekday[i] = weekdayOf(d);
 	}
 	const cols = { day, hour, weekday };
 	columnCache.set(ds, cols);
@@ -106,7 +110,7 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 	let uniqueTracks = 0;
 	let uniqueArtists = 0;
 	let uniqueAlbums = 0;
-	const dayList: number[] = [];
+	const days: number[] = [];
 	let totalMs = 0;
 	let streams = 0;
 	let skips = 0;
@@ -135,7 +139,7 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		}
 		// Plays are time-sorted, so local days arrive in order: collect each once.
 		const day = cols.day[i];
-		if (dayList.length === 0 || dayList[dayList.length - 1] !== day) dayList.push(day);
+		if (days.length === 0 || days[days.length - 1] !== day) days.push(day);
 		if (f & FLAG.estimated) estimated++;
 		else if (ds.platform[i] !== UNKNOWN) {
 			detailed++;
@@ -145,29 +149,22 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		}
 	}
 	const plays = e - s;
-	const sortedDays = dayList;
-	let longest = { days: 0, start: null as number | null, end: null as number | null };
+	let longest: Summary["longestStreak"] = { days: 0, start: null, end: null };
 	let run = 0;
 	let runStart = 0;
-	for (let i = 0; i < sortedDays.length; i++) {
-		if (i > 0 && sortedDays[i] - sortedDays[i - 1] === 1) run++;
+	for (let i = 0; i < days.length; i++) {
+		if (i > 0 && days[i] - days[i - 1] === 1) run++;
 		else {
 			run = 1;
-			runStart = sortedDays[i];
+			runStart = days[i];
 		}
-		if (run > longest.days) longest = { days: run, start: dayStart(runStart), end: dayStart(sortedDays[i]) };
+		if (run > longest.days) longest = { days: run, start: dayStart(runStart), end: dayStart(days[i]) };
 	}
+	// A streak is still current if the last listen was today or yesterday.
 	let current = 0;
-	if (sortedDays.length) {
-		const today = localDay(now);
-		const last = sortedDays[sortedDays.length - 1];
-		if (today - last <= 1) {
-			current = 1;
-			for (let i = sortedDays.length - 1; i > 0; i--) {
-				if (sortedDays[i] - sortedDays[i - 1] === 1) current++;
-				else break;
-			}
-		}
+	if (days.length && localDay(now) - days[days.length - 1] <= 1) {
+		current = 1;
+		for (let i = days.length - 1; i > 0 && days[i] - days[i - 1] === 1; i--) current++;
 	}
 	return {
 		totalMs,
@@ -176,8 +173,8 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 		uniqueTracks,
 		uniqueArtists,
 		uniqueAlbums,
-		activeDays: sortedDays.length,
-		avgMsPerActiveDay: sortedDays.length ? totalMs / sortedDays.length : 0,
+		activeDays: days.length,
+		avgMsPerActiveDay: days.length ? totalMs / days.length : 0,
 		firstTs: plays ? ds.ts[s] : null,
 		lastTs: plays ? ds.ts[e - 1] : null,
 		skipRate: detailed ? skips / detailed : null,
@@ -216,7 +213,7 @@ function sortBy<T extends { ms: number; plays: number }>(items: T[], by: RankBy)
 	return items.sort((a, b) => (by === "ms" ? b.ms - a.ms || b.plays - a.plays : b.plays - a.plays || b.ms - a.ms));
 }
 
-export function trackTotals(ds: Dataset, range: Range = {}): RankedTrack[] {
+function trackTotals(ds: Dataset, range: Range = {}): RankedTrack[] {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
 	const n = ds.tracks.length;
 	const ms = new Float64Array(n);
@@ -276,19 +273,12 @@ export function topArtists(ds: Dataset, range: Range = {}, by: RankBy = "ms", li
 	return sortBy(groupNames(ds, range, "a"), by).slice(0, limit);
 }
 
-export function topAlbums(ds: Dataset, range: Range = {}, by: RankBy = "ms", limit = 50): RankedName[] {
-	return sortBy(
-		groupNames(ds, range, "al").filter((a) => a.name !== UNKNOWN_ALBUM),
-		by,
-	).slice(0, limit);
-}
-
 export type Bucket = "day" | "week" | "month" | "year";
 
 /** Start (local midnight) of the bucket containing local day `day`. */
 export function bucketOfDay(day: number, bucket: Bucket): number {
 	if (bucket === "day") return dayStart(day);
-	if (bucket === "week") return dayStart(day - ((((day + 3) % 7) + 7) % 7));
+	if (bucket === "week") return dayStart(day - weekdayOf(day));
 	const d = new Date(dayStart(day));
 	return bucket === "month" ? new Date(d.getFullYear(), d.getMonth(), 1).getTime() : new Date(d.getFullYear(), 0, 1).getTime();
 }
@@ -380,10 +370,7 @@ export function heatmapDetail(ds: Dataset, range: Range = {}): HeatmapDetail {
 	}
 	const first = cols.day[s];
 	const last = cols.day[e - 1];
-	for (let d = first; d <= last && d - first < 7; d++) {
-		const wd = (((d + 3) % 7) + 7) % 7;
-		weekdayCount[wd] = Math.floor((last - d) / 7) + 1;
-	}
+	for (let d = first; d <= last && d - first < 7; d++) weekdayCount[weekdayOf(d)] = Math.floor((last - d) / 7) + 1;
 	return { ms, plays, weekdayCount };
 }
 
@@ -626,9 +613,10 @@ export function artistHistory(ds: Dataset, artistName: string): ArtistHistory | 
 	const ms = rows.reduce((n, r) => n + r.ms, 0);
 	const plays = rows.reduce((n, r) => n + r.plays, 0);
 	const monthly = new Map<number, SeriesPoint>();
+	const { day } = localColumns(ds);
 	for (let i = 0; i < ds.ts.length; i++) {
 		if (ds.tracks[ds.track[i]].a !== artistIdx) continue;
-		const b = bucketOfDay(localColumns(ds).day[i], "month");
+		const b = bucketOfDay(day[i], "month");
 		const p = monthly.get(b) ?? { t: b, ms: 0, plays: 0 };
 		p.ms += ds.ms[i];
 		if (ds.ms[i] >= STREAM_MS) p.plays++;

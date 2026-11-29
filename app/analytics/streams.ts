@@ -54,8 +54,9 @@ export function fromDateInput(value: string | null | undefined): number | null {
 }
 
 /**
- * The window for a preset, or for a custom range of whole days (from the start of `fromDay`
- * to the end of `toDay`, swapped if given backwards).
+ * The window for a preset, or for a custom range of whole local days (from the start of
+ * `custom.from` to the end of `custom.to`, swapped if given backwards; the last two weeks
+ * when not given).
  */
 export function resolveWindow(id: StreamRangeId, now: number, custom?: { from: number | null; to: number | null }, firstPlay?: number | null): Window {
 	switch (id) {

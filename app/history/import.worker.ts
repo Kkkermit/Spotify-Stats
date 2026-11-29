@@ -4,7 +4,7 @@
  * peak memory is a single JSON file, not the whole archive.
  */
 import { DatasetBuilder, type Dataset } from "./dataset";
-import { ingestRecords, isHistoryFile, kindLabel, LIMITS, readZipEntry, zipEntries, type FileResult } from "./parse";
+import { emptyResult, importSources, ingestRecords, isHistoryFile, LIMITS, readZipEntry, zipEntries, type FileResult } from "./parse";
 
 export interface ImportRequest {
 	files: File[];
@@ -29,7 +29,7 @@ self.onmessage = async (event: MessageEvent<ImportRequest>) => {
 		const jobs: { name: string; load: () => Promise<string> }[] = [];
 		const skipped: FileResult[] = [];
 		let totalBytes = 0;
-		const tooBig = (name: string) => skipped.push({ name, kind: "unknown", added: 0, duplicates: 0, podcasts: 0, ignored: 0, error: "File is too large to import" });
+		const tooBig = (name: string) => skipped.push(emptyResult(name, "File is too large to import"));
 		for (const file of files) {
 			const lower = file.name.toLowerCase();
 			if (lower.endsWith(".zip")) {
@@ -81,19 +81,15 @@ self.onmessage = async (event: MessageEvent<ImportRequest>) => {
 				results.push(ingestRecords(short, records, builder));
 			} catch (err) {
 				// One unreadable file never aborts the rest of the import.
-				results.push({ name: short, kind: "unknown", added: 0, duplicates: 0, podcasts: 0, ignored: 0, error: err instanceof Error ? err.message : "Unreadable file" });
+				results.push(emptyResult(short, err instanceof Error ? err.message : "Unreadable file"));
 			}
 		}
 
-		const byKind = new Map<string, number>();
-		for (const r of results) if (r.kind !== "unknown") byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + r.added);
 		if (builder.netAdded === 0 && builder.replaced === 0 && !results.some((r) => r.kind !== "unknown")) {
 			post({ type: "error", message: "No listening history was found in these files. Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it." });
 			return;
 		}
-		for (const [kind, plays] of byKind) {
-			builder.addSource({ kind: kind as "extended" | "account", label: kindLabel(kind as "extended"), plays, importedAt: Date.now() });
-		}
+		for (const source of importSources(results, Date.now())) builder.addSource(source);
 
 		const dataset = builder.finish();
 		post({ type: "done", dataset, results }, [

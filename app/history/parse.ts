@@ -11,7 +11,7 @@
  * from Spotify instead.
  */
 import { unzipSync } from "fflate";
-import { FLAG, type DatasetBuilder, type RawPlay, type SourceKind } from "./dataset";
+import { FLAG, UNKNOWN_ALBUM, UNKNOWN_ARTIST, type DatasetBuilder, type RawPlay, type SourceInfo, type SourceKind } from "./dataset";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any;
@@ -53,10 +53,17 @@ export interface FileResult {
 	name: string;
 	kind: ExportKind;
 	added: number;
+	/** Already in the history (including synced plays this file upgraded). */
 	duplicates: number;
+	/** Synced plays replaced by this file's exact copy of the same listen. */
+	upgraded: number;
 	podcasts: number;
 	ignored: number;
 	error?: string;
+}
+
+export function emptyResult(name: string, error?: string): FileResult {
+	return { name, kind: "unknown", added: 0, duplicates: 0, upgraded: 0, podcasts: 0, ignored: 0, ...(error ? { error } : {}) };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
@@ -75,9 +82,9 @@ export const LIMITS = {
 
 export function ingestRecords(name: string, records: unknown, builder: DatasetBuilder): FileResult {
 	const kind = detectKind(records);
-	const result: FileResult = { name, kind, added: 0, duplicates: 0, podcasts: 0, ignored: 0 };
+	const result: FileResult = { ...emptyResult(name), kind };
 	if (kind === "unknown" || !Array.isArray(records)) return result;
-	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced, podDup: builder.podcastDuplicates };
+	const before = { added: builder.added, dup: builder.duplicates, replaced: builder.replaced, rejected: builder.rejected, podDup: builder.podcastDuplicates };
 
 	for (const r of records as Raw[]) {
 		if (builder.added >= LIMITS.records) {
@@ -111,8 +118,8 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 				ts: Date.parse(str(r.ts) ?? ""),
 				ms,
 				track,
-				artist: str(r.master_metadata_album_artist_name) ?? "Unknown artist",
-				album: str(r.master_metadata_album_album_name) ?? "Unknown album",
+				artist: str(r.master_metadata_album_artist_name) ?? UNKNOWN_ARTIST,
+				album: str(r.master_metadata_album_album_name) ?? UNKNOWN_ALBUM,
 				uri: uri && TRACK_URI.test(uri) ? uri : null,
 				flags,
 				platform: normalizePlatform(r.platform),
@@ -136,8 +143,8 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 				ts: parseAccountTime(end),
 				ms,
 				track,
-				artist: str(r.artistName) ?? "Unknown artist",
-				album: "Unknown album",
+				artist: str(r.artistName) ?? UNKNOWN_ARTIST,
+				album: UNKNOWN_ALBUM,
 				uri: null,
 				flags: 0,
 				platform: null,
@@ -145,9 +152,19 @@ export function ingestRecords(name: string, records: unknown, builder: DatasetBu
 			});
 		}
 	}
-	result.added = builder.added - before.added - (builder.replaced - before.replaced);
-	result.duplicates = builder.duplicates - before.dup + (builder.replaced - before.replaced) + (builder.podcastDuplicates - before.podDup);
+	result.upgraded = builder.replaced - before.replaced;
+	result.added = builder.added - before.added - result.upgraded;
+	result.duplicates = builder.duplicates - before.dup + result.upgraded + (builder.podcastDuplicates - before.podDup);
+	// Plays the builder refused (no usable time or name) are ignored too.
+	result.ignored += builder.rejected - before.rejected;
 	return result;
+}
+
+/** One source per export kind in an import, counting every play it now provides. */
+export function importSources(results: FileResult[], importedAt: number): SourceInfo[] {
+	const plays = new Map<"extended" | "account", number>();
+	for (const r of results) if (r.kind !== "unknown") plays.set(r.kind, (plays.get(r.kind) ?? 0) + r.added + r.upgraded);
+	return [...plays].map(([kind, n]) => ({ kind, label: kindLabel(kind), plays: n, importedAt }));
 }
 
 /** Which files inside an export are worth reading. */

@@ -4,7 +4,7 @@ import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
 import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
 import { generateDemoDataset } from "./demoHistory";
-import { detectKind, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
+import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
 
 const extended = (ts: string, track: string, artist: string, ms: number, extra: Record<string, unknown> = {}) => ({
@@ -115,6 +115,24 @@ describe("export parsing", () => {
 		expect(clean.plays).toEqual([[0, 86_400_000, 0], [2, 5, 0]]);
 	});
 
+	it("counts plays it can't use as ignored", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		const res = ingestRecords("x.json", [extended("2024-01-01T10:00:00Z", "A", "B", 1000), extended("not a time", "C", "B", 1000), { ...extended("", "D", "B", 1000), ts: undefined }], b);
+		expect(res).toMatchObject({ added: 1, ignored: 2 });
+	});
+
+	it("credits an export with the synced plays it upgrades", () => {
+		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
+		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track, context: null }]).dataset;
+		const b = new DatasetBuilder(synced);
+		const results = [ingestRecords("Streaming_History_Audio_2024.json", [extended("2024-05-01T12:03:20Z", "Song A", "Band", 200_000), extended("2024-05-02T12:00:00Z", "Song B", "Band", 200_000)], b)];
+		expect(results[0]).toMatchObject({ added: 1, upgraded: 1, duplicates: 1 });
+		for (const source of importSources(results, 0)) b.addSource(source);
+		const ds = b.finish();
+		expect(ds.ts.length).toBe(2);
+		expect(ds.sources.reduce((n, s) => n + s.plays, 0)).toBe(2);
+	});
+
 	it("de-duplicates the same play across account and extended exports", () => {
 		const b = new DatasetBuilder(emptyDataset("me"));
 		ingestRecords("ext.json", [extended("2024-01-01T10:00:41Z", "Song A", "Band", 200_000)], b);
@@ -196,6 +214,13 @@ describe("analytics", () => {
 		expect(s.longestStreak.days).toBe(3);
 		expect(s.currentStreak).toBe(1);
 		expect(s.skipRate).toBeCloseTo(1 / 6);
+	});
+
+	it("doesn't count the placeholder for a missing album as an album", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		ingestRecords("ext.json", [extended("2024-01-01T10:00:00Z", "A", "Band", 200_000)], b);
+		ingestRecords("acct.json", [{ endTime: "2024-01-02 10:00", artistName: "Other", trackName: "B", msPlayed: 200_000 }], b);
+		expect(H.summary(b.finish())).toMatchObject({ uniqueTracks: 2, uniqueAlbums: 1 });
 	});
 
 	it("ranks by time or by plays", () => {

@@ -29,17 +29,13 @@ function db(): Promise<IDBPDatabase> {
 }
 
 async function idbLoad(owner: string): Promise<Dataset | null> {
-	try {
-		const ds = ((await (await db()).get(STORE, owner)) as Dataset | undefined) ?? null;
-		if (ds && "podcasts" in ds) {
-			const podcasts = sanitizePodcasts(ds.podcasts);
-			if (podcasts) ds.podcasts = podcasts;
-			else delete ds.podcasts;
-		}
-		return ds;
-	} catch {
-		return null;
+	const ds = ((await (await db()).get(STORE, owner)) as Dataset | undefined) ?? null;
+	if (ds && "podcasts" in ds) {
+		const podcasts = sanitizePodcasts(ds.podcasts);
+		if (podcasts) ds.podcasts = podcasts;
+		else delete ds.podcasts;
 	}
+	return ds;
 }
 
 async function idbDelete(owner: string): Promise<void> {
@@ -54,11 +50,13 @@ export const usesDatabase = (owner: string) => IS_DESKTOP && owner !== "demo";
  * caller doesn't mistake "unreadable" for "empty" and overwrite real history.
  */
 export async function loadDataset(owner: string): Promise<Dataset | null> {
+	// The demo's history is generated, so an unreadable one is simply made again.
+	if (owner === "demo") return idbLoad(owner).catch(() => null);
 	if (!usesDatabase(owner)) return idbLoad(owner);
 	const stored = await sqliteLoad(owner);
 	if (stored) return stored;
-	// First run with the database: bring over history saved by an earlier version.
-	const legacy = await idbLoad(owner);
+	// First run with the database: bring over history saved by an earlier version, if readable.
+	const legacy = await idbLoad(owner).catch(() => null);
 	if (legacy && isValidDataset(legacy) && legacy.owner === owner) {
 		await sqliteSave(legacy, null);
 		await idbDelete(owner).catch(() => undefined);

@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { getRecentlyPlayed } from "../spotify/endpoints";
 import { pickImage } from "../lib/images";
 import type { RecentPlay } from "../spotify/types";
-import { DatasetBuilder, FLAG, type Dataset } from "./dataset";
+import { DatasetBuilder, FLAG, UNKNOWN_ARTIST, type Dataset } from "./dataset";
 import { historySession, mutate, StaleSessionError } from "./store";
 
 export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset: Dataset; added: number } {
@@ -19,7 +19,7 @@ export function mergeRecentPlays(base: Dataset, plays: RecentPlay[]): { dataset:
 			ts: Date.parse(p.playedAt),
 			ms: p.track.durationMs,
 			track: p.track.name,
-			artist: p.track.artists[0]?.name ?? "Unknown artist",
+			artist: p.track.artists[0]?.name ?? UNKNOWN_ARTIST,
 			album: p.track.album.name,
 			uri: p.track.uri || null,
 			flags: FLAG.estimated,

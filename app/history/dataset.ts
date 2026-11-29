@@ -20,6 +20,10 @@ export const FLAG = {
 
 export const UNKNOWN = 255;
 
+/** Stored when a play doesn't say who or what it was (account-data exports have no albums). */
+export const UNKNOWN_ARTIST = "Unknown artist";
+export const UNKNOWN_ALBUM = "Unknown album";
+
 export interface TrackMeta {
 	/** name */
 	n: string;
@@ -236,8 +240,8 @@ export class DatasetBuilder {
 			idx = this.ds.tracks.length;
 			this.ds.tracks.push({
 				n: name.trim(),
-				a: this.intern(this.artistIndex, this.ds.artists, artist || "Unknown artist"),
-				al: this.intern(this.albumIndex, this.ds.albums, album || "Unknown album"),
+				a: this.intern(this.artistIndex, this.ds.artists, artist || UNKNOWN_ARTIST),
+				al: this.intern(this.albumIndex, this.ds.albums, album || UNKNOWN_ALBUM),
 				u: uri,
 			});
 			this.trackIndex.set(k, idx);

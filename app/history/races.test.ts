@@ -96,6 +96,18 @@ describe("history concurrency", () => {
 		expect(useHistory.getState().dataset?.ts.length ?? 0).toBeLessThanOrEqual(1);
 	});
 
+	it("a history the browser couldn't read is never overwritten", async () => {
+		await seed("web", 20);
+		const get = vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(() => {
+			throw new DOMException("The operation failed for reasons unrelated to the database itself.", "UnknownError");
+		});
+		await useHistory.getState().load("web");
+		expect(useHistory.getState()).toMatchObject({ dataset: null, storageError: expect.stringContaining("unrelated to the database") });
+		await expect(mutate("web", (base) => mergeRecentPlays(base, [recent(Date.now() - 60_000, "new")]).dataset)).rejects.toThrow(/can't be saved/);
+		get.mockRestore();
+		expect((await loadDataset("web"))?.ts.length).toBe(20);
+	});
+
 	it("overlapping writes are applied in turn, not lost", async () => {
 		await seed("w", 5);
 		const add = (name: string, ts: number) =>

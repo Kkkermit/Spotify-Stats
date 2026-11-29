@@ -3,7 +3,7 @@
  * passes over typed arrays, so full-lifetime stats on 200k+ plays take milliseconds.
  * Times are bucketed in the user's local time zone.
  */
-import { FLAG, rangeIndices, UNKNOWN, type Dataset, type ShowKind } from "../history/dataset";
+import { FLAG, rangeIndices, UNKNOWN, UNKNOWN_ALBUM, type Dataset, type ShowKind } from "../history/dataset";
 
 export interface Range {
 	from?: number;
@@ -102,6 +102,7 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 	const seenTrack = new Uint8Array(ds.tracks.length);
 	const seenArtist = new Uint8Array(ds.artists.length);
 	const seenAlbum = new Uint8Array(ds.albums.length);
+	const unknownAlbum = ds.albums.indexOf(UNKNOWN_ALBUM);
 	let uniqueTracks = 0;
 	let uniqueArtists = 0;
 	let uniqueAlbums = 0;
@@ -129,7 +130,7 @@ export function summary(ds: Dataset, range: Range = {}, now = Date.now()): Summa
 			}
 			if (!seenAlbum[meta.al]) {
 				seenAlbum[meta.al] = 1;
-				uniqueAlbums++;
+				if (meta.al !== unknownAlbum) uniqueAlbums++;
 			}
 		}
 		// Plays are time-sorted, so local days arrive in order: collect each once.
@@ -277,7 +278,7 @@ export function topArtists(ds: Dataset, range: Range = {}, by: RankBy = "ms", li
 
 export function topAlbums(ds: Dataset, range: Range = {}, by: RankBy = "ms", limit = 50): RankedName[] {
 	return sortBy(
-		groupNames(ds, range, "al").filter((a) => a.name !== "Unknown album"),
+		groupNames(ds, range, "al").filter((a) => a.name !== UNKNOWN_ALBUM),
 		by,
 	).slice(0, limit);
 }

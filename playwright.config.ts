@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/** E2E_PORT runs the suite on another port, so several runs can share a machine. */
+const port = Number(process.env.E2E_PORT) || 4173;
+const origin = `http://127.0.0.1:${port}`;
+
 /**
  * End-to-end tests run against the production build in demo mode (no Spotify account or
  * network needed). Three form factors: laptop, tablet and phone.
@@ -13,7 +17,7 @@ export default defineConfig({
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [["github"], ["list"]] : "list",
 	use: {
-		baseURL: "http://127.0.0.1:4173",
+		baseURL: origin,
 		trace: "off",
 		screenshot: "only-on-failure",
 	},
@@ -23,8 +27,8 @@ export default defineConfig({
 		{ name: "phone", use: { ...devices["Pixel 7"] } },
 	],
 	webServer: {
-		command: "npm run build && npm run preview",
-		url: "http://127.0.0.1:4173",
+		command: `npm run build && npx vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+		url: origin,
 		reuseExistingServer: !process.env.CI,
 		timeout: 180_000,
 	},

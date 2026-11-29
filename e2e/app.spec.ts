@@ -7,7 +7,7 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 test.describe("first run", () => {
-	test("landing page explains the app and offers sign-in or demo", async ({ page }) => {
+	test("landing page explains the app and offers sign-in or demo", async ({ page, baseURL }) => {
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1, name: /by the numbers/i })).toBeVisible();
 		await noSeriousA11y(page, "landing");
@@ -15,7 +15,7 @@ test.describe("first run", () => {
 		await page.getByRole("button", { name: "Connect Spotify" }).click();
 		await expect(page).toHaveURL(/\/setup$/);
 		await expect(page.getByRole("heading", { name: "Connect to Spotify" })).toBeVisible();
-		await expect(page.getByLabel("Redirect URI")).toHaveText("http://127.0.0.1:4173/callback");
+		await expect(page.getByLabel("Redirect URI")).toHaveText(`${baseURL}/callback`);
 		await noSeriousA11y(page, "setup");
 		await page.getByLabel("Client ID").fill("not-valid");
 		await page.getByRole("button", { name: "Save and sign in" }).click();

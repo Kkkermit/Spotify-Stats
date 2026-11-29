@@ -196,7 +196,7 @@ test.describe("sign-in callback", () => {
 		await page.addInitScript(() => {
 			if (sessionStorage.getItem("seeded")) return;
 			sessionStorage.setItem("seeded", "1");
-			localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v".repeat(64), state: "s1", redirectUri: "http://127.0.0.1:4173/callback", createdAt: Date.now() }));
+			localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v".repeat(64), state: "s1", redirectUri: `${location.origin}/callback`, createdAt: Date.now() }));
 		});
 		await page.goto("/callback?error=access_denied&state=s1");
 		await expect(page.getByRole("heading", { name: /sign-in didn't finish/i })).toBeVisible();
@@ -209,7 +209,7 @@ test.describe("sign-in callback", () => {
 		await expect(page.getByText(/555-0100/)).toHaveCount(0);
 	});
 
-	test("a valid callback exchanges the code with PKCE and signs in", async ({ page }) => {
+	test("a valid callback exchanges the code with PKCE and signs in", async ({ page, baseURL }) => {
 		const tokenBodies: URLSearchParams[] = [];
 		await page.route("https://accounts.spotify.com/api/token", (route) => {
 			tokenBodies.push(new URLSearchParams(route.request().postData() ?? ""));
@@ -220,10 +220,10 @@ test.describe("sign-in callback", () => {
 			if (sessionStorage.getItem("seeded")) return;
 			sessionStorage.setItem("seeded", "1");
 			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId }, version: 1 }));
-			localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v".repeat(64), state: "good-state", redirectUri: "http://127.0.0.1:4173/callback", createdAt: Date.now() }));
+			localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v".repeat(64), state: "good-state", redirectUri: `${location.origin}/callback`, createdAt: Date.now() }));
 		}, CLIENT_ID);
 		await page.goto("/callback?code=the-code&state=good-state");
-		await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/);
+		await expect(page).toHaveURL(`${baseURL}/`);
 		expect(tokenBodies[0].get("code_verifier")).toBe("v".repeat(64));
 		expect(tokenBodies[0].get("code")).toBe("the-code");
 		// Refreshing the callback URL can't replay the code.

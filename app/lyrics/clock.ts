@@ -45,7 +45,7 @@ export function stepClock(prev: Clock | null, target: number, now: number, playi
  * Calls `onTick(ms)` with the smoothed position on every frame while playing and visible, and
  * once per player update while paused, so a paused view still follows seeks and skips.
  */
-export function usePlaybackClock(onTick: (ms: number) => void, enabled = true): void {
+export function usePlaybackClock(onTick: (ms: number) => void): void {
 	// The default timing for every song, plus this song's own (lyrics/offsets.ts).
 	const offset = useSettings((s) => s.lyricsOffsetMs) + useSongOffset().ms;
 	const visible = usePageVisible();
@@ -56,7 +56,6 @@ export function usePlaybackClock(onTick: (ms: number) => void, enabled = true): 
 	});
 
 	useEffect(() => {
-		if (!enabled) return;
 		const loop = playing && visible;
 		let clock: Clock | null = null;
 		let raf = 0;
@@ -77,5 +76,5 @@ export function usePlaybackClock(onTick: (ms: number) => void, enabled = true): 
 			cancelAnimationFrame(raf);
 			unsubscribe?.();
 		};
-	}, [enabled, playing, visible, offset]);
+	}, [playing, visible, offset]);
 }

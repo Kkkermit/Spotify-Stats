@@ -15,15 +15,13 @@ describe("pins and folders", () => {
 		expect(shelf().labels.p0).toEqual({ name: "P0" });
 		expect(store().togglePin(A, { kind: "playlist", id: "p1" })).toBe("unpinned");
 		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p2", "p3"]);
-		store().movePin(A, { kind: "playlist", id: "p3" }, -1);
-		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p3", "p2"]);
 		// Dragging puts a pin at any position.
 		store().movePinTo(A, { kind: "playlist", id: "p0" }, 2);
-		expect(shelf().pins.map((p) => p.id)).toEqual(["p3", "p2", "p0"]);
+		expect(shelf().pins.map((p) => p.id)).toEqual(["p2", "p3", "p0"]);
 		store().movePinTo(A, { kind: "playlist", id: "p0" }, -5);
-		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p3", "p2"]);
+		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p2", "p3"]);
 		store().movePinTo(A, { kind: "playlist", id: "missing" }, 0);
-		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p3", "p2"]);
+		expect(shelf().pins.map((p) => p.id)).toEqual(["p0", "p2", "p3"]);
 	});
 
 	it("keeps each account's shelf separate", () => {

@@ -103,14 +103,14 @@ export function useSavedTracks(wanted = true) {
 	return { ...query, progress };
 }
 
-export function useSavedAlbums(wanted = true) {
+export function useSavedAlbums() {
 	const { scope, enabled } = useSession();
-	return useQuery({ queryKey: [scope, "saved-albums"], queryFn: api.getSavedAlbums, enabled: enabled && wanted });
+	return useQuery({ queryKey: [scope, "saved-albums"], queryFn: api.getSavedAlbums, enabled });
 }
 
-export function useFollowedArtists(wanted = true) {
+export function useFollowedArtists() {
 	const { scope, enabled } = useSession();
-	return useQuery({ queryKey: [scope, "followed"], queryFn: api.getFollowedArtists, enabled: enabled && wanted });
+	return useQuery({ queryKey: [scope, "followed"], queryFn: api.getFollowedArtists, enabled });
 }
 
 export function useArtist(id: string | undefined) {

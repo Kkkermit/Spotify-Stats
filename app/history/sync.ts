@@ -70,7 +70,7 @@ export async function syncRecentPlays(owner: string): Promise<number> {
 	const session = historySession();
 	useSyncStatus.setState({ syncing: true });
 	try {
-		const plays = await getRecentlyPlayed({ limit: 50 });
+		const plays = await getRecentlyPlayed();
 		let added = 0;
 		await mutate(owner, (base) => {
 			const result = mergeRecentPlays(base, plays);

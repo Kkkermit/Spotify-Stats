@@ -48,7 +48,6 @@ export type PinResult = "pinned" | "unpinned" | "full";
 interface Store {
 	byAccount: Record<string, Shelf>;
 	togglePin: (account: string, pin: PinRef, label?: PlaylistLabel) => PinResult;
-	movePin: (account: string, pin: PinRef, by: -1 | 1) => void;
 	/** Put a pin at this position (0 is the top), shifting the others. */
 	movePinTo: (account: string, pin: PinRef, index: number) => void;
 	createFolder: (account: string, name: string, playlists?: string[], labels?: Record<string, PlaylistLabel>) => Folder | null;
@@ -114,15 +113,6 @@ export const useShelfStore = create<Store>()(
 					update(account, (s) => ({ ...s, pins: [...s.pins, pin], labels: label && pin.kind === "playlist" ? { ...s.labels, [pin.id]: label } : s.labels }));
 					return "pinned";
 				},
-				movePin: (account, pin, by) =>
-					update(account, (s) => {
-						const i = s.pins.findIndex((p) => samePin(p, pin));
-						const j = i + by;
-						if (i < 0 || j < 0 || j >= s.pins.length) return s;
-						const pins = [...s.pins];
-						[pins[i], pins[j]] = [pins[j], pins[i]];
-						return { ...s, pins };
-					}),
 				movePinTo: (account, pin, index) =>
 					update(account, (s) => {
 						const from = s.pins.findIndex((p) => samePin(p, pin));
@@ -205,7 +195,6 @@ export function useShelf() {
 		foldersWith: (playlistId: string) => shelf.folders.filter((f) => f.playlists.includes(playlistId)),
 		togglePin: (pin: PinRef, playlist?: Pick<Playlist, "name" | "images">) =>
 			forAccount<PinResult>((a) => store.togglePin(a, pin, playlist ? labelOf(playlist) : undefined), "full"),
-		movePin: (pin: PinRef, by: -1 | 1) => forAccount((a) => store.movePin(a, pin, by), undefined),
 		movePinTo: (pin: PinRef, index: number) => forAccount((a) => store.movePinTo(a, pin, index), undefined),
 		createFolder: (name: string, playlists: PlaylistLike[] = []) =>
 			forAccount(

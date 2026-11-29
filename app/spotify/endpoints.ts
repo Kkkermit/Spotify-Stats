@@ -28,20 +28,18 @@ export async function getMe(): Promise<User> {
 	return N.user(await spotify("/me"));
 }
 
-export async function getTopTracks(range: TimeRange, limit = 50): Promise<Track[]> {
-	const data = await spotify<Raw>("/me/top/tracks", { query: { time_range: range, limit } });
+export async function getTopTracks(range: TimeRange): Promise<Track[]> {
+	const data = await spotify<Raw>("/me/top/tracks", { query: { time_range: range, limit: 50 } });
 	return compact((data?.items ?? []).map((t: Raw) => N.track(t)));
 }
 
-export async function getTopArtists(range: TimeRange, limit = 50): Promise<Artist[]> {
-	const data = await spotify<Raw>("/me/top/artists", { query: { time_range: range, limit } });
+export async function getTopArtists(range: TimeRange): Promise<Artist[]> {
+	const data = await spotify<Raw>("/me/top/artists", { query: { time_range: range, limit: 50 } });
 	return (data?.items ?? []).map(N.artist);
 }
 
-export async function getRecentlyPlayed(options: { after?: number; limit?: number } = {}): Promise<RecentPlay[]> {
-	const data = await spotify<Raw>("/me/player/recently-played", {
-		query: { limit: options.limit ?? 50, after: options.after },
-	});
+export async function getRecentlyPlayed(): Promise<RecentPlay[]> {
+	const data = await spotify<Raw>("/me/player/recently-played", { query: { limit: 50 } });
 	return compact((data?.items ?? []).map(N.recentPlay));
 }
 

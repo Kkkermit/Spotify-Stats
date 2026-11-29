@@ -188,12 +188,12 @@ function compactData(data: unknown): unknown {
 }
 
 /** Add an entry. Text and data are sanitized and size-capped here, so callers can pass anything. */
-export function log(entry: Omit<LogEntry, "id" | "t"> & { t?: number }): void {
+export function log(entry: Omit<LogEntry, "id" | "t">): void {
 	const message = redactHead(entry.message);
 	const e: LogEntry = {
 		...entry,
 		id: nextId++,
-		t: entry.t ?? Date.now(),
+		t: Date.now(),
 		message: message.length > MAX_MESSAGE_CHARS ? `${message.slice(0, MAX_MESSAGE_CHARS)}…` : message,
 		url: entry.url ? redactUrl(entry.url) : undefined,
 		data: entry.data === undefined ? undefined : compactData(entry.data),

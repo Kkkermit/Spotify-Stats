@@ -42,7 +42,7 @@ interface ResumeStore {
 	/** Where unfinished songs stopped: track URI -> position. */
 	songs: Record<string, { ms: number; at: number }>;
 	last: LastPlayback | null;
-	remember: (uri: string, ms: number, durationMs: number, now?: number) => void;
+	remember: (uri: string, ms: number, durationMs: number) => void;
 	forget: (uri: string) => void;
 	setLast: (last: LastPlayback | null) => void;
 	clear: () => void;
@@ -56,12 +56,12 @@ export const useResume = create<ResumeStore>()(
 		(set) => ({
 			songs: {},
 			last: null,
-			remember: (uri, ms, durationMs, now = Date.now()) =>
+			remember: (uri, ms, durationMs) =>
 				set((s) => {
 					if (!isSong(uri)) return s;
 					const songs = { ...s.songs };
 					if (!unfinished(ms, durationMs)) delete songs[uri];
-					else songs[uri] = { ms: Math.round(ms), at: now };
+					else songs[uri] = { ms: Math.round(ms), at: Date.now() };
 					const keys = Object.keys(songs);
 					if (keys.length > MAX_SONGS) {
 						keys.sort((a, b) => songs[a].at - songs[b].at)

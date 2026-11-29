@@ -156,7 +156,7 @@ function CssWaves({ colors, motion }: { colors: RGB[]; motion: WaveMotion }) {
 	);
 }
 
-export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors: RGB[]; motion: WaveMotion; gloss?: number; className?: string }) {
+export function AlbumWaves({ colors, motion, gloss = 0.18 }: { colors: RGB[]; motion: WaveMotion; gloss?: number }) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const [renderer, setRenderer] = useState<"webgl" | "css">(() => (supportsWebGL() ? "webgl" : "css"));
 	// Latest props for the animation loop, without restarting it.
@@ -281,7 +281,7 @@ export function AlbumWaves({ colors, motion, gloss = 0.18, className }: { colors
 	}, [renderer]);
 
 	return (
-		<div aria-hidden className={cn("absolute inset-0 overflow-hidden", className)} data-renderer={renderer} data-motion={motion} data-palette={colors.map(toHex).join(",")}>
+		<div aria-hidden className="absolute inset-0 overflow-hidden" data-renderer={renderer} data-motion={motion} data-palette={colors.map(toHex).join(",")}>
 			{renderer === "webgl" ? <div ref={hostRef} className="size-full" /> : <CssWaves colors={colors} motion={motion} />}
 		</div>
 	);

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/kkkermit/spotify-stats/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Help with the Spotify developer app setup
+    url: https://github.com/kkkermit/spotify-stats#one-time-spotify-setup-about-2-minutes
+    about: Client ID, redirect URIs and user management, step by step.

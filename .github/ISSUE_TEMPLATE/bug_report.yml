@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in Statsify doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check the [open issues](https://github.com/kkkermit/spotify-stats/issues) first, and **don't use this form for security problems**: report those privately (see [SECURITY.md](https://github.com/kkkermit/spotify-stats/blob/main/SECURITY.md)).
+
+        Never paste access tokens, your Client ID's sign-in links, or your listening history here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem. Does it also happen in demo mode ("Explore the demo")?
+      placeholder: |
+        1. Open Top charts
+        2. Choose All time
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Where do you run Statsify?
+      options:
+        - Desktop app on Windows
+        - Desktop app on macOS
+        - Desktop app on Linux
+        - Browser (development or self-hosted)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Statsify version
+      description: Settings → Data & about, or right-click anywhere → Developer log → System.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: account
+    attributes:
+      label: Spotify account
+      options:
+        - Premium
+        - Free
+        - Demo mode only
+    validations:
+      required: false
+  - type: textarea
+    id: devlog
+    attributes:
+      label: Developer log
+      description: |
+        Right-click anywhere → **Developer log** (or Ctrl+Shift+L). The Errors and Network tabs usually show what went wrong. Paste the relevant entries or attach the exported JSON. Tokens and sign-in codes are masked automatically, but please look it over before sharing: it contains song and playlist names.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, OS version, whether it worked before, etc.
+    validations:
+      required: false

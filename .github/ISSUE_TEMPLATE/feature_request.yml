@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest an idea or an improvement for Statsify.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [open issues](https://github.com/kkkermit/spotify-stats/issues) first in case someone has suggested it already.
+
+        Statsify can only use what Spotify's Web API offers to apps in Development Mode (no popularity, follower counts or batch lookups since February 2026, at most 50 recently played tracks). If your idea needs data Spotify doesn't share, say so; the history import may still make it possible.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How would it work? Mock-ups and examples from other apps are welcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Stats and insights
+        - Listening history (import, database)
+        - Library and playlists
+        - Player and lyrics
+        - Appearance and accessibility
+        - Desktop app (tray, window, installer)
+        - Something else
+    validations:
+      required: false
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to work on this myself (see CONTRIBUTING.md).
+          required: false

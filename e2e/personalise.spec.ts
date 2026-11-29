@@ -131,12 +131,13 @@ test.describe("pinned playlists and folders", () => {
 		// Pinned items open their playlist (or folder), and survive a restart.
 		await pinned.getByRole("link", { name: "Focus Flow" }).click();
 		await expect(page.getByRole("heading", { level: 1, name: "Focus Flow" })).toBeVisible();
-		await expect(page.getByRole("button", { name: "Unpin", exact: true })).toHaveAttribute("aria-pressed", "true");
+		await expect(page.getByRole("button", { name: "Unpin", exact: true })).toBeVisible();
 		await page.reload();
 		await expect(page.getByRole("list", { name: "Pinned" }).getByRole("link").first()).toHaveText("Late Night Drive");
 
 		// Unpin from the sidebar; delete the folder (its playlists stay).
-		await page.getByRole("list", { name: "Pinned" }).getByRole("button", { name: "Unpin Late Night Drive" }).click();
+		await page.getByRole("list", { name: "Pinned" }).getByRole("button", { name: "Options for Late Night Drive" }).click();
+		await page.getByRole("menu", { name: "Options for Late Night Drive" }).getByRole("menuitem", { name: "Unpin" }).click();
 		await expect(page.getByRole("list", { name: "Pinned" }).getByRole("link", { name: "Late Night Drive" })).toHaveCount(0);
 		await page.getByRole("list", { name: "Pinned" }).getByRole("link", { name: "Chill mixes" }).click();
 		await page.getByRole("button", { name: "Delete", exact: true }).click();

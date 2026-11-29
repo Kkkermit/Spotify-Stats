@@ -15,7 +15,20 @@ export interface MenuItem {
  * returns focus, outside click closes. Rendered in a portal with fixed positioning so it is
  * never clipped by scroll containers or virtualised rows.
  */
-export function Menu({ items, label, className, trigger }: { items: MenuItem[]; label: string; className?: string; trigger?: ReactNode }) {
+export function Menu({
+	items,
+	label,
+	className,
+	trigger,
+	plain,
+}: {
+	items: MenuItem[];
+	label: string;
+	className?: string;
+	trigger?: ReactNode;
+	/** Leave the button's whole look (size, shape, colours) to `className`. */
+	plain?: boolean;
+}) {
 	const [open, setOpen] = useState(false);
 	const [pos, setPos] = useState<{ top: number; left: number; up: boolean }>({ top: 0, left: 0, up: false });
 	const buttonRef = useRef<HTMLButtonElement>(null);
@@ -107,16 +120,16 @@ export function Menu({ items, label, className, trigger }: { items: MenuItem[]; 
 					setOpen((o) => !o);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
+					if (e.key === "ArrowDown" && !e.altKey && !e.ctrlKey && !e.metaKey) {
 						e.preventDefault();
 						setOpen(true);
 					}
 				}}
-				className={cn(
-					"inline-grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg",
-					open && "bg-surface-3 text-fg",
-					className,
-				)}
+				className={
+					plain
+						? className
+						: cn("inline-grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg", open && "bg-surface-3 text-fg", className)
+				}
 			>
 				{trigger ?? <MoreHorizontal aria-hidden className="size-5" />}
 			</button>

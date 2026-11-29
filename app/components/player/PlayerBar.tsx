@@ -156,7 +156,7 @@ export function PlayerBar() {
 					<Link
 						to="/now-playing"
 						aria-label="Queue"
-						title="Queue"
+						data-tip="Queue"
 						className="hidden size-8 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg lg:grid"
 					>
 						<ListMusic aria-hidden className="size-4" />

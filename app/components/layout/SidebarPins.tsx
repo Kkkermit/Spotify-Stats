@@ -1,11 +1,12 @@
-import { ChevronRight, Folder as FolderIcon, ListMusic, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Folder as FolderIcon, ListMusic, MoreHorizontal, PinOff } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
 import { useReducedMotion } from "../../settings/apply";
 import { Artwork } from "../media/Artwork";
+import { Menu } from "../ui/Menu";
 import { sideLinkTone, useSidebarIconOnly } from "./nav";
 
 const ROW = "group/pin relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150";
@@ -30,21 +31,35 @@ function Thumb({ label, className }: { label?: PlaylistLabel; className?: string
 	);
 }
 
-/** Unpin, on hover or keyboard focus (expanded sidebar only). */
-function UnpinButton({ name, onUnpin, collapsed }: { name: string; onUnpin: () => void; collapsed: boolean }) {
+/** Where a pin sits in the list, and how to move or unpin it. */
+interface PinActions {
+	index: number;
+	count: number;
+	onMove: (by: -1 | 1) => void;
+	onUnpin: () => void;
+}
+
+/**
+ * A pin's ⋯ menu: Move up, Move down and Unpin. Reordering by dragging needs a way that takes
+ * single clicks or taps too (WCAG 2.5.7), and touch has no drag here at all. Shown on hover or
+ * keyboard focus in the expanded sidebar, and always on touch screens, which have no hover.
+ */
+function PinMenu({ name, actions, collapsed }: { name: string; actions: PinActions; collapsed: boolean }) {
 	return (
-		<button
-			type="button"
-			aria-label={`Unpin ${name}`}
-			data-tip="Unpin"
-			onClick={onUnpin}
+		<Menu
+			plain
+			label={`Options for ${name}`}
+			trigger={<MoreHorizontal aria-hidden className="size-4" />}
+			items={[
+				{ label: "Move up", icon: <ArrowUp />, onSelect: () => actions.onMove(-1), disabled: actions.index === 0 },
+				{ label: "Move down", icon: <ArrowDown />, onSelect: () => actions.onMove(1), disabled: actions.index === actions.count - 1 },
+				{ label: "Unpin", icon: <PinOff />, onSelect: actions.onUnpin },
+			]}
 			className={cn(
-				"absolute top-1/2 right-1.5 hidden size-7 -translate-y-1/2 place-items-center rounded-lg text-muted opacity-0 transition-opacity group-hover/pin:opacity-100 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100",
+				"absolute top-1/2 right-1.5 hidden size-7 -translate-y-1/2 place-items-center rounded-lg text-muted opacity-0 transition-opacity group-hover/pin:opacity-100 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 aria-expanded:bg-surface-3 aria-expanded:text-fg aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
 				!collapsed && "lg:grid",
 			)}
-		>
-			<X aria-hidden className="size-3.5" />
-		</button>
+		/>
 	);
 }
 
@@ -73,7 +88,7 @@ function FolderRow({
 	collapsed,
 	open,
 	onToggle,
-	onUnpin,
+	actions,
 	itemProps,
 	className,
 }: {
@@ -82,7 +97,7 @@ function FolderRow({
 	collapsed: boolean;
 	open: boolean;
 	onToggle: () => void;
-	onUnpin: () => void;
+	actions: PinActions;
 	itemProps: Record<string, unknown>;
 	className?: string;
 }) {
@@ -93,7 +108,8 @@ function FolderRow({
 	return (
 		<li className={className} {...itemProps}>
 			<div className="group/pin relative">
-				<NavLink
+				{/* A plain Link: NavLink would call every folder the current page anywhere on /library. */}
+				<Link
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
 					data-tip={iconOnly ? folder.name : undefined}
 					aria-current={active ? "page" : undefined}
@@ -105,7 +121,7 @@ function FolderRow({
 						<FolderIcon className="size-3.5" />
 					</span>
 					<span className={cn("sr-only truncate", !collapsed && "lg:not-sr-only")}>{folder.name}</span>
-				</NavLink>
+				</Link>
 				{folder.playlists.length ? (
 					<button
 						type="button"
@@ -118,7 +134,7 @@ function FolderRow({
 						<ChevronRight aria-hidden className={cn("size-4 transition-transform duration-200", open && "rotate-90")} />
 					</button>
 				) : null}
-				<UnpinButton name={folder.name} onUnpin={onUnpin} collapsed={collapsed} />
+				<PinMenu name={folder.name} actions={actions} collapsed={collapsed} />
 			</div>
 			{open && !collapsed ? (
 				<ul id={listId} aria-label={folder.name} className="hidden space-y-0.5 lg:block">
@@ -140,8 +156,8 @@ const DRAG_THRESHOLD_PX = 6;
 const ownRow = (e: { target: EventTarget; currentTarget: EventTarget }) => (e.target as Element).closest("li") === e.currentTarget;
 
 /**
- * Reorder pins by dragging them (mouse or pen) or with Alt + ↑ / ↓. Pins move live as the pointer
- * passes the middle of a neighbour. Touch is left to scrolling the sidebar.
+ * Reorder pins by dragging them (mouse or pen), from their ⋯ menu, or with Alt + ↑ / ↓. Pins move
+ * live as the pointer passes the middle of a neighbour. Touch is left to scrolling the sidebar.
  */
 function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef[], moveTo: (pin: PinRef, index: number) => void, nameOf: (pin: PinRef) => string) {
 	// Only for the highlight: the drag itself lives in a ref, so fast pointer moves that arrive
@@ -209,24 +225,32 @@ function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef
 		stop.current = cleanup;
 	};
 
-	const onKeyDown = (pin: PinRef) => (e: KeyboardEvent) => {
-		if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || !ownRow(e)) return;
-		e.preventDefault();
+	/** One place up or down; `refocus` picks the control inside the pin that gets focus back. */
+	const moveBy = (pin: PinRef, by: -1 | 1, refocus: string) => {
 		const { pins: list, moveTo: move, nameOf: name } = latest.current;
 		const from = list.findIndex((p) => pinKey(p) === pinKey(pin));
-		const to = from + (e.key === "ArrowUp" ? -1 : 1);
+		const to = from + by;
 		if (from < 0 || to < 0 || to >= list.length) return;
 		move(pin, to);
 		announce(`Moved ${name(pin)} to position ${to + 1} of ${list.length}`);
 		// Moving the element in the page can drop focus; put it back on the same pin. Matched by
 		// value, not in a selector: an id from storage could hold quotes that break one.
 		const key = pinKey(pin);
-		requestAnimationFrame(() => (Array.from(listRef.current?.children ?? []) as HTMLElement[]).find((li) => li.dataset.pin === key)?.querySelector<HTMLElement>("a")?.focus());
+		requestAnimationFrame(() => (Array.from(listRef.current?.children ?? []) as HTMLElement[]).find((li) => li.dataset.pin === key)?.querySelector<HTMLElement>(refocus)?.focus());
+	};
+
+	const onKeyDown = (pin: PinRef) => (e: KeyboardEvent) => {
+		if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || !ownRow(e)) return;
+		e.preventDefault();
+		moveBy(pin, e.key === "ArrowUp" ? -1 : 1, "a");
 	};
 
 	return {
 		dragging,
-		itemProps: (pin: PinRef) => ({ "data-pin": pinKey(pin), onPointerDown: onPointerDown(pin), onKeyDown: onKeyDown(pin) }),
+		/** For the pin's menu: focus goes back to its ⋯ button, ready for another move. */
+		move: (pin: PinRef, by: -1 | 1) => moveBy(pin, by, '[aria-haspopup="menu"]'),
+		/** `canDrag` only where the pin's menu offers Move up / Move down as well (WCAG 2.5.7). */
+		itemProps: (pin: PinRef, canDrag: boolean) => ({ "data-pin": pinKey(pin), onPointerDown: canDrag ? onPointerDown(pin) : undefined, onKeyDown: onKeyDown(pin) }),
 		listProps: {
 			onClickCapture: (e: React.MouseEvent) => {
 				if (!swallowClick.current) return;
@@ -275,47 +299,56 @@ export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 		}
 	};
 
+	const unpin = (pin: PinRef, index: number) => {
+		const nav = listRef.current?.closest("nav");
+		const name = nameOf(pin);
+		shelf.togglePin(pin);
+		announce(`Unpinned ${name}`);
+		// The pin (and the menu that unpinned it) is gone: focus the pin that took its place, or
+		// the last sidebar link once no pins are left, rather than dropping it on the page.
+		requestAnimationFrame(() => {
+			const rest = Array.from(listRef.current?.querySelectorAll<HTMLElement>(":scope > li > a, :scope > li > div > a") ?? []);
+			(rest[Math.min(index, rest.length - 1)] ?? Array.from(nav?.querySelectorAll<HTMLElement>("ul a") ?? []).at(-1))?.focus();
+		});
+	};
+	const actionsFor = (pin: PinRef, index: number): PinActions => ({
+		index,
+		count: shelf.pins.length,
+		onMove: (by) => reorder.move(pin, by),
+		onUnpin: () => unpin(pin, index),
+	});
+
 	return (
 		<div className="mt-4">
 			<p id="pinned-heading" className={cn("eyebrow mb-1.5 hidden px-3", !collapsed && "lg:block")}>
 				Pinned
 			</p>
 			<p id="pin-reorder-hint" className="sr-only">
-				Drag to reorder, or press Alt with the up or down arrow.
+				{collapsed ? "Press Alt with the up or down arrow to reorder." : "Drag to reorder, use the pin's options menu, or press Alt with the up or down arrow."}
 			</p>
 			<ul ref={listRef} aria-labelledby="pinned-heading" className="space-y-0.5 select-none" {...reorder.listProps}>
-				{shelf.pins.map((pin) => {
+				{shelf.pins.map((pin, index) => {
 					if (pin.kind === "folder") {
 						const folder = shelf.folders.find((f) => f.id === pin.id);
 						return folder ? (
 							<FolderRow
 								key={`f:${pin.id}`}
-								itemProps={reorder.itemProps(pin)}
+								itemProps={reorder.itemProps(pin, !collapsed)}
 								className={dragClass(pin) || undefined}
 								folder={folder}
 								labels={shelf.labels}
 								collapsed={collapsed}
 								open={openFolders.includes(folder.id)}
 								onToggle={() => toggleFolder(folder.id)}
-								onUnpin={() => {
-									shelf.togglePin(pin);
-									announce(`Unpinned ${folder.name}`);
-								}}
+								actions={actionsFor(pin, index)}
 							/>
 						) : null;
 					}
 					const label = shelf.labels[pin.id];
 					return (
-						<li key={`p:${pin.id}`} className={cn("group/pin relative", dragClass(pin))} {...reorder.itemProps(pin)}>
+						<li key={`p:${pin.id}`} className={cn("group/pin relative", dragClass(pin))} {...reorder.itemProps(pin, !collapsed)}>
 							<PlaylistLink id={pin.id} label={label} collapsed={collapsed} reorderable />
-							<UnpinButton
-								name={label?.name ?? "playlist"}
-								collapsed={collapsed}
-								onUnpin={() => {
-									shelf.togglePin(pin);
-									announce(`Unpinned ${label?.name ?? "playlist"}`);
-								}}
-							/>
+							<PinMenu name={label?.name ?? "playlist"} collapsed={collapsed} actions={actionsFor(pin, index)} />
 						</li>
 					);
 				})}

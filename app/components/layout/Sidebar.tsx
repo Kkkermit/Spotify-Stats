@@ -100,7 +100,7 @@ export function Sidebar() {
 							</ul>
 						</div>
 						{/* Pins go last, so the main links never move as pins come and go. */}
-						{group === "App" ? <SidebarPins collapsed={collapsedSetting} /> : null}
+						{group === "App" ? <SidebarPins collapsed={iconOnly} /> : null}
 					</Fragment>
 				))}
 			</div>

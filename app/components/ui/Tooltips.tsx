@@ -1,7 +1,8 @@
 /**
  * Themed tooltips for anything with a `data-tip` attribute, served by one delegated layer for
  * the whole app. Shows the element's `aria-keyshortcuts` as key chips, flips and clamps to stay
- * on screen, and never appears on touch.
+ * on screen, and never appears on touch. A tip stays while the pointer rests on it and Esc
+ * dismisses it (WCAG 1.4.13).
  *
  *   <button aria-label="Next" data-tip="Next" aria-keyshortcuts="Shift+ArrowRight">
  */
@@ -11,6 +12,8 @@ import { createPortal } from "react-dom";
 const SHOW_DELAY = 450;
 /** Moving to another control within this time shows its tip straight away. */
 const WARM_MS = 400;
+/** Time to move the pointer from the control onto its tip before the tip goes. */
+const LEAVE_GRACE_MS = 150;
 const GAP = 8;
 const MARGIN = 8;
 
@@ -37,11 +40,18 @@ export function TooltipLayer() {
 	const boxRef = useRef<HTMLDivElement>(null);
 	const arrowRef = useRef<HTMLSpanElement>(null);
 	const timer = useRef(0);
+	const leaveTimer = useRef(0);
 	const lastHidden = useRef(0);
+	const shown = useRef<HTMLElement | null>(null);
+
+	useEffect(() => {
+		shown.current = tip?.el ?? null;
+	}, [tip]);
 
 	useEffect(() => {
 		const hide = () => {
 			window.clearTimeout(timer.current);
+			window.clearTimeout(leaveTimer.current);
 			setTip((current) => {
 				if (current) lastHidden.current = Date.now();
 				return null;
@@ -51,20 +61,36 @@ export function TooltipLayer() {
 			const text = el.dataset.tip?.trim();
 			if (!text) return;
 			window.clearTimeout(timer.current);
+			window.clearTimeout(leaveTimer.current);
+			if (shown.current === el) return;
 			const open = () => {
 				if (el.isConnected) setTip({ el, text, keys: keysOf(el) });
 			};
-			if (immediate || Date.now() - lastHidden.current < WARM_MS) open();
+			// Straight from one control to the next: its tip replaces the one showing at once.
+			if (immediate || shown.current || Date.now() - lastHidden.current < WARM_MS) open();
 			else timer.current = window.setTimeout(open, SHOW_DELAY);
 		};
+		/** Inside the element with the tip, or the tip itself. */
+		const onTip = (node: Node | null) => Boolean(node && (boxRef.current?.contains(node) || shown.current?.contains(node)));
 		const onOver = (e: PointerEvent) => {
 			if (e.pointerType === "touch") return;
+			if (onTip(e.target as Node)) {
+				window.clearTimeout(leaveTimer.current);
+				return;
+			}
 			const el = tipTarget(e.target);
 			if (el) show(el, false);
 		};
 		const onOut = (e: PointerEvent) => {
+			const to = e.relatedTarget as Node | null;
 			const from = tipTarget(e.target);
-			if (from && !from.contains(e.relatedTarget as Node | null)) hide();
+			if (from && !from.contains(to)) window.clearTimeout(timer.current);
+			// The pointer may cross the gap onto the tip and stay there to read it (WCAG 1.4.13),
+			// so leaving only hides it after a moment, unless it arrives on the tip.
+			if (shown.current && onTip(e.target as Node) && !onTip(to)) {
+				window.clearTimeout(leaveTimer.current);
+				leaveTimer.current = window.setTimeout(hide, LEAVE_GRACE_MS);
+			}
 		};
 		const onFocus = (e: FocusEvent) => {
 			const el = tipTarget(e.target);
@@ -131,7 +157,7 @@ export function TooltipLayer() {
 			ref={boxRef}
 			role="tooltip"
 			style={{ left: 0, top: 0, visibility: "hidden" }}
-			className="group/tip pointer-events-none fixed z-[95] flex max-w-xs animate-[tip-in_140ms_var(--ease-out-expo)] items-center gap-2 rounded-lg border border-line-strong bg-surface-3 px-2.5 py-1.5 text-xs font-semibold text-fg shadow-pop"
+			className="group/tip fixed z-[95] flex max-w-xs animate-[tip-in_140ms_var(--ease-out-expo)] items-center gap-2 rounded-lg border border-line-strong bg-surface-3 px-2.5 py-1.5 text-xs font-semibold text-fg shadow-pop"
 		>
 			<span className="leading-snug whitespace-pre-line">{tip.text}</span>
 			{tip.keys.length ? (

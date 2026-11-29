@@ -1,6 +1,7 @@
 import { ListPlus, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { create } from "zustand";
 import { errorMessage } from "../../lib/errors";
 import { announce, toast } from "../../lib/notify";
 import { usePlayer } from "../../player/store";
@@ -21,6 +22,20 @@ const isTrackUri = (uri: string | null | undefined): uri is string => typeof uri
 const missingScope = (err: unknown) => err instanceof SpotifyError && err.status === 403 && /scope/i.test(err.message);
 
 /**
+ * Saves still running, by playlist name and songs. A save outlives the page that started it (on
+ * a slow connection you can leave and come back while it runs), and coming back must not offer
+ * to save the same playlist a second time.
+ */
+const useSaving = create<{ keys: Record<string, true> }>(() => ({ keys: {} }));
+const setSaving = (key: string, on: boolean) =>
+	useSaving.setState((s) => {
+		const keys = { ...s.keys };
+		if (on) keys[key] = true;
+		else delete keys[key];
+		return { keys };
+	});
+
+/**
  * Turn a list from your stats into music: play it now, or save it as a private playlist in your
  * Spotify account. `title` names the list in buttons and messages; `playlistName` is what the
  * saved playlist is called.
@@ -29,18 +44,20 @@ export function InstantPlaylist({ title, playlistName, uris }: { title: string; 
 	const playUris = usePlayer((s) => s.playUris);
 	const navigate = useNavigate();
 	const signIn = useSignIn();
-	const [saving, setSaving] = useState(false);
 	const [needsConsent, setNeedsConsent] = useState(false);
 	// Unique, playable songs only (history can hold the same song twice, or none with a link).
 	const tracks = useMemo(() => [...new Set(uris.filter(isTrackUri))].slice(0, INSTANT_PLAYLIST_MAX), [uris]);
 	const none = tracks.length === 0;
+	const key = `${playlistName}\n${tracks.join(" ")}`;
+	const saving = useSaving((s) => Boolean(s.keys[key]));
 
 	const save = async () => {
+		if (useSaving.getState().keys[key]) return;
 		if (!hasScope(PLAYLIST_SCOPE)) {
 			setNeedsConsent(true);
 			return;
 		}
-		setSaving(true);
+		setSaving(key, true);
 		let created: { id: string; name: string } | null = null;
 		try {
 			const me = await api.getMe();
@@ -60,7 +77,7 @@ export function InstantPlaylist({ title, playlistName, uris }: { title: string; 
 				});
 			}
 		} finally {
-			setSaving(false);
+			setSaving(key, false);
 			if (created) void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "playlists" });
 		}
 	};

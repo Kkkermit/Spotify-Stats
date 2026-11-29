@@ -18,7 +18,6 @@ export default defineConfig({
 	reporter: process.env.CI ? [["github"], ["list"]] : "list",
 	use: {
 		baseURL: origin,
-		trace: "off",
 		screenshot: "only-on-failure",
 	},
 	projects: [

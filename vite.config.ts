@@ -38,13 +38,14 @@ function webCsp(): Plugin {
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
-// Spotify no longer accepts "localhost" redirect URIs, so the dev server is pinned to the
-// loopback IP literal. Register http://127.0.0.1:5173/callback in the Spotify dashboard.
+// Spotify rejects "localhost" redirect URIs, so the dev server is pinned to the loopback IP
+// literal. Register http://127.0.0.1:5173/callback in the Spotify dashboard.
 export default defineConfig({
 	plugins: [react(), tailwindcss(), webCsp()],
 	define: {
 		__APP_VERSION__: JSON.stringify(version),
 	},
+	// Keeps the Rust compiler's output visible while `npm run desktop:dev` runs Vite.
 	clearScreen: false,
 	server: {
 		host: "127.0.0.1",

@@ -8,8 +8,6 @@
 		"types": ["vite/client", "spotify-web-playback-sdk"],
 		"jsx": "react-jsx",
 		"skipLibCheck": true,
-		"allowImportingTsExtensions": true,
-		"resolveJsonModule": true,
 		"isolatedModules": true,
 		"moduleDetection": "force",
 		"verbatimModuleSyntax": true,

@@ -13,9 +13,12 @@ import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
 import { codeChallenge, randomString } from "./pkce";
 
+/**
+ * Least privilege: only what a feature uses. No email (nothing shows it) and no saved podcast
+ * positions (Spotify resumes those itself).
+ */
 const SCOPES = [
 	"user-read-private",
-	"user-read-email",
 	"user-top-read",
 	"user-read-recently-played",
 	"user-library-read",
@@ -27,8 +30,9 @@ const SCOPES = [
 	"user-read-playback-state",
 	"user-modify-playback-state",
 	"user-read-currently-playing",
-	"user-read-playback-position",
-	"streaming",
+	// Playing in the browser (Web Playback SDK). The desktop app can't (no DRM in its WebView),
+	// so it never asks for it.
+	...(IS_DESKTOP ? [] : ["streaming"]),
 ];
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
@@ -70,10 +74,16 @@ function validTokens(value: unknown): value is Tokens {
 	return Boolean(t && typeof t.accessToken === "string" && t.accessToken && typeof t.refreshToken === "string" && t.refreshToken && Number.isFinite(t.expiresAt));
 }
 
+function validPending(value: unknown): value is PendingLogin {
+	const p = value as Partial<PendingLogin> | null;
+	return Boolean(p && typeof p.state === "string" && typeof p.verifier === "string" && typeof p.redirectUri === "string" && Number.isFinite(p.createdAt));
+}
+
 function initialState(): Pick<AuthStore, "status" | "tokens"> {
 	if (readJSON<unknown>(DEMO_KEY, false) === true) return { status: "demo", tokens: null };
 	const tokens = readJSON<unknown>(TOKENS_KEY, null);
-	if (validTokens(tokens)) return { status: "signed-in", tokens };
+	// Only the fields Statsify wrote, of the types it wrote (hasScope splits `scope`).
+	if (validTokens(tokens)) return { status: "signed-in", tokens: { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt, scope: typeof tokens.scope === "string" ? tokens.scope : "" } };
 	return { status: "signed-out", tokens: null };
 }
 
@@ -218,9 +228,10 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 	const error = url.searchParams.get("error");
 	const code = url.searchParams.get("code");
 	const state = url.searchParams.get("state");
-	const pending = readJSON<PendingLogin | null>(PENDING_KEY, null);
-	const fresh = Boolean(pending && typeof pending.state === "string" && Number.isFinite(pending.createdAt) && Date.now() - pending.createdAt < PENDING_TTL);
-	if (pending && !fresh) removeKey(PENDING_KEY);
+	const stored = readJSON<unknown>(PENDING_KEY, null);
+	const pending = validPending(stored) ? stored : null;
+	const fresh = Boolean(pending && Date.now() - pending.createdAt < PENDING_TTL);
+	if (stored && !fresh) removeKey(PENDING_KEY);
 
 	// Nothing in the URL is trusted until its state matches the sign-in we started.
 	if (!state || !fresh || !pending || state !== pending.state) {

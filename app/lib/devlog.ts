@@ -107,6 +107,11 @@ export function redactUrl(url: string): string {
 	return out.length > 500 ? `${out.slice(0, 500)}…` : out;
 }
 
+/** A file path with the user's home folder, which carries their account name, shown as `~`. */
+export function withoutHome(path: string): string {
+	return path.replace(/^(?:\/home\/|\/Users\/|[a-z]:[\\/]Users[\\/])[^/\\]+/i, "~");
+}
+
 /** Null, undefined and booleans reveal nothing, and keep fields like `authorization: undefined` readable. */
 const isSecretField = (key: string, value: unknown) => SECRET_KEY.test(key) && value != null && typeof value !== "boolean";
 

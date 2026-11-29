@@ -90,6 +90,27 @@ export function pickCandidate(list: Candidate[], durationMs: number): Candidate 
 	return usable[0] ?? null;
 }
 
+/**
+ * The body as text, or null once it passes `max` characters. Read as it arrives and abandoned
+ * there: a body with no (or a false) Content-Length could otherwise grow until the tab runs out
+ * of memory before its size is ever checked.
+ */
+async function readCapped(res: Response, max: number): Promise<string | null> {
+	if (!res.body) return res.text().then((text) => (text.length > max ? null : text));
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let text = "";
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return text + decoder.decode();
+		text += decoder.decode(value, { stream: true });
+		if (text.length > max) {
+			void reader.cancel().catch(() => undefined);
+			return null;
+		}
+	}
+}
+
 async function request(path: string, params: Record<string, string | undefined>, signal?: AbortSignal): Promise<unknown> {
 	const url = new URL(`${API}${path}`);
 	for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
@@ -110,14 +131,14 @@ async function request(path: string, params: Record<string, string | undefined>,
 		if (res.status === 429 || res.status === 503) throw new LyricsError("busy");
 		if (!res.ok) throw new LyricsError("unavailable");
 		if (Number(res.headers.get("content-length") ?? 0) > MAX_BODY) throw new LyricsError("unavailable");
-		let body: string;
+		let body: string | null;
 		try {
-			body = await res.text();
+			body = await readCapped(res, MAX_BODY);
 		} catch (err) {
 			if (signal?.aborted) throw err;
 			throw new LyricsError(controller.signal.aborted ? "timeout" : "network");
 		}
-		if (body.length > MAX_BODY) throw new LyricsError("unavailable");
+		if (body === null) throw new LyricsError("unavailable");
 		try {
 			return JSON.parse(body) as unknown;
 		} catch {

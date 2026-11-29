@@ -198,6 +198,9 @@ export async function collectPages<T>(
 		items.push(...page.items);
 		total = typeof page.total === "number" ? page.total : total;
 		options.onPage?.(items.length, total);
+		// An empty page is the end, whatever `next` says: a `next` that leads back to itself
+		// (or on forever) would otherwise keep requesting pages without end.
+		if (page.items.length === 0) break;
 		next = page.next;
 	}
 	return { items: items.slice(0, max), total };

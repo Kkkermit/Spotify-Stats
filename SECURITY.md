@@ -51,12 +51,15 @@ Out of scope:
 ## How Statsify protects your data
 
 - No backend and no telemetry: your tokens, settings and listening history stay on your device.
-- Sign-in uses the OAuth Authorization Code flow with PKCE only; there is no client secret.
+- Sign-in uses the OAuth Authorization Code flow with PKCE only; there is no client secret. It
+  asks Spotify only for the permissions a feature uses (playlists it creates are private).
 - The desktop sign-in listener binds the loopback interface only, accepts a single `GET /callback`
   with the expected `state` and a loopback `Host` header, and closes after five minutes.
 - The desktop window gets least-privilege Tauri capabilities and a strict Content Security
-  Policy; the web build ships a CSP that allows its one inline script by hash.
+  Policy; the web build ships a CSP that allows its one inline script by hash, and refuses to run
+  inside another site's frame (clickjacking). If you host the web build, also send
+  `Content-Security-Policy: frame-ancestors 'none'` as a response header if your host allows it.
 - The developer log masks tokens, authorisation codes, PKCE verifiers and Authorization headers
-  before anything is recorded.
+  before anything is recorded, and is emptied when a signed-in session ends.
 
 More detail is in [AGENTS.md](AGENTS.md#security-and-privacy).

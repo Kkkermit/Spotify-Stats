@@ -90,6 +90,35 @@ describe("fetchLyrics", () => {
 		await expect(fetchLyrics(query)).rejects.toBeInstanceOf(LyricsError);
 	});
 
+	it("stops reading an oversized answer as it arrives, whatever Content-Length says", async () => {
+		// 64 KB at a time, 2.5 MB in all, with no Content-Length: reading it all before checking
+		// the size would let a hostile server fill memory.
+		const chunk = new TextEncoder().encode("x".repeat(65_536));
+		let sent = 0;
+		let cancelled = false;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				const body = new ReadableStream<Uint8Array>({
+					pull(controller) {
+						if (sent >= 40) controller.close();
+						else {
+							sent++;
+							controller.enqueue(chunk);
+						}
+					},
+					cancel() {
+						cancelled = true;
+					},
+				});
+				return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+			}),
+		);
+		await expect(fetchLyrics(query)).rejects.toMatchObject({ code: "unavailable" });
+		expect(cancelled).toBe(true);
+		expect(sent).toBeLessThan(40);
+	});
+
 	it("times out a request that never answers", async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal(

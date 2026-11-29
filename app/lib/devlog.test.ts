@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDevlog, getDevlog, installDevlog, log, redactText, redactUrl, sanitize, tauriIpcCommand, useDevlogUI } from "./devlog";
+import { clearDevlog, getDevlog, installDevlog, log, redactText, redactUrl, sanitize, tauriIpcCommand, useDevlogUI, withoutHome } from "./devlog";
 import { toast, useToasts } from "./notify";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -53,6 +53,14 @@ describe("keeping secrets out", () => {
 		expect(text).toContain("grant_type=authorization_code");
 		expect(redactUrl("http://[bad?code=AQD7")).not.toContain("AQD7");
 		expect(redactUrl("https://app.example/#access_token=BQD8&token_type=Bearer")).not.toContain("BQD8");
+	});
+
+	it("shows a home folder as ~, so a shared path doesn't carry the account name", () => {
+		expect(withoutHome("/home/alice/.local/share/com.kkkermit.spotifystats/listening-history.sqlite3")).toBe("~/.local/share/com.kkkermit.spotifystats/listening-history.sqlite3");
+		expect(withoutHome("/Users/Bob Smith/Library/Application Support/x.sqlite3")).toBe("~/Library/Application Support/x.sqlite3");
+		expect(withoutHome("C:\\Users\\carol\\AppData\\Roaming\\x.sqlite3")).toBe("~\\AppData\\Roaming\\x.sqlite3");
+		expect(withoutHome("D:/Users/dave/x")).toBe("~/x");
+		expect(withoutHome("/var/lib/statsify/x")).toBe("/var/lib/statsify/x");
 	});
 
 	it("stays fast on crafted text", () => {

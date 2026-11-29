@@ -52,25 +52,57 @@ const CONCURRENCY = 3;
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+/**
+ * A table with no inherited keys. Keys are artist names and ids from Spotify or an import, and
+ * on a plain object a name like "constructor" or "__proto__" would find Object's own members.
+ */
+const table = <T>(entries: [string, T][] = []): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, Object.fromEntries(entries));
+
 function emptyCache(): Cache {
-	return { v: 1, tracks: {}, artists: {}, names: {} };
+	return { v: 1, tracks: table(), artists: table(), names: table() };
 }
 
+type Loose = Record<string, unknown>;
+/** The object-valued fields of `value`, if it is an object (at most `max` of them). */
+const objectsIn = (value: unknown, max: number): [string, Loose][] =>
+	value && typeof value === "object" && !Array.isArray(value)
+		? Object.entries(value as Loose)
+				.slice(0, max)
+				.filter((e): e is [string, Loose] => Boolean(e[1]) && typeof e[1] === "object")
+		: [];
+const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;
+/** Picture links: https only, as Spotify sends them. */
+const links = (v: unknown): string[] | null => (Array.isArray(v) && v.length <= 4 && v.every((u) => isText(u, 2000) && u.startsWith("https://")) ? (v as string[]) : null);
+const time = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** The saved cache. Storage can hold anything (other versions, edits): only well-formed entries are kept. */
 function load(): Cache {
+	let raw: Loose | null = null;
 	try {
-		const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Cache | null;
-		if (
-			raw &&
-			raw.v === 1 &&
-			typeof raw.tracks === "object" &&
-			typeof raw.artists === "object" &&
-			typeof raw.names === "object"
-		)
-			return raw;
+		raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Loose | null;
 	} catch {
 		/* unreadable: start again */
 	}
-	return emptyCache();
+	const cache = emptyCache();
+	if (!raw || typeof raw !== "object" || raw.v !== 1) return cache;
+	for (const [id, e] of objectsIn(raw.tracks, MAX_TRACKS * 2)) {
+		const img = links(e.img);
+		const at = time(e.at);
+		if (!img || at === null || !Array.isArray(e.artists)) continue;
+		const artists = e.artists.filter((a): a is [string, string] => Array.isArray(a) && a.length === 2 && isText(a[0], 64) && isText(a[1])).slice(0, 20);
+		cache.tracks[id] = { img, artists, ...(isText(e.album, 64) ? { album: e.album } : {}), at };
+	}
+	for (const [id, e] of objectsIn(raw.artists, MAX_ARTISTS * 2)) {
+		const img = links(e.img);
+		const at = time(e.at);
+		if (!img || at === null) continue;
+		const genres = Array.isArray(e.genres) ? e.genres.filter((g): g is string => isText(g, 60)).slice(0, 12) : undefined;
+		cache.artists[id] = { img, ...(genres ? { genres } : {}), at };
+	}
+	if (raw.names && typeof raw.names === "object") {
+		for (const [name, id] of Object.entries(raw.names as Loose).slice(0, MAX_ARTISTS * 4)) if (isText(id, 64)) cache.names[name] = id;
+	}
+	return cache;
 }
 
 let cache: Cache = emptyCache();
@@ -107,7 +139,7 @@ function trim<T extends { at: number }>(record: Record<string, T>, max: number):
 	const keys = Object.keys(record);
 	if (keys.length <= max) return record;
 	const keep = keys.sort((a, b) => record[b].at - record[a].at).slice(0, Math.floor(max * 0.8));
-	return Object.fromEntries(keep.map((k) => [k, record[k]]));
+	return table(keep.map((k) => [k, record[k]]));
 }
 
 function save() {

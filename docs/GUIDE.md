@@ -106,7 +106,9 @@ happen:
 Filter by endpoint, status or text; **Pause** to read without new entries arriving; **Export**
 saves the whole log as a JSON file you can attach to a bug report. The log lives in memory only
 (it starts empty each time) and is never sent anywhere. Access tokens, sign-in codes and other
-secrets are masked before anything is recorded.
+secrets are masked before anything is recorded, and the system info shows your home folder as
+`~`. Signing out (or switching to the demo) empties the log, so whoever uses the device next
+can't read your account's data in it.
 
 **Developer tools** (also <kbd>F12</kbd> in the desktop app) opens the real WebView inspector:
 elements, console, network and performance. In a browser, use the browser's own developer tools.

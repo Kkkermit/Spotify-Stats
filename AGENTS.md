@@ -329,8 +329,10 @@ every `fetch` (method, endpoint, status, timing, bodies), desktop IPC calls (thr
 memory only (capped at 1,500 entries and a size budget) and is exported only when the user
 chooses. **Secrets are masked before recording**: access/refresh tokens, authorisation codes,
 `state`, PKCE verifiers, client secrets, cookies and Authorization headers, in URLs, bodies and
-nested data. Right-click (or Ctrl + Shift + L) opens it; on desktop, F12 opens the WebView
-inspector (`open_devtools`).
+nested data; the System tab masks the address the same way and shows the home folder as `~`.
+A signed-in session ending (sign-out, expiry, demo) clears the log, since it holds that
+account's API answers. Right-click (or Ctrl + Shift + L) opens it; on desktop, F12 opens the
+WebView inspector (`open_devtools`).
 
 ### Desktop shell
 
@@ -363,7 +365,9 @@ no app manifest), but only the app's own origin can call them; tests check that 
 are rejected. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
 Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
 frames to `open.spotify.com` (preview embeds). The web build gets an equivalent CSP from
-`vite.config.ts` (hash for the inline script, plus Spotify's SDK hosts).
+`vite.config.ts` (hash for the inline script, plus Spotify's SDK hosts). A `<meta>` CSP can't set
+`frame-ancestors`, so `main.tsx` refuses to start inside any frame (clickjacking) and shows
+`pages/Framed.tsx` instead; hosts that can send headers should add `frame-ancestors 'none'` too.
 
 ## Spotify Web API constraints
 
@@ -504,6 +508,9 @@ modules that need context are welcome.
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
     details.
+  - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
+    PKCE parameters (web and desktop), secrets in the developer log's system info, double
+    submits, and hostile values in every `ss.*` storage key.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).
@@ -525,6 +532,9 @@ label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `se
   in-app setup, not in code. CI's optional `SPOTIFY_CLIENT_ID` is a repository variable, not a
   secret.
 - **PKCE only, no client secret.** Never add a server, proxy or secret to the sign-in.
+- **Least-privilege scopes:** `SCOPES` in `spotify/auth.ts` asks only for what a feature uses
+  (no email, no public playlists, `streaming` only in the browser build). Adding a scope needs a
+  feature that uses it; `e2e/security.spec.ts` checks the list.
 - **The user's data stays on their device.** No telemetry, analytics or crash reporting. Network
   traffic goes only to Spotify (API, accounts, CDNs, embeds) and, for lyrics, LRCLIB with song
   metadata only. Lyrics can be switched off. Don't add new hosts without updating both CSPs and
@@ -534,7 +544,10 @@ label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `se
   `lib/devlog.test.ts`).
 - **Untrusted input** from Spotify, LRCLIB, imports, storage and IPC: render as text only (no
   `dangerouslySetInnerHTML`), validate types and sizes, open only `https:` and `spotify:` links
-  (`isSafeExternalUrl`), neutralise CSV formulas, keep parsers linear-time with limits.
+  (`isSafeExternalUrl`), neutralise CSV formulas, keep parsers linear-time with limits, and cap
+  response bodies while they are read (not after). Lookups keyed by names from outside (artists,
+  songs) use a `Map` or an `Object.create(null)` table, so "constructor" or "__proto__" is just a
+  name.
 - **Desktop:** least-privilege capabilities (add the narrowest permission for a new Tauri API,
   remove unused ones), commands validate all input, the loopback listener's checks stay intact.
 - Fixtures, tests and screenshots use the demo or the fake API, never real listening history.

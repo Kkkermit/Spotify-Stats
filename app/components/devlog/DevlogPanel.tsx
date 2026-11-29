@@ -5,7 +5,7 @@ import { downloadText } from "../../history/csv";
 import { storageInfo } from "../../history/storage";
 import { useHistory } from "../../history/store";
 import { cn } from "../../lib/cn";
-import { clearDevlog, devlogVersion, getDevlog, subscribeDevlog, useDevlogUI, type DevlogTab, type LogEntry, type LogKind } from "../../lib/devlog";
+import { clearDevlog, devlogVersion, getDevlog, redactUrl, subscribeDevlog, useDevlogUI, withoutHome, type DevlogTab, type LogEntry, type LogKind } from "../../lib/devlog";
 import { formatNumber } from "../../lib/format";
 import { appInfo, IS_DESKTOP } from "../../lib/platform";
 import { openDevTools } from "./devtools";
@@ -94,7 +94,10 @@ function Row({ entry }: { entry: LogEntry }) {
 	);
 }
 
-/** Facts about this install and session, for bug reports. Nothing secret. */
+/**
+ * Facts about this install and session, for bug reports, which get pasted in public: nothing
+ * secret (a failed sign-in leaves its code and state in the address) and no account names.
+ */
 function useSystemInfo() {
 	const [info, setInfo] = useState<Record<string, string>>({});
 	const auth = useAuth((s) => s.status);
@@ -121,7 +124,7 @@ function useSystemInfo() {
 				Online: String(navigator.onLine),
 				"JS memory": mem ? `${Math.round(mem.usedJSHeapSize / 1_048_576)} MB` : "n/a",
 				"Browser storage": estimate?.usage != null ? `${Math.round(estimate.usage / 1_048_576)} MB used` : "n/a",
-				"History database": storage ? `${storage.path} · ${formatNumber(storage.plays)} plays · ${Math.round(storage.bytes / 1024)} KB` : IS_DESKTOP ? "unavailable" : "browser storage",
+				"History database": storage ? `${withoutHome(storage.path)} ·${formatNumber(storage.plays)} plays · ${Math.round(storage.bytes / 1024)} KB` : IS_DESKTOP ? "unavailable" : "browser storage",
 			});
 		})();
 		return () => {
@@ -134,7 +137,7 @@ function useSystemInfo() {
 		Player: playerState ? `${playerState.isPlaying ? "playing" : "paused"} · ${playerState.item?.name ?? "nothing"} · ${playerState.device?.name ?? "no device"}` : loaded ? "nothing playing" : "not loaded",
 		"Player problem": issue ?? "none",
 		"Starting Spotify": String(launching),
-		Route: `${location.pathname}${location.search}`,
+		Route: redactUrl(`${location.pathname}${location.search}`),
 		Settings: JSON.stringify({ ...Object.fromEntries(Object.entries(settings).filter(([, v]) => typeof v !== "function")), clientId: settings.clientId ? "(set)" : "(empty)" }),
 		"Log entries": formatNumber(getDevlog().length),
 	};

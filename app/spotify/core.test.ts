@@ -116,6 +116,27 @@ describe("auth", () => {
 		}
 	});
 
+	it("refuses a pending sign-in whose fields aren't what Statsify wrote, and sends nothing", async () => {
+		const fetchMock = vi.fn(async () => json({ access_token: "A", refresh_token: "R", expires_in: 3600 }));
+		vi.stubGlobal("fetch", fetchMock);
+		for (const tampered of [{ verifier: { x: 1 } }, { redirectUri: ["https://evil.example/callback"] }, { createdAt: "now" }, { verifier: undefined }]) {
+			localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v", state: "s1", redirectUri: "http://127.0.0.1:5173/callback", createdAt: Date.now(), ...tampered }));
+			await expect(completeLogin("http://127.0.0.1:5173/callback?code=abc&state=s1"), JSON.stringify(tampered)).rejects.toMatchObject({ code: "state_mismatch" });
+			expect(localStorage.getItem("ss.auth.pending")).toBeNull();
+		}
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("reads stored tokens field by field (a non-text scope can't break the scope check)", async () => {
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "A", refreshToken: "R", expiresAt: Date.now() + 3_600_000, scope: 42, extra: "<b>" }));
+		vi.resetModules();
+		const fresh = await import("./auth");
+		expect(fresh.useAuth.getState().status).toBe("signed-in");
+		expect(fresh.useAuth.getState().tokens).toEqual({ accessToken: "A", refreshToken: "R", expiresAt: expect.any(Number), scope: "" });
+		expect(() => fresh.hasScope(fresh.PLAYLIST_SCOPE)).not.toThrow();
+		fresh.signOut();
+	});
+
 	it("exchanges the code with the PKCE verifier and stores tokens", async () => {
 		localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "the-verifier", state: "s1", redirectUri: "http://127.0.0.1:5173/callback", createdAt: Date.now() }));
 		const fetchMock = vi.fn(async () => json({ access_token: "A", refresh_token: "R", expires_in: 3600, scope: "user-top-read" }));
@@ -230,6 +251,29 @@ describe("API client", () => {
 		expect(total).toBe(3);
 		expect(progress).toEqual([2, 3]);
 		expect(fetchMock.mock.calls[1][0]).toBe("https://api.spotify.com/v1/me/tracks?offset=2");
+	});
+
+	it("stops at an empty page even when its next link leads back to itself", async () => {
+		signIn();
+		let calls = 0;
+		// Gives up on its own after 20 pages, so the test ends either way.
+		const fetchMock = vi.fn(async () => json({ items: [], next: ++calls < 20 ? "https://api.spotify.com/v1/me/tracks?offset=0" : null, total: 0 }));
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(collectPages("/me/tracks", { max: 10_000 })).resolves.toEqual({ items: [], total: 0 });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("never sends the token anywhere but the Web API, whatever a next link says", async () => {
+		signIn();
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(json({ items: [1], next: "https://evil.example/steal?x=1" }))
+			.mockResolvedValueOnce(json({ items: [2], next: "//evil.example/steal" }))
+			.mockResolvedValueOnce(json({ items: [3], next: "https://api.spotify.com/v1@evil.example/" }))
+			.mockResolvedValueOnce(json({ items: [4], next: null }));
+		vi.stubGlobal("fetch", fetchMock);
+		await collectPages("/me/tracks");
+		for (const [url] of fetchMock.mock.calls as [string][]) expect(new URL(url).origin).toBe("https://api.spotify.com");
 	});
 });
 

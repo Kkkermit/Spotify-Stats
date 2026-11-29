@@ -213,8 +213,10 @@ function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef
 		if (from < 0 || to < 0 || to >= list.length) return;
 		move(pin, to);
 		announce(`Moved ${name(pin)} to position ${to + 1} of ${list.length}`);
-		// Moving the element in the page can drop focus; put it back on the same pin.
-		requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-pin="${pinKey(pin)}"] a`)?.focus());
+		// Moving the element in the page can drop focus; put it back on the same pin. Matched by
+		// value, not in a selector: an id from storage could hold quotes that break one.
+		const key = pinKey(pin);
+		requestAnimationFrame(() => (Array.from(listRef.current?.children ?? []) as HTMLElement[]).find((li) => li.dataset.pin === key)?.querySelector<HTMLElement>("a")?.focus());
 	};
 
 	return {

@@ -63,51 +63,53 @@ CREATE INDEX IF NOT EXISTS plays_owner_time ON plays (owner, ended_at);
 "#;
 
 /// One play: [endedAt, msPlayed, name, artist, album, uri, flags, platform, country, image, durationMs].
-#[derive(Debug, Clone, Deserialize)]
-pub struct Row(
-    pub f64,
-    pub f64,
-    pub String,
-    pub String,
-    pub String,
-    pub Option<String>,
-    pub u8,
-    pub Option<String>,
-    pub Option<String>,
-    #[serde(default)] pub Option<String>,
-    #[serde(default)] pub Option<f64>,
+#[derive(Debug, Deserialize)]
+struct Row(
+    f64,
+    f64,
+    String,
+    String,
+    String,
+    Option<String>,
+    u8,
+    Option<String>,
+    Option<String>,
+    #[serde(default)] Option<String>,
+    #[serde(default)] Option<f64>,
 );
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Meta {
-    pub sources: serde_json::Value,
-    pub podcast_ms: f64,
-    pub podcast_plays: f64,
-    pub updated_at: f64,
+struct Meta {
+    sources: serde_json::Value,
+    podcast_ms: f64,
+    podcast_plays: f64,
+    updated_at: f64,
     /// Everything else kept per account, as JSON (`{ "podcasts": ... }`). Left out (older UIs,
     /// or nothing changed) keeps what is stored.
     #[serde(default)]
-    pub extras: Option<serde_json::Value>,
+    extras: Option<serde_json::Value>,
 }
 
+/// One save from the UI (`history_apply`).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Change {
     /// Replace all of this account's plays (first save, or a save without a known previous state).
-    pub replace: bool,
-    pub insert: Vec<Row>,
-    pub delete: Vec<Row>,
-    pub meta: Meta,
+    replace: bool,
+    insert: Vec<Row>,
+    delete: Vec<Row>,
+    meta: Meta,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+/// What `history_info` reports about the database file.
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
-    pub path: String,
-    pub bytes: u64,
-    pub plays: u64,
-    pub songs: u64,
+    path: String,
+    bytes: u64,
+    plays: u64,
+    songs: u64,
 }
 
 fn open(path: &Path) -> Result<Connection, String> {
@@ -268,7 +270,7 @@ impl SongCache<'_> {
 }
 
 /// Apply a change set in one transaction: all of it lands, or none of it.
-pub fn apply(conn: &mut Connection, owner: &str, change: &Change) -> Result<u64, String> {
+fn apply(conn: &mut Connection, owner: &str, change: &Change) -> Result<u64, String> {
     check_owner(owner)?;
     if change.insert.len() + change.delete.len() > MAX_ROWS {
         return Err("Too many plays in one save.".into());
@@ -399,7 +401,7 @@ fn intern_byte(map: &mut HashMap<String, u8>, list: &mut Vec<String>, value: Opt
 ///
 /// Layout: "SSH1", u32 header length (LE), JSON header, padding to 8 bytes, then the columns:
 /// f64 ended_at[n], u32 ms_played[n], u32 track[n], u8 flags[n], u8 platform[n], u8 country[n].
-pub fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
+fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
     check_owner(owner)?;
     let account = conn
         .query_row(
@@ -542,7 +544,7 @@ fn drop_unused_songs(tx: &Transaction) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-pub fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
+fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
     check_owner(owner)?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM plays WHERE owner = ?1", params![owner])
@@ -556,7 +558,7 @@ pub fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn counts(conn: &Connection) -> Result<(u64, u64), String> {
+fn counts(conn: &Connection) -> Result<(u64, u64), String> {
     let plays = conn
         .query_row("SELECT COUNT(*) FROM plays", [], |r| r.get::<_, i64>(0))
         .map_err(|e| e.to_string())?;
@@ -850,8 +852,8 @@ mod tests {
 
     #[test]
     fn finishes_an_upgrade_that_was_interrupted() {
-        // A version 1 file that already has the extras column: what an older build could leave
-        // behind if it stopped between adding the column and recording the new version.
+        // A version 1 file that already has the extras column: an upgrade that stopped between
+        // adding the column and recording the new version.
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(SCHEMA).unwrap();
         conn.pragma_update(None, "user_version", 1).unwrap();

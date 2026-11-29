@@ -12,23 +12,18 @@
 //! The environment and the working folder are process-wide, so every test here holds
 //! `ENV_LOCK` for its whole run.
 
+mod common;
+
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use common::{invoke_request, open_main, APP_ORIGIN};
 use spotify_stats_lib::spotify_app;
-use tauri::ipc::{CallbackFn, InvokeBody};
-use tauri::test::{
-    get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY,
-};
-use tauri::webview::InvokeRequest;
-use tauri::{App, WebviewWindow, WebviewWindowBuilder};
-
-/// The app's own origin (on Windows it is http://tauri.localhost).
-const APP_ORIGIN: &str = "tauri://localhost";
-const COMMAND: &str = "spotify_launch_hidden";
+use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime};
+use tauri::{App, WebviewWindow};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -37,39 +32,24 @@ fn lock_env() -> MutexGuard<'static, ()> {
     ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn request_from(origin: &str) -> InvokeRequest {
-    InvokeRequest {
-        cmd: COMMAND.into(),
-        callback: CallbackFn(0),
-        error: CallbackFn(1),
-        url: origin.parse().unwrap(),
-        // Exactly what `invoke("spotify_launch_hidden")` sends: no arguments.
-        body: InvokeBody::Json(serde_json::json!({})),
-        headers: Default::default(),
-        invoke_key: INVOKE_KEY.to_string(),
-    }
-}
-
 /// Call the command and turn the response into what the UI's promise settles with.
 fn call(
     webview: &WebviewWindow<MockRuntime>,
     origin: &str,
 ) -> Result<serde_json::Value, serde_json::Value> {
-    get_ipc_response(webview, request_from(origin)).map(|body| body.deserialize().unwrap())
+    // Exactly what `invoke("spotify_launch_hidden")` sends: no arguments.
+    let request = invoke_request(origin, "spotify_launch_hidden", serde_json::json!({}));
+    get_ipc_response(webview, request).map(|body| body.deserialize().unwrap())
 }
 
 /// An app with only the launcher command, like `run()` registers it, and its "main" window.
 fn launcher_app(
     context: tauri::Context<MockRuntime>,
 ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
-    let app = mock_builder()
-        .invoke_handler(tauri::generate_handler![spotify_app::spotify_launch_hidden])
-        .build(context)
-        .expect("app builds");
-    let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
-    (app, webview)
+    open_main(
+        mock_builder().invoke_handler(tauri::generate_handler![spotify_app::spotify_launch_hidden]),
+        context,
+    )
 }
 
 /// A real Spotify this machine has at a fixed path that a test can't redirect. Tests that

@@ -1,54 +1,47 @@
 //! The history commands called through Tauri's IPC layer (mock runtime), with the exact
 //! argument shapes the UI sends (`app/history/sqlite.ts`).
 
-use spotify_stats_lib::history::{self, HistoryDb};
-use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
-use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
-use tauri::webview::InvokeRequest;
-use tauri::WebviewWindowBuilder;
+mod common;
 
-/// The app's own origin (on Windows it is http://tauri.localhost).
-const APP_ORIGIN: &str = "tauri://localhost";
+use std::path::Path;
+
+use common::{invoke_request, open_main, APP_ORIGIN};
+use spotify_stats_lib::history::{self, HistoryDb};
+use tauri::ipc::{InvokeResponse, InvokeResponseBody};
+use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime};
+use tauri::webview::InvokeRequest;
+use tauri::{App, WebviewWindow};
 
 fn request(cmd: &str, body: serde_json::Value) -> InvokeRequest {
-    request_from(APP_ORIGIN, cmd, body)
+    invoke_request(APP_ORIGIN, cmd, body)
 }
 
-fn request_from(origin: &str, cmd: &str, body: serde_json::Value) -> InvokeRequest {
-    InvokeRequest {
-        cmd: cmd.into(),
-        callback: CallbackFn(0),
-        error: CallbackFn(1),
-        url: origin.parse().unwrap(),
-        body: InvokeBody::Json(body),
-        headers: Default::default(),
-        invoke_key: INVOKE_KEY.to_string(),
-    }
+/// An app with the history commands, like `run()` registers them, storing into `dir`.
+fn history_app(dir: &Path) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let db = HistoryDb::new();
+    db.set_path(dir.join(history::FILE_NAME));
+    open_main(
+        mock_builder()
+            .manage(db)
+            .invoke_handler(tauri::generate_handler![
+                history::history_load,
+                history::history_apply,
+                history::history_delete,
+                history::history_info
+            ]),
+        mock_context(noop_assets()),
+    )
 }
 
 #[test]
 fn ui_saves_and_loads_history_through_ipc() {
     let dir = std::env::temp_dir().join(format!("ss-ipc-{}", std::process::id()));
-    let db = HistoryDb::new();
-    db.set_path(dir.join(history::FILE_NAME));
-    let app = mock_builder()
-        .manage(db)
-        .invoke_handler(tauri::generate_handler![
-            history::history_load,
-            history::history_apply,
-            history::history_delete,
-            history::history_info
-        ])
-        .build(mock_context(noop_assets()))
-        .expect("app builds");
-    let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
+    let (_app, webview) = history_app(&dir);
 
     // A page from anywhere else can't touch the history.
     let remote = get_ipc_response(
         &webview,
-        request_from(
+        invoke_request(
             "https://evil.example",
             "history_load",
             serde_json::json!({ "owner": "me" }),
@@ -132,21 +125,7 @@ fn ui_saves_and_loads_history_through_ipc() {
 #[test]
 fn history_commands_answer_off_the_calling_thread() {
     let dir = std::env::temp_dir().join(format!("ss-ipc-thread-{}", std::process::id()));
-    let db = HistoryDb::new();
-    db.set_path(dir.join(history::FILE_NAME));
-    let app = mock_builder()
-        .manage(db)
-        .invoke_handler(tauri::generate_handler![
-            history::history_load,
-            history::history_apply,
-            history::history_delete,
-            history::history_info
-        ])
-        .build(mock_context(noop_assets()))
-        .expect("app builds");
-    let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
+    let (_app, webview) = history_app(&dir);
     let caller = std::thread::current().id();
     let calls = [
         ("history_info", serde_json::json!({})),

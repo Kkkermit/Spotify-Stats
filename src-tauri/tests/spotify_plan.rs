@@ -51,8 +51,6 @@ fn win_store(localappdata: &str) -> PathBuf {
         .join("Spotify.exe")
 }
 
-// ---------------------------------------------------------------- Windows
-
 #[test]
 fn windows_paths_with_spaces_are_kept_whole() {
     let appdata = r"C:\Users\John Smith\AppData\Roaming";
@@ -134,8 +132,6 @@ fn windows_env_values_only_change_which_file_is_checked() {
     assert_eq!(p.args, vec!["--minimized"]);
 }
 
-// ---------------------------------------------------------------- macOS
-
 #[test]
 fn macos_finds_the_app_in_either_applications_folder() {
     let open = |p: Option<LaunchPlan>| p.map(|p| (p.program, p.args, p.via));
@@ -205,8 +201,6 @@ fn macos_home_never_reaches_the_command_line() {
     assert_eq!(p.program, PathBuf::from("/usr/bin/open"));
     assert_eq!(p.args, vec!["-g", "-j", "-a", "Spotify"]);
 }
-
-// ---------------------------------------------------------------- Linux
 
 #[cfg(unix)]
 #[test]
@@ -386,8 +380,6 @@ fn base_folders_from_the_environment_must_be_absolute() {
     let win = env_of(&[("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")]);
     assert_eq!(plan("windows", &win, &|_| true), None);
 }
-
-// ---------------------------------------------------------------- everywhere
 
 #[test]
 fn unknown_platforms_get_nothing_and_probe_nothing() {

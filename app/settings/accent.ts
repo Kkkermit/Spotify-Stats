@@ -229,12 +229,14 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 	// Charts: a step quieter than the accent, still 3:1 against the card they sit on.
 	const chart = light ? ensureContrast(withLightness(accent, Math.min(lightness(accent), 0.62)), [surfaces[0]], 3, "darker") : theme === "contrast" ? accent : ensureContrast(withLightness(accent, lightness(accent) * 0.86), [surfaces[0]], 3, "lighter");
 
-	// Heatmap: empty cells barely tinted, then five steps of the accent's own hue, from dim to the
-	// accent itself (on Light, from pale to deep). Steps keep their colour rather than greying out.
+	// Heatmap: five steps of the accent's own hue, from dim to the accent itself (on Light, from pale
+	// to deep), keeping their colour rather than greying out. Empty cells are drawn hollow.
 	const L = lightness(accent);
 	const heat = light
-		? [mix(WHITE, accent, 0.08), ...(mono ? [0.25, 0.45, 0.65, 0.85, 1].map((t) => mix(WHITE, accent, t)) : [mix(WHITE, accent, 0.4), mix(WHITE, accent, 0.75), ...[0.74, 0.62, 0.48].map((l) => withLightness(accent, Math.min(l, L)))])]
-		: [mix(theme === "contrast" ? surfaces[2] : surfaces[0], accent, 0.08), ...[0.46, 0.59, 0.72, 0.85, 1].map((k) => withLightness(accent, L * k))];
+		? mono
+			? [0.25, 0.45, 0.65, 0.85, 1].map((t) => mix(WHITE, accent, t))
+			: [mix(WHITE, accent, 0.4), mix(WHITE, accent, 0.75), ...[0.74, 0.62, 0.48].map((l) => withLightness(accent, Math.min(l, L)))]
+		: [0.46, 0.59, 0.72, 0.85, 1].map((k) => withLightness(accent, L * k));
 
 	return {
 		"--accent": rgbToHex(accent),
@@ -245,6 +247,6 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 		"--accent-soft": light ? rgba(text, SOFT_ALPHA.light) : rgba(accent, SOFT_ALPHA.dark),
 		"--chart-1": rgbToHex(chart),
 		"--chart-ink": rgbToHex(inkFor(chart)),
-		...Object.fromEntries(heat.map((c, i) => [`--heat-${i}`, rgbToHex(c)])),
+		...Object.fromEntries(heat.map((c, i) => [`--heat-${i + 1}`, rgbToHex(c)])),
 	};
 }

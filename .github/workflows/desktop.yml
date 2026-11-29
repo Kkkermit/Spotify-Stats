@@ -1,7 +1,8 @@
 name: Desktop app
 
-# Builds the installable desktop app. Every run uploads the Windows installer (.exe / .msi)
-# as a downloadable artifact; pushing a tag like v1.0.0 also drafts a GitHub Release.
+# Builds the installable desktop app. Every run uploads the installers as downloadable
+# artifacts (Windows .exe/.msi, Linux .deb/.AppImage, macOS .dmg); pushing a tag like v1.0.0
+# also drafts a GitHub Release with them and their SHA-256 checksums.
 on:
   workflow_dispatch:
   push:

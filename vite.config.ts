@@ -61,8 +61,6 @@ export default defineConfig({
 	build: {
 		// Chromium 111+ / Safari 16.4+ — the floor for Tailwind 4 and WebView2.
 		target: ["es2022", "chrome111", "safari16"],
-		sourcemap: false,
-		chunkSizeWarningLimit: 500,
 		rolldownOptions: {
 			output: {
 				// Stable vendor chunks: cached across app updates and loaded in parallel.

@@ -3,8 +3,27 @@
 	"private": true,
 	"version": "1.0.0",
 	"description": "Your Spotify listening stats, library and player in one place. Web app and Windows/macOS/Linux desktop app (Tauri).",
-	"type": "module",
+	"keywords": [
+		"spotify",
+		"spotify-stats",
+		"listening-history",
+		"music",
+		"statistics",
+		"lyrics",
+		"tauri",
+		"react",
+		"desktop-app"
+	],
+	"homepage": "https://github.com/kkkermit/spotify-stats#readme",
+	"bugs": {
+		"url": "https://github.com/kkkermit/spotify-stats/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/kkkermit/spotify-stats.git"
+	},
 	"license": "Apache-2.0",
+	"type": "module",
 	"engines": {
 		"node": ">=22.12.0"
 	},
@@ -14,11 +33,11 @@
 		"preview": "vite preview",
 		"typecheck": "tsc -b",
 		"lint": "eslint .",
-		"format": "prettier --write \"app/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"docs/**/*.md\" README.md",
+		"format": "prettier --write \"app/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"docs/**/*.md\" \"*.md\"",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage",
-		"e2e": "playwright test --trace off",
+		"e2e": "playwright test",
 		"check": "npm run typecheck && npm run lint && npm run test && npm run build",
 		"tauri": "tauri",
 		"desktop:dev": "tauri dev",

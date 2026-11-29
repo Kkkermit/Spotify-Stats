@@ -44,6 +44,10 @@
    *More info → Run anyway*.
 3. Launch **Statsify** and follow the one-time setup below, or click **Explore the demo**.
 
+**macOS and Linux:** the same workflow builds `statsify-macOS` (`.dmg`) and `statsify-Linux`
+(`.deb` and `.AppImage`). They aren't signed or notarised yet, so macOS asks you to confirm the
+first launch (right-click the app → **Open**).
+
 **Upgrading from "Spotify Stats"** (the app's old name): install Statsify, then remove *Spotify
 Stats* in Windows Settings → Apps. Your history, settings and sign-in carry over, because both use
 the same data folder, so **leave "Delete the application data" unticked** when uninstalling the
@@ -55,10 +59,12 @@ Spotify requires each app to have its own Client ID, and because this app has no
 free one. The app walks you through it:
 
 1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) → **Create app**.
-2. Add the Redirect URI shown in the app:
+2. Add the Redirect URI shown in the app's setup screen:
    - Desktop app: `http://127.0.0.1:43821/callback`
    - Browser dev mode: `http://127.0.0.1:5173/callback`
+   - Hosted web build: `https://<your-domain>/callback`
 
+   Spotify only accepts `https://` or loopback-IP addresses, so use `127.0.0.1`, not `localhost`.
    Tick **Web API** and **Web Playback SDK**.
 3. Under **User Management**, add the Spotify account(s) that will use it (Development Mode allows up
    to 5; the app owner needs Premium).
@@ -111,7 +117,8 @@ The build produces:
 - `src-tauri\target\release\bundle\nsis\Statsify_1.0.0_x64-setup.exe` (installer)
 - `src-tauri\target\release\bundle\msi\Statsify_1.0.0_x64_en-US.msi`
 
-macOS and Linux work the same way; see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+macOS and Linux work the same way; see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+and [CONTRIBUTING.md](CONTRIBUTING.md#set-up) for the packages to install.
 
 ### Browser mode (development)
 
@@ -134,18 +141,33 @@ Optionally copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID` 
 ## Project structure
 
 ```
-app/
-  analytics/    pure stats functions (history + top lists)
-  components/   UI kit, charts, media, player, layout
-  history/      IndexedDB store, export parsers, import worker, recently-played sync
-  pages/        one file per route (lazy-loaded)
-  player/       playback store, Web Playback SDK, previews
-  settings/     preferences + theme application
-  spotify/      PKCE auth, API client, normalisers, React Query hooks, demo-mode mock API
-src-tauri/      Rust desktop shell (window, tray, OAuth loopback listener)
-e2e/            Playwright tests
-docs/PLAN.md    plan, tech stack, architecture, roadmap
+app/            the React app: pages, components, Spotify client, history, analytics, player,
+                lyrics, visuals, settings (React 19, TypeScript, Vite, Tailwind)
+src-tauri/      the desktop shell in Rust (Tauri 2): tray, sign-in listener, history database,
+                starting Spotify hidden
+e2e/            Playwright end-to-end tests with a fake Spotify API and a fake desktop bridge
+docs/           user guide, history database format
 ```
+
+[AGENTS.md](AGENTS.md) maps every folder and explains the architecture, conventions and checks.
+
+## Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, running the
+tests and opening a pull request, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Found a security problem? Report it privately as described in [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+Ideas for after 1.0, roughly in order:
+
+- Auto-updates from signed releases, tokens in the OS keychain, code-signed installers (no more
+  SmartScreen prompt).
+- Like and unlike songs, add to playlist, global media keys, a compact always-on-top mini player,
+  start with Windows.
+- Shareable "year in review" cards, comparing two periods side by side, playlist tools (find
+  duplicates, sort and save).
+- Translations.
 
 ## Good to know
 

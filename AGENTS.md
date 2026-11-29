@@ -1,0 +1,617 @@
+# AGENTS.md
+
+A guide to the Statsify codebase for AI coding agents and new contributors: what the app is, where
+things live, how data flows, the rules the code follows, and what "done" means. Read it before
+changing code. Human-facing docs: [README.md](README.md) (install and setup),
+[docs/GUIDE.md](docs/GUIDE.md) (user guide), [docs/DATABASE.md](docs/DATABASE.md) (history file
+format), [CONTRIBUTING.md](CONTRIBUTING.md) (workflow), [SECURITY.md](SECURITY.md).
+
+## What Statsify is
+
+Statsify shows a Spotify user's listening stats, browses their library and remote-controls
+playback. It is one React app that ships two ways:
+
+- a **web app** (Vite build, any static host or `npm run dev`), and
+- a **desktop app** for Windows, macOS and Linux: the same UI inside a Tauri 2 shell (Rust), which
+  adds a tray icon, a loopback sign-in listener, a SQLite listening-history database and starting
+  the Spotify app hidden.
+
+There is **no backend**. The app talks directly to the Spotify Web API with the user's own
+OAuth token (PKCE, no client secret) and to [LRCLIB](https://lrclib.net) for lyrics. Each user
+brings their own Spotify **Client ID** (Spotify's Development Mode allows five users per app).
+Lifetime stats come from the user's **Spotify data export**, imported locally, plus plays the app
+records from "recently played" while it runs. **Demo mode** runs the whole app on fictional data
+with no account and no network; the end-to-end tests use it.
+
+## Tech stack
+
+| Layer         | Choice                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------- |
+| UI            | React 19, TypeScript 6 (strict), React Router 7 (lazy routes)                           |
+| Build         | Vite 8 (Rolldown), Tailwind CSS 4 through `@tailwindcss/vite` (no Tailwind config file) |
+| Server state  | TanStack Query 5                                                                        |
+| Client state  | Zustand 5 (some stores persisted to `localStorage`)                                     |
+| Lists, motion | TanStack Virtual; Framer Motion (`LazyMotion` + `domAnimation`) and CSS keyframes       |
+| Storage (web) | `localStorage` (small state), IndexedDB via `idb` (history, lyrics cache)               |
+| Imports       | `fflate` (zip) in a Web Worker                                                          |
+| Icons, font   | `lucide-react`, Figtree (bundled via `@fontsource-variable`, no network fonts)          |
+| Charts        | Hand-built SVG and a WebGL shader (album-colour waves)                                  |
+| Desktop       | Tauri 2 (Rust 2021, MSRV 1.89), `rusqlite` (bundled SQLite), `tiny_http`                |
+| Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
+| Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
+| CI            | GitHub Actions: `ci.yml` (checks + e2e + Rust), `desktop.yml` (installers, releases)    |
+
+Node 22.12+ (`.nvmrc`), npm with exact versions (`.npmrc` `save-exact`).
+
+## Commands
+
+```bash
+npm ci                    # install (exact versions from package-lock.json)
+npm run dev               # web app on http://127.0.0.1:5173 (never "localhost": Spotify rejects it)
+npm run desktop:dev       # desktop app with hot reload (runs the dev server itself)
+npm run desktop:build     # desktop installers for this OS
+npm run typecheck         # tsc -b (app + node configs)
+npm run lint              # eslint .
+npm test                  # vitest run (unit + component)
+npm run build             # tsc -b && vite build -> dist/
+npm run preview           # serve dist/ on http://127.0.0.1:4173
+npm run e2e               # Playwright: builds, previews on :4173, runs desktop/tablet/phone
+npm run check             # typecheck + lint + test + build
+
+# Rust (inside src-tauri/). The crate embeds dist/, so build the web app first or create a
+# placeholder: mkdir -p dist && echo '<!doctype html><title>ci</title>' > dist/index.html
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+Ports are fixed (`strictPort`): 5173 dev, 4173 preview/e2e, 43821 desktop sign-in listener.
+
+## Repository map
+
+```
+app/                 the React app (web and desktop UI)
+src-tauri/           the desktop shell (Rust, Tauri 2)
+e2e/                 Playwright specs and their fakes
+scripts/             test set-up and repository-wide checks
+docs/                user guide, database format, screenshots
+public/              static files served as-is (icons, web manifest, logo)
+.github/             CI workflows, issue and PR templates, Dependabot
+index.html           entry page; its inline script applies the saved theme before first paint
+```
+
+### `app/`
+
+| Folder        | What lives there                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (root)        | `main.tsx` (installs the developer log, mounts the app), `App.tsx` (router, providers, session boundary), `vite-env.d.ts`                                                                                                                                                                                                                                                                                                  |
+| `spotify/`    | Sign-in (PKCE helpers, token lifecycle), the Web API client, one function per endpoint, normalisers from raw JSON to domain types, TanStack Query hooks, domain types; `demo/` holds the mock API and fictional catalogue for demo mode                                                                                                                                                                                    |
+| `history/`    | The listening-history dataset (columnar typed arrays), export parsers and the import Web Worker, "recently played" sync, storage (IndexedDB on web, SQLite via Rust on desktop), save diffs, CSV export, the generated demo history                                                                                                                                                                                        |
+| `analytics/`  | Pure functions over the dataset and top lists: totals, streaks, heatmaps, rankings, streams over a period, per-song/artist/album details                                                                                                                                                                                                                                                                                   |
+| `player/`     | The playback store (Spotify Connect via the Web API), polling boost, starting Spotify hidden (desktop), resume-where-you-stopped, 30-second previews, the optional Web Playback SDK                                                                                                                                                                                                                                        |
+| `lyrics/`     | LRCLIB lookup, IndexedDB cache, LRC and Lyricsfile parsers, the word/line timeline, the animation-frame clock, demo lyrics                                                                                                                                                                                                                                                                                                 |
+| `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state                                                                                                                                                                                                                                                                                       |
+| `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
+| `library/`    | Your own playlist folders and sidebar pins (kept locally per account)                                                                                                                                                                                                                                                                                                                                                      |
+| `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
+| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
+| `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
+| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `library/`, `immersive/`, `devlog/` (panel, right-click menu), `settings/`, `auth/`, `brand/` |
+| `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
+| `assets/`     | Images bundled into the app                                                                                                                                                                                                                                                                                                                                                                                                |
+
+Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
+
+### `src-tauri/`
+
+| Path                        | What it is                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.rs`               | Entry point; hides the console window in Windows release builds                                                                  |
+| `src/lib.rs`                | `run()`: plugins, managed state, command registration, tray and history-path set-up; `app_info`, `open_devtools`                 |
+| `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
+| `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
+| `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
+| `src/tray.rs`               | Tray icon and menu (`set_tray_tooltip`); forwards playback actions to the UI as `tray-action` events                             |
+| `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
+| `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
+| `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases        |
+
+### `e2e/`, `scripts/`, `docs/`
+
+- `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
+  the accounts service, LRCLIB and image hosts with scriptable scenarios; `fake-desktop.ts` fakes
+  the Tauri bridge and Spotify Connect devices; `helpers.ts` has the shared helpers.
+- `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
+  `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
+  differ only by case (they would clash on Windows and macOS).
+- `docs/GUIDE.md` user guide, `docs/DATABASE.md` the SQLite schema and binary format,
+  `docs/screenshots/` README images.
+
+## Architecture and data flow
+
+### Boot and the app shell
+
+`main.tsx` installs the developer log first (so it sees everything), then renders `App` inside an
+error boundary. `App.tsx` sets up TanStack Query, Framer Motion (globally reduced when the user
+asks), the router, the tooltip layer, the right-click menu and the developer-log panel. Routes
+other than `/setup` and `/callback` sit behind a session guard (signed-out users see the landing
+page). A **session boundary** clears the query cache, history, sync status, player, web player
+and artwork session whenever the auth status changes, so one account's data never leaks into
+another's (or into the demo).
+
+`AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
+loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
+immersive player and the album backdrop. Pages are lazy-loaded, and a crash inside a page shows a
+route-level error while navigation and the player keep working.
+
+### Sign-in (OAuth Authorization Code + PKCE)
+
+`spotify/auth.ts` owns the session in a Zustand store (`signed-out`, `signing-in`, `signed-in`,
+`demo`).
+
+- **Web:** a random `state` and PKCE verifier are saved (`ss.auth.pending`, expires after
+  10 minutes), the browser goes to Spotify's authorize page, and `/callback` completes the login.
+- **Desktop:** the WebView's origin can't be a redirect URI, so the UI asks Rust to listen on
+  `127.0.0.1:43821` (`oauth_listen` with the expected `state`), opens the consent page in the
+  user's normal browser, and waits for the `oauth-callback` event. The listener only accepts
+  `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
+  answers anything else with an error page and keeps waiting, closes after the first genuine
+  callback, and times out after five minutes. A sign-in started while one is pending reuses the
+  listener with the new `state`. If no browser opens, the UI shows the link to copy.
+- `completeLogin` trusts nothing in the callback URL until its `state` matches the pending login,
+  maps OAuth error codes to fixed messages (attacker text is never shown), and exchanges the code
+  with the verifier. There is no client secret anywhere.
+- Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
+  shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
+  other async work) that started before a sign-out or account switch. A rejected refresh signs
+  the user out with a message.
+
+### Spotify API client and query layer
+
+- `spotify/client.ts` is a small `fetch` wrapper: bearer token, one forced refresh on 401,
+  `Retry-After` on 429 (capped at 30 s, up to three retries), retries for network errors and 5xx
+  on GETs, and typed error codes (`premium_required`, `no_active_device`, `rate_limited`,
+  `restricted`, ...). `collectPages` follows `next` links and reports progress so long playlists
+  render progressively. In demo mode every call is answered by `spotify/demo/api.ts` instead.
+- `spotify/endpoints.ts` has one function per endpoint and returns **domain types** via
+  `spotify/normalize.ts`, which tolerates missing fields and both pre- and post-2026 response
+  shapes. Components never read raw Spotify JSON.
+- `spotify/queries.ts` wraps endpoints in TanStack Query hooks. Keys are scoped by session
+  (`demo` / `user`), queries are enabled only with a session, data is fresh for 5 minutes, there is
+  no refetch on focus, and 401/403/404 aren't retried.
+
+### Demo mode
+
+`enterDemo()` sets `ss.demo`. `spotify/demo/data.ts` is a deterministic fictional catalogue in raw
+Spotify JSON with generated SVG artwork (no copyrighted content), and `spotify/demo/api.ts` answers
+the same paths as the real API, including a simulated player, so the real normalisers and UI code
+run unchanged. `history/demoHistory.ts` generates about three years of realistic plays,
+`lyrics/demo.ts` supplies original lyrics in every lyrics state. Demo data stays in IndexedDB even
+on desktop and never touches the SQLite database. Any new endpoint the UI uses needs a demo answer.
+
+### Listening history
+
+- **Dataset** (`history/dataset.ts`): plays stored column-wise (`Float64Array` end times,
+  `Uint32Array` ms played and track index, `Uint8Array` flags, platform and country) with interned
+  string tables for tracks, artists, albums, platforms and countries, sorted by time. About
+  19 bytes per play; 200k plays are a few MB and full-history analytics take milliseconds. Flags:
+  skipped, shuffle, offline, incognito, estimated length (recorded plays), played to the end.
+  Podcasts and audiobooks are kept apart (per show) so they never skew music stats.
+- **Store** (`history/store.ts`): the active account's dataset. `load()` returns the in-flight load;
+  every write goes through `mutate()`, which serialises writes, applies them to the latest dataset
+  and refuses to commit if the session changed; `reset()` bumps an epoch and terminates a running
+  import worker. If storage can't be read at all, saving stops rather than risk overwriting it.
+- **Storage** (`history/db.ts`): on the web (and for the demo everywhere) one IndexedDB record per
+  account. On desktop, the SQLite database owned by Rust (`history/sqlite.ts` ↔
+  `src-tauri/src/history.rs`): `history_load` returns the whole history as one binary blob
+  ("SSH1" header, JSON string tables, then 8-byte-aligned columns; see `docs/DATABASE.md`) that is
+  decoded straight into typed arrays; saves send only the plays that changed (`history/diff.ts`),
+  and a first save goes in 50k-row chunks (a failed chunk makes the next save rewrite everything).
+  History left in IndexedDB by older desktop versions moves into the database on first load.
+- **Rust side**: one connection behind a mutex, opened lazily in the app data folder, WAL mode,
+  every save in one transaction, inputs validated (dates, lengths, text clipped to 300 bytes),
+  schema migrations in a transaction, files from a newer schema refused, unused songs removed, and
+  all work on a blocking worker thread so the window never freezes.
+- **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
+  history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
+  at a time with size caps (zip-bomb safe), type-checked field by field, de-duplicated against
+  existing plays (an exported play replaces the recorded one).
+- **Sync** (`history/sync.ts`): Spotify only shares the last 50 plays, so `AppShell` saves
+  "recently played" on start-up, when the window becomes visible, every 10 minutes (also hidden or
+  in the tray) and 45 s after each song change.
+
+### Analytics
+
+`analytics/` is pure functions over a dataset or over top lists, with tests. A **stream** is a play
+of 30 s or more (Spotify's threshold). Days and hours are bucketed in the user's local time zone,
+DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery, records),
+`streams.ts` (preset and custom periods with buckets that always cover the whole window),
+`entities.ts` (song/artist/album rankings and detail numbers; albums keyed by album and artist),
+`topLists.ts` (insights from Spotify's top lists that need no import; fields Spotify removed yield
+`null` and the UI explains why). Heavy views compute in deferred renders and mark themselves
+`aria-busy` meanwhile.
+
+### Player
+
+- `player/store.ts` is the remote control: playback state, devices, queue and the actions (play,
+  pause, next, previous, seek, shuffle, repeat, volume, transfer, play a list). Music always plays
+  in a Spotify app (Spotify Connect), never in Statsify. State is polled every 5 s while visible,
+  3 s while lyrics are on screen and playing (`player/polling.ts`), 30 s when hidden, plus a poll
+  right when the song should end; progress is interpolated in between. After a local change,
+  older polls are ignored, and after a seek, polls still reporting the old position are ignored
+  for 3 s.
+- `player/autostart.ts` (desktop): when a "play something" action finds no device, start Spotify
+  hidden (`spotify_launch_hidden`), poll devices every second for up to 25 s (each request raced
+  against the deadline), then move playback there. Presses during the wait share it; Spotify isn't
+  started again within 30 s; a new session never joins an old wait. Pause, volume and seek never
+  start Spotify. The Rust side never starts a second copy, takes no input from the UI and detaches
+  the process (own process group, AppImage variables removed on Linux).
+- `player/resume.ts`: positions of songs that stopped part-way (20 s from either end, kept two
+  weeks) are restored with a "Start over" toast; Play with nothing loaded continues the last song.
+- `player/preview.ts`: 30-second previews via `preview_url` when present, otherwise Spotify's
+  embed player. `player/webPlayer.ts`: the optional Web Playback SDK (browser only in practice; it
+  needs Widevine, which desktop WebViews lack).
+
+### Lyrics
+
+`lyrics/useLyrics.ts` looks up the playing track (when lyrics are on), caches the answer in
+IndexedDB (found: 30 days, not found: 3 days) and lays it out on the track's timeline.
+`lrclib.ts` asks LRCLIB `/api/get` with title, artist, album and duration, then with a cleaned
+title, then `/api/search` picking the closest length; only song metadata is sent (no cookies, no
+Authorization header) and responses are size-capped and type-checked. `timeline.ts` and
+`lyricsfile.ts` parse LRC (line timing, enhanced word tags) and LRCLIB's word-timed Lyricsfile
+YAML with linear-time parsers and limits; without word timing, words are spread across the line.
+`clock.ts` follows the player position every animation frame, eases out poll jitter and snaps on
+seeks; the views touch only the current word per frame (a CSS variable and a data attribute).
+
+### Visuals
+
+`visuals/palette.ts` draws the artwork into a tiny canvas, bins the pixels and picks prominent
+distinct colours, toned for readable text (dark behind light text, pale behind dark).
+`AlbumWaves.tsx` renders a domain-warped, lit wave field in WebGL at a fraction of the resolution,
+at most 24 fps, paused when hidden, still for reduced motion or performance mode, with a CSS
+gradient fallback. `AlbumBackdrop.tsx` puts the colours behind the app (full screen, always, or
+never; a slow tint in see-through mode; never in High contrast). `fullscreen.ts` handles window
+full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
+lyrics or both), a modal that keeps focus inside.
+
+### Artwork, library shelf
+
+`media/art.ts` fills in covers and artist photos for history items: Development Mode has no batch
+lookups, so it fetches one `/tracks/{id}` (then `/artists/{id}`) at a time, only for rows on
+screen, three requests at once, cached in `ss.art` (capped; misses retried after a week).
+`library/shelf.ts` stores the user's own playlist folders and up to four sidebar pins per account,
+because the API doesn't expose Spotify's folders.
+
+### Settings and theming
+
+- `settings/store.ts`: one persisted Zustand store (`ss.settings`, versioned). Every field is
+  validated on load by `sanitizeSettings` (storage may hold anything), and `migrateSettings`
+  upgrades older versions.
+- `settings/apply.ts` writes settings onto `<html>` as data attributes (`data-theme`,
+  `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-perf`, ...) and CSS
+  variables (surface opacities from the transparency slider), sets the desktop window material
+  (Mica, Acrylic, or a plain blur while unfocused because Windows greys out Acrylic), and the
+  WebView zoom for interface size (Ctrl + / − / 0).
+- **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
+  (Midnight, OLED, Forest, Light, High contrast; "system" resolves to Midnight or Light). Tailwind
+  maps them to colour roles: `canvas`, `surface`, `surface-2/3`, `line`, `line-strong`, `fg`,
+  `muted`, `subtle`, `accent`, `accent-hover`, `accent-ink`, `accent-text`, `accent-soft`,
+  `danger`, `warning`, `chart`, `chart-muted`, `grid`.
+- **Accent token engine** (`settings/accent.ts`): any colour (nine presets or a custom one)
+  becomes every accent token (button fill and ink, accent text, glows, chart and heatmap colours)
+  for the active theme. Lightness is adjusted in OKLCH (hue kept) until each token meets its WCAG
+  target against that theme's surfaces (text ≥ 4.5:1, ink on accent ≥ 4.5:1, charts ≥ 3:1). The
+  result is cached in `ss.accentVars`, which `index.html`'s inline script applies before first
+  paint, together with the theme, so there is no flash of the wrong colours. That script
+  allow-lists theme and accent ids and the variable names and values it accepts: keep it in step
+  when adding a theme or accent token.
+
+### Developer log
+
+`lib/devlog.ts` records errors (uncaught, rejections, `console.error/warn`), console output,
+every `fetch` (method, endpoint, status, timing, bodies), desktop IPC calls (through
+`lib/platform.ts`'s `invoke`, with big payloads summarised), navigation and app events. It lives in
+memory only (capped at 1,500 entries and a size budget) and is exported only when the user
+chooses. **Secrets are masked before recording**: access/refresh tokens, authorisation codes,
+`state`, PKCE verifiers, client secrets, cookies and Authorization headers, in URLs, bodies and
+nested data. Right-click (or Ctrl + Shift + L) opens it; on desktop, F12 opens the WebView
+inspector (`open_devtools`).
+
+### Desktop shell
+
+`lib/platform.ts` is the only bridge to Tauri. Its functions degrade gracefully in the browser,
+import Tauri modules lazily, and log every command. `IS_DESKTOP` (`lib/env.ts`) is read once at
+start-up.
+
+| Command                 | Purpose                                                     | Notes                                               |
+| ----------------------- | ----------------------------------------------------------- | --------------------------------------------------- |
+| `app_info`              | Version, OS, architecture                                   |                                                     |
+| `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
+| `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
+| `oauth_cancel`          | Stop a pending listener                                     |                                                     |
+| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 characters                           |
+| `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
+| `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
+| `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
+| `history_info`          | File path, size, play and song counts                       | Async                                               |
+| `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
+
+Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
+`previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
+focuses the running app (single-instance plugin), and window size and position are remembered.
+The window is frameless and transparent; `TitleBar` draws the controls and drag region.
+
+**Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
+listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, effects, full screen),
+webview zoom, and opening `https://` and `spotify:` links. App commands need no entry (there is
+no app manifest), but only the app's own origin can call them; tests check that remote origins
+are rejected. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
+Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
+frames to `open.spotify.com` (preview embeds). The web build gets an equivalent CSP from
+`vite.config.ts` (hash for the inline script, plus Spotify's SDK hosts).
+
+## Spotify Web API constraints
+
+The code works around these; don't "fix" code that looks odd without checking this list.
+
+- **Development Mode (February 2026 rules):** at most five users per Client ID (hence bring your
+  own Client ID), the app owner needs Premium; `popularity`, `followers`, user `country`,
+  `product` and `email` are gone; no batch lookups (`/tracks?ids=`, `/artists?ids=`), no artist
+  top tracks, no other users' profiles or playlists. Every such field is nullable in
+  `spotify/types.ts`, and the UI explains what's unavailable.
+- **Playlist shape changed:** `playlist.tracks` → `playlist.items`, `item.track` → `item.item`,
+  and `/playlists/{id}/items` replaces `/tracks` (with a fallback to the legacy path). Library
+  writes moved to `/me/library`. Normalisers accept both shapes.
+- **Smaller pages:** `/artists/{id}/albums` refuses `limit` above 10 (paged in tens, then fives);
+  search returns at most 10 results per type.
+- **History limits:** no total-listening-time endpoint, and "recently played" returns only the
+  last 50 plays without play duration. Hence the export import, periodic sync, and the
+  "estimated length" flag for recorded plays.
+- **Genres** are per artist only; All time looks up the 50 most-played artists, a few at a time.
+- **Folders** made in the Spotify app aren't exposed; Statsify has its own.
+- **Redirect URIs** must be HTTPS or a loopback IP literal; `localhost` is rejected. Hence
+  `127.0.0.1` everywhere.
+- **Playback control needs Premium** (403 `PREMIUM_REQUIRED`); with no active device the API
+  answers 404 `NO_ACTIVE_DEVICE`; restricted devices answer 403. Spotify reports the playback
+  position only when polled, so the UI interpolates, and the lyrics clock smooths.
+- **Rate limits:** 429 with `Retry-After`.
+- **Previews:** `preview_url` was deprecated for new apps (November 2024); the embed player is
+  the fallback.
+- **No lyrics in the public API** (the private endpoint would need users' cookies): LRCLIB.
+- **Audio:** Spotify's protected audio needs Widevine, which desktop WebViews lack, so the desktop
+  app controls the Spotify app instead of playing itself.
+- **Images** come as 640, 300 and 64 px variants; `lib/images.ts` picks the smallest sharp one.
+
+## Conventions
+
+### Naming and files
+
+- React components: `PascalCase.tsx`, one main component per file (pages default-export). Hooks
+  `useThing`. Other modules `camelCase.ts`. Tests beside the code as `*.test.ts(x)`; e2e specs
+  `e2e/*.spec.ts`.
+- Zustand stores are `useX` hooks created with `create`; persisted ones use a `name` starting with
+  `ss.` (all `localStorage` keys do). IndexedDB: `spotify-stats` (history), `ss.lyrics` (lyrics).
+- Rust: snake_case; commands named `<area>_<verb>` (`history_load`, `oauth_listen`).
+- File names must not differ only by case (checked by `scripts/filenames.test.ts`).
+- Use the product name **Statsify** in UI text. The crate (`spotify-stats`), the repository and
+  the bundle identifier keep the old name on purpose: the identifier decides the user's data
+  folder, so changing it would lose everyone's history.
+
+### TypeScript and React
+
+- Strict TypeScript, `import type` for types (`consistent-type-imports`), unused variables only
+  with a leading `_`. Avoid `any`; raw Spotify JSON is the one place it is tolerated (with an
+  eslint comment), and it is normalised immediately.
+- Server data through TanStack Query hooks in `spotify/queries.ts`; client state in small Zustand
+  stores; derived values with `useMemo`; heavy computations deferred (`useDeferredValue`) with
+  `aria-busy` while stale.
+- Async work that outlives a session must check the session epoch (or the history store's) before
+  applying its result.
+- Anything read from storage, the network, an import or the IPC bridge is untrusted: validate it
+  (see `sanitizeSettings`, the normalisers, the export parsers) and never crash on bad data.
+- Desktop features go through `lib/platform.ts` and must degrade in the browser.
+
+### Styling and design tokens
+
+- Tailwind utilities with the semantic colour roles above (`bg-surface`, `text-muted`,
+  `border-line`, `text-accent-text`, `bg-accent text-accent-ink`, ...). **Never hard-code colours**
+  in components; add or reuse a token in `styles/index.css` (and, for accent-derived colours,
+  `settings/accent.ts`) so every theme and accent keeps its contrast.
+- Shared component classes live in `styles/index.css` (`card`, `chrome`, `eyebrow`, `num`,
+  `skeleton`, ...); `cn()` merges class names.
+- Layouts must work from 320 px phones to 4K, with no horizontal page scroll; the e2e tests check
+  this. Use container-friendly layouts and the `xs`/`3xl` breakpoints when needed.
+- Motion: Framer Motion through `LazyMotion` (use `m.` components) or CSS keyframes. Everything
+  must respect reduced motion (system or the app setting, `data-motion="reduced"`) and
+  performance mode (`data-perf`), which also removes blur and glow.
+
+### Accessibility
+
+WCAG 2.1 AA is a requirement, checked with axe in e2e. Use semantic elements and the `ui/`
+primitives (they handle roles, labels, focus and keyboard): every control has an accessible name
+that contains its visible label, menus and dialogs trap and restore focus, switches and radio
+groups use the right roles. Each page has one `h1` (focus moves to it on navigation, with a
+screen-reader announcement), charts have a data-table view and keyboard exploration, icon-only
+buttons have labels and themed tooltips (`data-tip`, not `title`). Status changes go through
+`announce()`; errors are `role="alert"`, progress is `role="status"`.
+
+### Loading, empty and error states
+
+Every data view handles all three, using `components/ui/Feedback.tsx`: `Skeleton*` or `Spinner`
+while loading, `EmptyState` (what's missing and what to do: import history, play something...)
+and `ErrorState` (friendly title and explanation from `lib/errors.ts`, a Retry button). Toasts
+(`lib/notify.ts`) for transient results; error toasts link to the developer log. Features Spotify
+no longer provides say so instead of showing zeros.
+
+### Comments
+
+Comments explain **why**: a Spotify API quirk, a platform difference (Windows, macOS, Linux,
+WebView2, WebKitGTK), a security reason, a performance trade-off, a non-obvious invariant. Don't
+narrate what the code does, don't leave commented-out code, and don't describe old bugs as if
+they were current (say what the code guarantees). Doc comments on exported functions and on
+modules that need context are welcome.
+
+### Rust
+
+- No `unwrap`/`expect` on user, IPC, file or OS input; `expect` only for invariants, with a
+  message. Commands return `Result<T, String>` with a sentence the UI can show (or a stable code
+  such as `"not_installed"` that the UI maps).
+- Anything that does I/O or waits (database, processes, binding sockets) runs in an `async`
+  command on `tauri::async_runtime::spawn_blocking`: plain (sync) commands run on the main thread
+  and freeze the window.
+- Never build a command line from UI input; programs and arguments are fixed in code, paths from
+  the environment must be absolute.
+- SQL uses parameters only. Schema changes bump `SCHEMA_VERSION`, add an idempotent step to
+  `migrate`, and update `docs/DATABASE.md`.
+
+## Testing
+
+- **Vitest** (`npm test`): jsdom, `scripts/setupTests.ts`, mocks restored after each test.
+  Analytics, parsers, the dataset, diffs and storage (with fake IndexedDB and a fake IPC bridge),
+  auth, the client, normalisers, settings and accent maths, lyrics parsing and the clock, the
+  player's autostart and resume logic (fake timers), the developer log's redaction, and key
+  components. Prefer testing pure functions directly.
+- **Playwright** (`npm run e2e`): builds the app and serves it on `127.0.0.1:4173`; three projects:
+  `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone` (Pixel 7). Specs call
+  `desktopOnlyUnlessAllSizes()` (from `e2e/helpers.ts`) so their tests run on the desktop project
+  only, unless the title contains `[all sizes]`; `app.spec.ts` runs everything at every size.
+  - `app.spec.ts`: demo mode end to end: every route renders without errors, axe-clean, no
+    horizontal scroll; player, library, import, settings, keyboard, memory, extreme sizes.
+  - `real.spec.ts`: the signed-in code path against `mock-spotify.ts` (empty accounts, 5xx, 429,
+    offline, expired and revoked tokens, no Premium, hostile names and links, callback replay,
+    corrupt storage, 10,000-track playlists).
+  - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
+    bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
+    online).
+  - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
+    `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
+    pins and the desktop window, streams and the database round trip, the developer log, and UI
+    details.
+  - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
+label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
+    `settled` (wait for `aria-busy` to clear).
+  - Tests assert what users see, using roles and accessible names, not CSS classes.
+- **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
+  validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
+  requests, launch plans) and integration tests through the IPC layer with Tauri's mock runtime
+  (`tests/`), including rejecting remote origins and answering off the calling thread. Launcher
+  tests use a fake `spotify` script and skip themselves if a real Spotify is installed at a fixed
+  path.
+- CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build, e2e, and the three cargo
+  checks on every push to `main` or `feature/**` and on pull requests. `desktop.yml` builds the
+  installers on Windows, macOS and Linux and drafts a release with checksums for `v*` tags.
+
+## Security and privacy
+
+- **No secrets in the repository**, ever: no tokens, keys, `.env` files or personal data. The
+  Spotify Client ID is public by design but still belongs in `.env.local` (git-ignored) or the
+  in-app setup, not in code. CI's optional `SPOTIFY_CLIENT_ID` is a repository variable, not a
+  secret.
+- **PKCE only, no client secret.** Never add a server, proxy or secret to the sign-in.
+- **The user's data stays on their device.** No telemetry, analytics or crash reporting. Network
+  traffic goes only to Spotify (API, accounts, CDNs, embeds) and, for lyrics, LRCLIB with song
+  metadata only. Lyrics can be switched off. Don't add new hosts without updating both CSPs and
+  explaining why.
+- **Redaction:** anything that could carry a secret must pass through the developer log's
+  sanitiser; new secret-bearing parameter or field names go into its lists (with a test in
+  `lib/devlog.test.ts`).
+- **Untrusted input** from Spotify, LRCLIB, imports, storage and IPC: render as text only (no
+  `dangerouslySetInnerHTML`), validate types and sizes, open only `https:` and `spotify:` links
+  (`isSafeExternalUrl`), neutralise CSV formulas, keep parsers linear-time with limits.
+- **Desktop:** least-privilege capabilities (add the narrowest permission for a new Tauri API,
+  remove unused ones), commands validate all input, the loopback listener's checks stay intact.
+- Fixtures, tests and screenshots use the demo or the fake API, never real listening history.
+- Report vulnerabilities privately ([SECURITY.md](SECURITY.md)).
+
+## Recipes
+
+### Add a page
+
+1. Create `app/pages/<Name>.tsx` with a default export. Use `Page` (sets the document title, which
+   is announced on navigation) / `PageHeader` (the page's one `h1`, focused on navigation) /
+   `Section` from `components/ui/Layout.tsx`.
+2. Get data through a hook in `spotify/queries.ts` (add an endpoint function in `endpoints.ts`
+   returning normalised types, and a query with a session-scoped key), or from `useHistory` for
+   history data. Handle loading, empty and error states.
+3. If it calls a new Spotify endpoint, answer it in `spotify/demo/api.ts` (raw Spotify shape) and
+   in `e2e/mock-spotify.ts`.
+4. Add a lazy route in `App.tsx` inside the session-guarded children, and a nav entry in
+   `components/layout/nav.ts` (and `MOBILE_TABS` or the `g` shortcuts in `AppShell` if it deserves
+   one).
+5. Add the route to `ROUTES` in `e2e/app.spec.ts` (renders, no errors, axe, no horizontal scroll,
+   at every size) and spec its behaviour.
+
+### Add a setting
+
+1. Add the field to `Settings`, `DEFAULT_SETTINGS` and `sanitizeSettings` in `settings/store.ts`
+   (validate type and range). Bump the persisted version and extend `migrateSettings` only when
+   existing saved values change meaning.
+2. Add the control to `pages/Settings.tsx` with `Switch`, `Segmented`, `Slider` or `Select` from
+   `components/ui/Controls.tsx`, with a label and a short description.
+3. Read it with `useSettings((s) => s.field)`. Appearance settings are applied in
+   `settings/apply.ts` (data attribute or CSS variable on `<html>`); if they must apply before first
+   paint, extend `index.html`'s inline script and its allow-lists too.
+4. Test `sanitizeSettings` in `settings/settings.test.ts`, and the visible behaviour in an e2e
+   spec.
+
+### Add a desktop command
+
+1. Write `#[tauri::command]` in the relevant `src-tauri/src/` module. Validate every argument,
+   return `Result<T, String>`, and make it `async` with `spawn_blocking` if it does any I/O or
+   waits. Register it in `generate_handler!` in `lib.rs`.
+2. Call it from the UI through a function in `lib/platform.ts` (or a module using
+   `invokeDesktop`) that degrades in the browser; summarise large arguments in `summarizeArgs`
+   so the developer log stays small and private.
+3. Answer it in `e2e/fake-desktop.ts`'s `handle()` (unknown commands are rejected and listed).
+4. Test it through the IPC layer like `src-tauri/tests/history_ipc.rs` (the exact argument shapes
+   the UI sends, rejection of remote origins), plus unit tests for the logic.
+5. If the UI needs a new Tauri core or plugin API (not your command), add the narrowest permission
+   to `capabilities/default.json`. Update the command table in this file.
+
+## Definition of done
+
+A change is done when:
+
+- [ ] `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` pass (`npm run check`).
+- [ ] `npm run e2e` passes when the change can affect the UI, including the axe checks.
+- [ ] Rust changed: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
+      `cargo test` pass in `src-tauri/`.
+- [ ] New behaviour has tests at the right level; a bug fix has a test that fails without it.
+- [ ] Loading, empty and error states, keyboard use, screen readers, reduced motion, every theme
+      and phone to desktop sizes are handled; demo mode still works.
+- [ ] No secrets, personal data or new network hosts slipped in; anything secret-bearing is
+      redacted in the developer log.
+- [ ] Docs match the code: README (features, setup), `docs/GUIDE.md` (user-visible behaviour),
+      `docs/DATABASE.md` (schema), and this file (architecture, commands, conventions).
+- [ ] Commits follow the [commit style](CONTRIBUTING.md#commits) on a `feature/<name>` branch.
+
+## Performance budget
+
+Statsify should stay light: it often runs all day in the tray. Measured for 1.0 (Chromium and
+Linux; check again when you touch these paths):
+
+| What                              | Budget                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| Initial JS (gzip)                 | about 180 KB (React, router, motion and query vendor chunks); pages load on demand   |
+| JS heap after visiting every page | about 50 MB (an e2e test fails above 120 MB)                                         |
+| History in memory                 | at most 19 bytes per play (checked in tests)                                         |
+| Full Insights on 300k plays       | about 0.3 s, in a deferred render so controls stay responsive                        |
+| 10,000-track playlist             | about 20 rows in the DOM (virtualised)                                               |
+| Network while idle                | one player poll every 5 s visible, 30 s hidden; history sync every 10 min            |
+| Desktop release binary            | about 5 MB (LTO, `opt-level = "s"`, stripped)                                        |
+| Idle CPU                          | effectively zero once the UI settles; WebGL waves at most 24 fps, paused when hidden |
+
+## Gotchas
+
+- Use `127.0.0.1`, never `localhost`, for dev URLs and redirect URIs.
+- `cargo` builds need `dist/index.html` to exist (see Commands).
+- `package.json` overrides `playwright-core` to the same version as `@playwright/test`; bump them
+  together.
+- Not every file is Prettier-formatted yet; format files you add, but don't reformat whole files
+  you only touch lightly.
+- `IS_DESKTOP` is decided once at start-up; a Tauri bridge appearing later is ignored on purpose.
+- The bundle identifier in `tauri.conf.json` decides where users' data lives; never change it.
+- Changing the history schema or the binary load format needs matching changes in
+  `src-tauri/src/history.rs`, `app/history/sqlite.ts`, their tests and `docs/DATABASE.md`.

@@ -162,7 +162,7 @@ export function resetArtSession(): void {
 	listeners.forEach((l) => l());
 }
 
-/** Forget every remembered picture (Settings → Clear cached Spotify data, sign-out). */
+/** Forget every remembered picture (Settings → Clear cached Spotify data). */
 export function clearArtCache(): void {
 	cache = emptyCache();
 	failed.clear();

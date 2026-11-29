@@ -1,6 +1,6 @@
 /**
- * Regression tests for concurrency bugs found in review: overlapping loads, syncs, imports,
- * deletes and session switches must never lose or leak listening history.
+ * Overlapping loads, syncs, imports, deletes and session switches must never lose or leak
+ * listening history.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Endpoints from "../spotify/endpoints";
@@ -147,7 +147,6 @@ describe("history concurrency", () => {
 		const t0 = Date.UTC(2026, 0, 1, 12);
 		const plays = [0, 1, 2, 3, 4, 5].map((k) => recent(t0 + k * 180_000, "loop"));
 		expect(mergeRecentPlays(emptyDataset("u"), plays).added).toBe(6);
-		// The same batch synced again adds nothing.
 		const { dataset } = mergeRecentPlays(emptyDataset("u"), plays);
 		expect(mergeRecentPlays(dataset, plays).added).toBe(0);
 	});

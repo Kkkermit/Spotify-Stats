@@ -206,7 +206,6 @@ describe("dataset", () => {
 		expect(dataset.ts.length).toBe(2);
 		expect(dataset.flags[1] & FLAG.estimated).toBeTruthy();
 		expect(dataset.sources.find((s) => s.kind === "api")?.plays).toBe(1);
-		// Merging the same batch again adds nothing.
 		expect(mergeRecentPlays(dataset, plays).added).toBe(0);
 	});
 

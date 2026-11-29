@@ -1,6 +1,5 @@
 /**
- * Simulated regression suite for "Start Spotify hidden automatically" (player/autostart.ts and
- * its use in player/store.ts).
+ * "Start Spotify hidden automatically": player/autostart.ts, and its use in player/store.ts.
  *
  * A small fake Spotify Connect world stands in for the Web API and the Rust launcher:
  * - `sim.others` are devices that are online anyway (a phone, a speaker, another PC...).
@@ -53,8 +52,6 @@ const { useResume } = await import("./resume");
 const { useSettings } = await import("../settings/store");
 const { useAuth } = await import("../spotify/auth");
 const { useAnnouncer, useToasts } = await import("../lib/notify");
-
-/* ---------------- The simulated world ---------------- */
 
 const T0 = Date.UTC(2026, 10, 28, 12);
 
@@ -190,8 +187,6 @@ afterEach(() => {
 	vi.clearAllTimers();
 	vi.useRealTimers();
 });
-
-/* ---------------- autostart.ts on its own ---------------- */
 
 describe("canAutostart / isComputer", () => {
 	it("is on only in the desktop app, signed in to a real account, with the setting on", () => {
@@ -364,9 +359,8 @@ describe("startSpotifyHidden", () => {
 		await expect(outcome).resolves.toHaveProperty("device.id", "pc");
 	});
 
-	// BUG: a device lookup is never bounded by the deadline. `spotify()` waits out 429s
-	// (Retry-After up to 30 s, three times) and fetch has no timeout, so one slow poll stretches
-	// the "25 s" wait to minutes, and one that never answers wedges autostart for good.
+	// `spotify()` waits out 429s (Retry-After up to 30 s, three times), so a single device lookup
+	// can take minutes, or never answer.
 	it("a slow, rate-limited device lookup can't stretch the wait past the timeout", async () => {
 		sim.bootMs = null;
 		vi.mocked(api.getDevices).mockImplementationOnce(() => new Promise((r) => setTimeout(() => r([]), 90_000)));
@@ -376,8 +370,7 @@ describe("startSpotifyHidden", () => {
 		expect(result).toEqual({ error: "timeout" });
 	});
 
-	// BUG: callers share the first caller's isCancelled. A caller from a new session that
-	// arrives before the old attempt notices its cancellation gets "cancelled" back.
+	// A caller from a new session can arrive before the old attempt has noticed it was cancelled.
 	it("a caller that isn't cancelled doesn't inherit an earlier caller's cancellation", async () => {
 		let oldSessionOver = false;
 		void startSpotifyHidden(() => oldSessionOver);
@@ -388,8 +381,6 @@ describe("startSpotifyHidden", () => {
 		await expect(fresh).resolves.toHaveProperty("device.id", "pc");
 	});
 });
-
-/* ---------------- The player store ---------------- */
 
 describe("Play with nothing to play on", () => {
 	it("starts Spotify hidden, waits for it, moves playback there and plays", async () => {
@@ -650,8 +641,7 @@ describe("session changes", () => {
 		expect(player().launching).toBe(false);
 	});
 
-	// BUG: the new session's press joins the old session's attempt (autostart.ts shares the
-	// first caller's isCancelled) and gets "cancelled" back, so Play silently does nothing.
+	// The new session's press must not join the old session's attempt and get "cancelled" back.
 	it("Play straight after a session change isn't swallowed by the old session's wait", async () => {
 		sim.bootMs = 3_500;
 		const first = player().togglePlay();
@@ -665,8 +655,6 @@ describe("session changes", () => {
 		expect(playCalls().at(-1)).toEqual({ deviceId: "pc" });
 	});
 
-	// BUG (older than autostart, same branch): there is no generation check between the first
-	// device lookup and the transfer, and refreshDevices stores its result unconditionally.
 	it("signing out while the first device lookup is in flight leaks nothing into the next session", async () => {
 		sim.others = [PHONE];
 		const lookup = deferred<Device[]>();
@@ -769,9 +757,7 @@ describe("which device", () => {
 		expect(transfers()).toEqual([["pc", false]]);
 	});
 
-	// BUG (minor): pickDevice prefers a device flagged active, so a stale "active" phone hides
-	// the computer that is already online and Spotify is started for nothing (then the wait
-	// finds the computer that was there all along).
+	// Spotify can keep flagging a phone "active" long after it stopped playing.
 	it("a computer already online stops the launch even when a phone is flagged active", async () => {
 		sim.others = [{ ...PHONE, isActive: true }, OTHER_PC];
 		const press = player().togglePlay();
@@ -853,8 +839,7 @@ describe("startSpotify (devices dialog)", () => {
 		expect(playCalls().at(-1)).toEqual({ deviceId: "pc" });
 	});
 
-	// BUG (minor): transfer() swallows its error (handleError), so startSpotify reports success
-	// and the dialog closes although nothing became active.
+	// The devices dialog closes only when startSpotify reports success.
 	it("returns false when the transfer to the new device fails", async () => {
 		vi.mocked(api.transferPlayback).mockRejectedValueOnce(
 			new SpotifyError("Premium required", 403, "premium_required"),
@@ -929,9 +914,6 @@ describe("playback state around the retry", () => {
 		expect(player().issue).toBe("spotify_offline");
 	});
 
-	// BUG (minor): the first-try success path bumps lastLocalChange after the command reaches
-	// Spotify; the retry path doesn't, so a poll that started before the retried play was
-	// applied (and answers with the old state) is shown and flips the button back to Play.
 	it("a poll that started before the retried play reached Spotify doesn't undo it", async () => {
 		usePlayer.setState({ state: snapshot(false) });
 		vi.mocked(api.transferPlayback).mockImplementationOnce(async (id: string) => {
@@ -951,9 +933,7 @@ describe("playback state around the retry", () => {
 		expect(player().state?.isPlaying).toBe(true);
 	});
 
-	// BUG / design: withDevice starts Spotify for any control, so pressing Pause on a stale
-	// "playing" state (Spotify was quit < 5-30 s ago, e.g. from the tray) starts Spotify hidden
-	// only to pause it.
+	// The state still says "playing" for a few seconds after Spotify was quit (from the tray, say).
 	it("Pause with no device doesn't start Spotify", async () => {
 		usePlayer.setState({ state: snapshot(true) });
 		const press = player().togglePlay();

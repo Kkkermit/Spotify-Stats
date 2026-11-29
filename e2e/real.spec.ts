@@ -172,7 +172,8 @@ test.describe("hostile data", () => {
 			const orig = window.open.bind(window);
 			window.open = (url?: string | URL, ...rest: unknown[]) => {
 				(window as unknown as { __recordOpen: (u: string) => void }).__recordOpen(String(url));
-				return url && String(url).startsWith("javascript:") ? null : orig(url as string, ...(rest as [string?, string?]));
+				// Only the schemes the app may open (isSafeExternalUrl); anything else is refused.
+				return url && /^(https|spotify):/i.test(String(url)) ? orig(url as string, ...(rest as [string?, string?])) : null;
 			};
 		});
 		for (const path of ["/", "/top/tracks", "/top/artists", "/library", "/playlist/playlist0", "/artist/artist0", "/search?q=track"]) {
@@ -185,7 +186,7 @@ test.describe("hostile data", () => {
 		await page.getByRole("button", { name: /more options for/i }).first().click();
 		await page.getByRole("menuitem", { name: "Open in Spotify" }).click();
 		await page.waitForTimeout(300);
-		expect(opened.filter((u) => u.startsWith("javascript:"))).toEqual([]);
+		expect(opened.filter((u) => !/^(https|spotify):/i.test(u))).toEqual([]);
 		expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 		expect(errors).toEqual([]);
 	});

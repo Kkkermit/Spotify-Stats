@@ -163,6 +163,14 @@ describe("capturing", () => {
 		expect(getDevlog().at(-1)).toMatchObject({ kind: "api", source: "lrclib", status: "network error", ok: false });
 	});
 
+	it("names a request's source by its exact host, not by how the host ends", async () => {
+		fetchMock.mockImplementation(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+		await window.fetch("https://www.lrclib.net/api/get");
+		await window.fetch("https://evil-lrclib.net/api/get");
+		await flush();
+		expect(getDevlog().slice(-2).map((e) => e.source)).toEqual(["lrclib", "evil-lrclib.net"]);
+	});
+
 	it("error toasts offer Details, which opens the log on its Errors tab", () => {
 		toast("Couldn't save", { tone: "error" });
 		const t = useToasts.getState().toasts.at(-1)!;

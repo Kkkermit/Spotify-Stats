@@ -356,4 +356,13 @@ describe("normalisers (Spotify 2026 shapes)", () => {
 	it("strips HTML from playlist descriptions", () => {
 		expect(N.decodeEntities('Chill &amp; <a href="spotify:x">focus</a> &#x27;n&#x27; study')).toBe("Chill & focus 'n' study");
 	});
+
+	it("leaves no tag behind in a description, however it is nested or cut off", () => {
+		expect(N.decodeEntities("a<scr<script>ipt>alert(1)</script>b")).toBe("aipt>alert(1)b");
+		expect(N.decodeEntities("<<script>script>x")).toBe("script>x");
+		expect(N.decodeEntities("before <script src=x")).toBe("before");
+		for (const raw of ["a<scr<script>ipt>b", "<<script>script>", "x <iframe", "<!--<script>-->"]) expect(N.decodeEntities(raw)).not.toContain("<");
+		// Escaped characters are the author's text, so they come back literally.
+		expect(N.decodeEntities("Rock &lt;3 &amp; roll")).toBe("Rock <3 & roll");
+	});
 });

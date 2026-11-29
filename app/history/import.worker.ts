@@ -67,6 +67,9 @@ async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileRe
 }
 
 self.onmessage = async (event: MessageEvent<ImportRequest>) => {
+	// A dedicated worker's messages come from the page that started it and carry no origin.
+	// Anything with another origin didn't, so it is ignored rather than parsed.
+	if (event.origin && event.origin !== self.location.origin) return;
 	try {
 		const { files, base } = event.data;
 		const { jobs, tooBig } = await collectJobs(files);

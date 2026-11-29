@@ -259,7 +259,7 @@ function sourceOf(url: string): string {
 		const host = new URL(url, location.href).hostname;
 		if (host === "api.spotify.com") return "spotify";
 		if (host === "accounts.spotify.com") return "spotify sign-in";
-		if (host.endsWith("lrclib.net")) return "lrclib";
+		if (host === "lrclib.net" || host.endsWith(".lrclib.net")) return "lrclib";
 		if (host === location.hostname) return "app";
 		return host;
 	} catch {

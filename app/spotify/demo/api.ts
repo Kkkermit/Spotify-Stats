@@ -3,6 +3,7 @@
  * Responses use Spotify's raw JSON shapes (2026 variants) so the real normalisers run.
  */
 import { SpotifyError } from "../client";
+import { randomString } from "../pkce";
 import { demoCatalog, mulberry32 } from "./data";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock raw Spotify JSON, read by the real normalisers
@@ -322,7 +323,7 @@ function demoCommand(url: URL, path: string, b: Raw): void {
 /** Instant playlists: a new private playlist owned by the demo listener, first in the library. */
 function createDemoPlaylist(b: Raw): Raw {
 	const cat = demoCatalog();
-	const id = `demo${Math.random().toString(36).slice(2, 12)}`;
+	const id = `demo${randomString(10, "0123456789abcdefghijklmnopqrstuvwxyz")}`;
 	const meta = {
 		id,
 		type: "playlist",

@@ -194,10 +194,30 @@ export function queue(raw: Raw): Queue {
 
 const ENTITY_MAP: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#x27;": "'", "&#39;": "'", "&lt;": "<", "&gt;": ">", "&#x2F;": "/" };
 
-/** Playlist descriptions arrive HTML-escaped and may contain links; render as plain text. */
+/**
+ * The text outside HTML tags. A `<` without a closing `>` drops the rest, so no part of a tag
+ * survives in any form (a regex replace can leave one behind, as in `<scr<script>ipt>`).
+ */
+function stripTags(text: string): string {
+	let out = "";
+	let from = 0;
+	while (from < text.length) {
+		const open = text.indexOf("<", from);
+		if (open === -1) return out + text.slice(from);
+		out += text.slice(from, open);
+		const close = text.indexOf(">", open + 1);
+		if (close === -1) return out;
+		from = close + 1;
+	}
+	return out;
+}
+
+/**
+ * Playlist descriptions arrive HTML-escaped and may contain links; render as plain text. Tags go
+ * first, so an escaped `&lt;` comes back as the literal character the author typed.
+ */
 export function decodeEntities(text: string): string {
-	return text
-		.replace(/<[^>]*>/g, "")
+	return stripTags(text)
 		.replace(/&(amp|quot|lt|gt|#x27|#39|#x2F);/g, (m) => ENTITY_MAP[m] ?? m)
 		.trim();
 }

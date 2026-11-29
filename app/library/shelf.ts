@@ -7,12 +7,14 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { followOtherTabs } from "../lib/storage";
 import { useAuth } from "../spotify/auth";
+import { randomString } from "../spotify/pkce";
 import { useMe } from "../spotify/queries";
 import type { Playlist } from "../spotify/types";
 
 export const MAX_PINS = 4;
 const MAX_FOLDERS = 50;
 const MAX_NAME = 60;
+const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 export interface PinRef {
 	kind: "playlist" | "folder";
@@ -66,9 +68,7 @@ function labelOf(p: Pick<Playlist, "name" | "images">): PlaylistLabel {
 	return { name: p.name, image: bySize.find((i) => (i.width ?? 64) >= 64)?.url ?? p.images[0]?.url };
 }
 
-function newId(): string {
-	return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
-}
+const newId = () => randomString(8, ID_ALPHABET);
 
 /** Storage can hold anything: keep only well-formed data. */
 export function sanitizeShelf(raw: unknown): Shelf {

@@ -14,9 +14,10 @@ function webCsp(): Plugin {
 		apply: "build",
 		transformIndexHtml(html) {
 			if (process.env.TAURI_ENV_PLATFORM) return html;
-			const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-				(m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
-			);
+			// Every inline script (any case, any attributes); those loaded with src need no hash.
+			const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)]
+				.filter((m) => !/\bsrc\s*=/i.test(m[1]))
+				.map((m) => `'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
 			const policy = [
 				"default-src 'self'",
 				`script-src 'self' ${hashes.join(" ")} https://sdk.scdn.co`,

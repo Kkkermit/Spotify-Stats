@@ -51,6 +51,10 @@ Out of scope:
 ## How Statsify protects your data
 
 - No backend and no telemetry: your tokens, settings and listening history stay on your device.
+- Spotify's access and refresh tokens are kept in the app's own `localStorage`, because there is
+  no server to hold them (standard for a PKCE app). Only Statsify's own origin can read them; the
+  Content Security Policy allows no outside scripts and the app never renders data as HTML.
+  Keeping them in the OS keychain instead is on the roadmap.
 - Sign-in uses the OAuth Authorization Code flow with PKCE only; there is no client secret. It
   asks Spotify only for the permissions a feature uses (playlists it creates are private).
 - The desktop sign-in listener binds the loopback interface only, accepts a single `GET /callback`

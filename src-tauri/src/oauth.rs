@@ -318,7 +318,7 @@ mod tests {
             .split(' ')
             .nth(1)
             .and_then(|code| code.parse().ok())
-            .unwrap_or_else(|| panic!("no status line in {response:?}"))
+            .expect("the listener's response starts with a status line")
     }
 
     fn get(port: u16, path: &str, host: &str) -> u16 {

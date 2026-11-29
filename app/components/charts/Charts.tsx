@@ -339,7 +339,7 @@ export function Meter({ value, label, valueText }: { value: number; label: strin
 	);
 }
 
-/** Tall segmented bar for a whole split into a few parts (green vs neutral). */
+/** Tall segmented bar for a whole split into a few parts (accent vs neutral). */
 export function SplitBar({ parts, label }: { parts: { label: string; value: number; tone: "accent" | "muted" }[]; label: string }) {
 	const total = parts.reduce((n, p) => n + p.value, 0) || 1;
 	return (

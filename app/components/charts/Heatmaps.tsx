@@ -7,7 +7,7 @@ import { cn } from "../../lib/cn";
 import { formatDate, formatListening, formatNumber, hourLabel, pluralize } from "../../lib/format";
 import { Segmented } from "../ui/Controls";
 
-/** Five greens, lightest to strongest. Empty cells are drawn hollow instead. */
+/** Five steps of the accent colour, faintest to strongest. Empty cells are drawn hollow instead. */
 const STEPS = ["var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)", "var(--heat-5)"];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -18,7 +18,7 @@ const PARTS = [
 	{ label: "Evening", from: 18 },
 ];
 
-/** No listening: an outlined square with a faint fill, clearly different from the darkest green. */
+/** No listening: an outlined square with a faint fill, clearly different from the faintest step. */
 const EMPTY_CELL = "bg-[color-mix(in_srgb,var(--text)_4%,transparent)] shadow-[inset_0_0_0_1px_var(--border-strong)]";
 
 function hourRange(h: number): string {

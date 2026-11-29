@@ -62,7 +62,6 @@ export function ContextMenu() {
 		return () => document.removeEventListener("contextmenu", onContext);
 	}, []);
 
-	// Close on any outside press, scroll, resize, Escape or the window losing focus.
 	useEffect(() => {
 		if (!menu) return;
 		const close = () => setMenu(null);

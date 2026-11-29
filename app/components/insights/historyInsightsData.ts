@@ -5,7 +5,7 @@ import { FLAG, rangeIndices, UNKNOWN, type Dataset } from "../../history/dataset
 /** How many songs an instant playlist made from these lists holds. */
 const PLAYLIST_SIZE = 50;
 
-/** Everything the Listening history tab shows for one period, computed in one pass over the data. */
+/** Everything the Listening history tab shows for one period. */
 export function historyInsights(ds: Dataset, range: H.Range, rankBy: H.RankBy, now: number) {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
 	const span = e > s ? ds.ts[e - 1] - ds.ts[s] : 0;

@@ -5,12 +5,12 @@
  * Design tokens: every colour is a role, defined per theme on <html data-theme>. Contrast pairs
  * were measured (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface; a slider's
  * empty track (--track) >= 3:1 against the panels it sits on and against its filled part, so a
- * slider at zero is still visible. Accent tokens
- * (accent, its text, ink, charts, heatmap) are computed for any colour by settings/accent.ts,
- * which checks them against each theme's surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1,
- * charts >= 3:1.
+ * slider at zero is still visible. Accent tokens (accent, its text, ink, charts, heatmap) are
+ * computed for any colour by settings/accent.ts, which checks them against each theme's
+ * surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1, charts >= 3:1.
  */
 
+/* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
 @theme inline {
@@ -233,10 +233,9 @@
 }
 
 /*
- * Transparency: --bg-alpha / --surface-alpha are written by the settings store (0..1).
- * The ambient backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the
- * desktop app) shows through the canvas. Surfaces stay more opaque than the canvas so text
- * keeps its contrast.
+ * Transparency: settings/apply.ts writes --bg-alpha / --surface-alpha (0..1). The ambient
+ * backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the desktop app)
+ * shows through the canvas. Surfaces stay more opaque than the canvas so text keeps its contrast.
  */
 :root {
 	--bg-alpha: 1;
@@ -554,9 +553,9 @@
 	}
 	/*
 	 * Being sung and sung words never animate their colour: the word being sung already has the
-	 * sung colour underneath its gradient, so finishing it swaps nothing visible (an animated
-	 * colour here made each finished word flash dim before brightening). Only the glow and lift
-	 * ease in. Lines still fade as a whole when they stop being current.
+	 * sung colour underneath its gradient, so finishing it swaps nothing visible, and a colour
+	 * transition would flash it dim first. Only the glow and lift ease in. Lines still fade as a
+	 * whole when they stop being current.
 	 */
 	.lyric-line[data-status="active"] .lyric-word:is([data-s="1"], [data-s="2"]) {
 		color: var(--lyric-sung);

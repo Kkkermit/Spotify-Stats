@@ -55,10 +55,6 @@ function dateCell(t: number, now: number): string {
 		: formatDate(t, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/**
- * Every song, artist or album played in the period, ranked any way you like. Each row opens
- * its details: streams, minutes, first and last listen, and more.
- */
 /** What a playlist of the songs in this order is about. */
 const PLAYLIST_TITLE: Record<EntitySort, string> = {
 	streams: "Top songs",
@@ -72,6 +68,10 @@ const PLAYLIST_TITLE: Record<EntitySort, string> = {
 	name: "Songs A–Z",
 };
 
+/**
+ * Every song, artist or album played in the period, ranked any way you like. Each row opens
+ * its details: streams, minutes, first and last listen, and more.
+ */
 export function Rankings({
 	ds,
 	range,

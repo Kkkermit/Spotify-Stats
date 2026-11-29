@@ -14,13 +14,13 @@
 		"react",
 		"desktop-app"
 	],
-	"homepage": "https://github.com/kkkermit/spotify-stats#readme",
+	"homepage": "https://github.com/Kkkermit/Spotify-Stats#readme",
 	"bugs": {
-		"url": "https://github.com/kkkermit/spotify-stats/issues"
+		"url": "https://github.com/Kkkermit/Spotify-Stats/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/kkkermit/spotify-stats.git"
+		"url": "git+https://github.com/Kkkermit/Spotify-Stats.git"
 	},
 	"license": "Apache-2.0",
 	"type": "module",

@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] The branch is named `feature/<name>` and the commits follow the [commit style](https://github.com/kkkermit/spotify-stats/blob/main/CONTRIBUTING.md#commits).
+- [ ] The branch is named `feature/<name>` and the commits follow the [commit style](https://github.com/Kkkermit/Spotify-Stats/blob/main/CONTRIBUTING.md#commits).
 - [ ] `npm run check` passes (typecheck, lint, unit tests, build).
 - [ ] `npm run e2e` passes, or the change can't affect the UI.
 - [ ] Rust changed: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`.

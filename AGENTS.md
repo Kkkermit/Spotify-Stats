@@ -96,7 +96,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
 | `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
-| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `library/`, `immersive/`, `devlog/` (panel, right-click menu), `settings/`, `auth/`, `brand/` |
+| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/`, `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
 | `assets/`     | Images bundled into the app                                                                                                                                                                                                                                                                                                                                                                                                |
 
@@ -142,7 +142,8 @@ another's (or into the demo).
 
 `AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
 loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
-immersive player and the album backdrop. Pages are lazy-loaded, and a crash inside a page shows a
+immersive player and the album backdrop. Keyboard shortcuts live in `useShortcuts.ts` and focus
+handling after navigation in `useRouteFocus.ts`, next to it. Pages are lazy-loaded, and a crash inside a page shows a
 route-level error while navigation and the player keep working.
 
 ### Sign-in (OAuth Authorization Code + PKCE)
@@ -186,7 +187,7 @@ route-level error while navigation and the player keep working.
 `enterDemo()` sets `ss.demo`. `spotify/demo/data.ts` is a deterministic fictional catalogue in raw
 Spotify JSON with generated SVG artwork (no copyrighted content), and `spotify/demo/api.ts` answers
 the same paths as the real API, including a simulated player, so the real normalisers and UI code
-run unchanged. `history/demoHistory.ts` generates about three years of realistic plays,
+run unchanged. `history/demo.ts` generates about three years of realistic plays,
 `lyrics/demo.ts` supplies original lyrics in every lyrics state. Demo data stays in IndexedDB even
 on desktop and never touches the SQLite database. Any new endpoint the UI uses needs a demo answer.
 
@@ -202,7 +203,7 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   every write goes through `mutate()`, which serialises writes, applies them to the latest dataset
   and refuses to commit if the session changed; `reset()` bumps an epoch and terminates a running
   import worker. If storage can't be read at all, saving stops rather than risk overwriting it.
-- **Storage** (`history/db.ts`): on the web (and for the demo everywhere) one IndexedDB record per
+- **Storage** (`history/storage.ts`): on the web (and for the demo everywhere) one IndexedDB record per
   account. On desktop, the SQLite database owned by Rust (`history/sqlite.ts` ↔
   `src-tauri/src/history.rs`): `history_load` returns the whole history as one binary blob
   ("SSH1" header, JSON string tables, then 8-byte-aligned columns; see `docs/DATABASE.md`) that is
@@ -538,8 +539,8 @@ label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `se
 3. If it calls a new Spotify endpoint, answer it in `spotify/demo/api.ts` (raw Spotify shape) and
    in `e2e/mock-spotify.ts`.
 4. Add a lazy route in `App.tsx` inside the session-guarded children, and a nav entry in
-   `components/layout/nav.ts` (and `MOBILE_TABS` or the `g` shortcuts in `AppShell` if it deserves
-   one).
+   `components/layout/nav.ts` (and `MOBILE_TABS`, or the `g` shortcuts in
+   `components/layout/useShortcuts.ts`, if it deserves one).
 5. Add the route to `ROUTES` in `e2e/app.spec.ts` (renders, no errors, axe, no horizontal scroll,
    at every size) and spec its behaviour.
 
@@ -548,12 +549,14 @@ label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `se
 1. Add the field to `Settings`, `DEFAULT_SETTINGS` and `sanitizeSettings` in `settings/store.ts`
    (validate type and range). Bump the persisted version and extend `migrateSettings` only when
    existing saved values change meaning.
-2. Add the control to `pages/Settings.tsx` with `Switch`, `Segmented`, `Slider` or `Select` from
+2. Add the control to its group in `pages/Settings.tsx` (or `components/settings/` for the Account
+   and Data groups, the theme and the accent pickers), using `SettingRow` from
+   `components/settings/SettingsLayout.tsx` and `Switch`, `Segmented`, `Slider` or `Select` from
    `components/ui/Controls.tsx`, with a label and a short description.
 3. Read it with `useSettings((s) => s.field)`. Appearance settings are applied in
    `settings/apply.ts` (data attribute or CSS variable on `<html>`); if they must apply before first
    paint, extend `index.html`'s inline script and its allow-lists too.
-4. Test `sanitizeSettings` in `settings/settings.test.ts`, and the visible behaviour in an e2e
+4. Test `sanitizeSettings` in `settings/store.test.ts`, and the visible behaviour in an e2e
    spec.
 
 ### Add a desktop command

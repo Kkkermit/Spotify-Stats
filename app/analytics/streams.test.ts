@@ -117,12 +117,11 @@ describe("windowTotals and playsInWindow", () => {
 		expect(windowTotals(ds, resolveWindow("1w", NOW)).plays).toBe(4);
 	});
 
-	it("lists plays newest first, a page at a time", () => {
-		const page1 = playsInWindow(ds, resolveWindow("1w", NOW), 2);
-		expect(page1.total).toBe(4);
-		expect(page1.items.map((p) => p.name)).toEqual(["Song 2", "Song 1"]);
-		expect(page1.items[1].skipped).toBe(true);
-		const page2 = playsInWindow(ds, resolveWindow("1w", NOW), 2, 2);
-		expect(page2.items.map((p) => p.name)).toEqual(["Song 1", "Song 3"]);
+	it("lists the newest plays first, up to a limit", () => {
+		const plays = playsInWindow(ds, resolveWindow("1w", NOW), 2);
+		expect(plays.total).toBe(4);
+		expect(plays.items.map((p) => p.name)).toEqual(["Song 2", "Song 1"]);
+		expect(plays.items[1].skipped).toBe(true);
+		expect(playsInWindow(ds, resolveWindow("1w", NOW), 10).items.map((p) => p.name)).toEqual(["Song 2", "Song 1", "Song 1", "Song 3"]);
 	});
 });

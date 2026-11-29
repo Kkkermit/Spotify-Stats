@@ -49,9 +49,9 @@ const MAX_RETRY_AFTER_S = 30;
 export const REQUEST_TIMEOUT_MS = 20_000;
 
 /** The caller's signal, plus a deadline. */
-function withDeadline(signal: AbortSignal | undefined, ms = REQUEST_TIMEOUT_MS): { signal: AbortSignal; clear: () => void } {
+function withDeadline(signal: AbortSignal | undefined): { signal: AbortSignal; clear: () => void } {
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(new DOMException("Spotify didn't answer in time.", "TimeoutError")), ms);
+	const timer = setTimeout(() => controller.abort(new DOMException("Spotify didn't answer in time.", "TimeoutError")), REQUEST_TIMEOUT_MS);
 	const forward = () => controller.abort(signal?.reason);
 	if (signal?.aborted) forward();
 	else signal?.addEventListener("abort", forward, { once: true });

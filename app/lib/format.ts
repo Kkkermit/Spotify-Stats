@@ -87,25 +87,25 @@ export function formatTime(date: Date | number): string {
 	return formatDate(date, { hour: "numeric", minute: "2-digit" });
 }
 
-export function dayLabel(date: Date, now = new Date()): string {
+export function dayLabel(date: Date): string {
 	const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-	const diff = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+	const diff = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86400000);
 	if (diff === 0) return "Today";
 	if (diff === 1) return "Yesterday";
 	if (diff < 7) return formatDate(date, { weekday: "long" });
 	return formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-export function greeting(date = new Date()): string {
-	const h = date.getHours();
+export function greeting(): string {
+	const h = new Date().getHours();
 	if (h < 5) return "Up late";
 	if (h < 12) return "Good morning";
 	if (h < 18) return "Good afternoon";
 	return "Good evening";
 }
 
-export function pluralize(n: number, one: string, many = `${one}s`): string {
-	return `${formatNumber(n)} ${n === 1 ? one : many}`;
+export function pluralize(n: number, one: string): string {
+	return `${formatNumber(n)} ${n === 1 ? one : `${one}s`}`;
 }
 
 export const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

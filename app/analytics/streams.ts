@@ -193,11 +193,11 @@ export interface PlayEntry {
 	estimated: boolean;
 }
 
-/** Plays in the window, newest first, `limit` at a time. */
-export function playsInWindow(ds: Dataset, w: Window, limit = 50, offset = 0): { items: PlayEntry[]; total: number } {
+/** The newest `limit` plays in the window, newest first, and how many it holds in all. */
+export function playsInWindow(ds: Dataset, w: Window, limit: number): { items: PlayEntry[]; total: number } {
 	const [s, e] = rangeIndices(ds, w.from, w.to);
 	const items: PlayEntry[] = [];
-	for (let i = e - 1 - offset; i >= s && items.length < limit; i--) {
+	for (let i = e - 1; i >= s && items.length < limit; i--) {
 		const t = ds.tracks[ds.track[i]];
 		items.push({
 			index: i,

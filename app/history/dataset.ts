@@ -217,7 +217,8 @@ export class DatasetBuilder {
 		}
 	}
 
-	private intern(map: Map<string, number>, list: string[], value: string, k = norm(value)): number {
+	private intern(map: Map<string, number>, list: string[], value: string): number {
+		const k = norm(value);
 		let idx = map.get(k);
 		if (idx === undefined) {
 			idx = list.length;

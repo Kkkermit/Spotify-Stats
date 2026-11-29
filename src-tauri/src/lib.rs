@@ -1,10 +1,10 @@
 //! Statsify desktop shell.
 //!
 //! The UI is the same React app as the web build, rendered by the system WebView
-//! (WebView2 on Windows 11). Rust owns everything the browser sandbox cannot do well:
-//! the OAuth loopback listener, the tray icon with playback shortcuts, single-instance
-//! handling, window state, the listening-history database (SQLite) and starting the
-//! Spotify app hidden when there's nothing to play on.
+//! (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux). Rust owns everything the
+//! browser sandbox cannot do well: the OAuth loopback listener, the tray icon with playback
+//! shortcuts, single-instance handling, window state, the listening-history database (SQLite)
+//! and starting the Spotify app hidden when there's nothing to play on.
 
 pub mod history;
 mod oauth;
@@ -13,7 +13,7 @@ mod tray;
 
 use tauri::Manager;
 
-/// Bring the main window to the front (used by the tray and second-instance launches).
+/// Bring the main window to the front (the tray, a second launch, a finished sign-in).
 pub(crate) fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();

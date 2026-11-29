@@ -636,8 +636,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
    `invokeDesktop`) that degrades in the browser; summarise large arguments in `summarizeArgs`
    so the developer log stays small and private.
 3. Answer it in `e2e/fake-desktop.ts`'s `handle()` (unknown commands are rejected and listed).
-4. Test it through the IPC layer like `src-tauri/tests/history_ipc.rs` (the exact argument shapes
-   the UI sends, rejection of remote origins), plus unit tests for the logic.
+4. Test it through the IPC layer like `src-tauri/tests/history_ipc.rs`, with the helpers in
+   `tests/common/` (the exact argument shapes the UI sends, rejection of remote origins), plus unit
+   tests for the logic.
 5. If the UI needs a new Tauri core or plugin API (not your command), add the narrowest permission
    to `capabilities/default.json`. Update the command table in this file.
 

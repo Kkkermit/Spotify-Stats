@@ -12,6 +12,8 @@ function Shell() {
 			<nav>
 				<Link to="/plain">Plain page</Link>
 				<Link to="/search">Search page</Link>
+				<input aria-label="Search everything" />
+				<input type="range" aria-label="Volume" />
 			</nav>
 			<main ref={ref}>
 				<Routes>
@@ -68,5 +70,30 @@ describe("useRouteFocus", () => {
 		fireEvent.click(screen.getByRole("link", { name: "Search page" }));
 		act(() => vi.advanceTimersByTime(200));
 		expect(screen.getByRole("textbox", { name: "Query" })).toHaveFocus();
+	});
+
+	it("leaves focus in the top bar's search when it was opened while the page loaded", () => {
+		render(
+			<MemoryRouter>
+				<Shell />
+			</MemoryRouter>,
+		);
+		fireEvent.click(screen.getByRole("link", { name: "Plain page" }));
+		// Pressing / (or clicking into search) before the page settles: typing goes there.
+		screen.getByRole("textbox", { name: "Search everything" }).focus();
+		act(() => vi.advanceTimersByTime(200));
+		expect(screen.getByRole("textbox", { name: "Search everything" })).toHaveFocus();
+	});
+
+	it("still moves focus to the heading from a slider outside the page", () => {
+		render(
+			<MemoryRouter>
+				<Shell />
+			</MemoryRouter>,
+		);
+		screen.getByRole("slider", { name: "Volume" }).focus();
+		fireEvent.click(screen.getByRole("link", { name: "Plain page" }));
+		act(() => vi.advanceTimersByTime(200));
+		expect(screen.getByRole("heading", { name: "Plain" })).toHaveFocus();
 	});
 });

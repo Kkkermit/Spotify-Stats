@@ -144,7 +144,7 @@ export default function Setup() {
 									placeholder="32 characters, e.g. 1a2b3c…"
 									aria-invalid={touched && !valid}
 									aria-describedby="client-id-help"
-									className="h-12 w-full rounded-xl border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm text-fg placeholder:font-sans placeholder:text-subtle focus:border-accent focus:outline-none aria-invalid:border-danger"
+									className="h-12 w-full rounded-xl border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm text-fg placeholder:font-sans placeholder:text-subtle focus:border-accent-text focus:outline-none aria-invalid:border-danger"
 								/>
 							</div>
 							<Button type="submit" size="lg" className="h-12" disabled={signingIn}>

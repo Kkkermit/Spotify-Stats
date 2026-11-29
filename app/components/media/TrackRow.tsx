@@ -13,9 +13,37 @@ import { useTrackMenuItems } from "./useTrackMenuItems";
 
 export const ROW_HEIGHT = 64;
 
+/** The line clipping a truncated artist link, if any. */
+function clippingLine(el: Element): HTMLElement | null {
+	for (let node = el.parentElement, i = 0; node && i < 4; node = node.parentElement, i++) {
+		if (getComputedStyle(node).overflowX !== "visible") return node;
+	}
+	return null;
+}
+
 export function ArtistLinks({ track, className }: { track: Track; className?: string }) {
 	return (
-		<span className={cn("truncate", className)}>
+		<span
+			className={cn("truncate", className)}
+			// A second or third artist can sit past the "…" of a truncated line. Tabbing to it slides
+			// the line along so the focused link (and its focus ring) is on screen, then back.
+			onFocus={(e) => {
+				const line = clippingLine(e.target);
+				if (!line || line.scrollWidth <= line.clientWidth) return;
+				const link = e.target.getBoundingClientRect();
+				const box = line.getBoundingClientRect();
+				if (link.right <= box.right) return;
+				// The "…" stays where layout put it, over the text, unless clipping takes its place.
+				line.style.textOverflow = "clip";
+				line.scrollLeft += link.right - box.right + 4;
+			}}
+			onBlur={(e) => {
+				const line = clippingLine(e.target);
+				if (!line) return;
+				line.style.textOverflow = "";
+				line.scrollLeft = 0;
+			}}
+		>
 			{track.artists.map((a, i) => (
 				<span key={`${a.id}-${i}`}>
 					{i > 0 ? ", " : null}

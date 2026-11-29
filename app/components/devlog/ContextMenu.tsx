@@ -136,7 +136,7 @@ export function ContextMenu() {
 						type="button"
 						role="menuitem"
 						onClick={() => pick(item)}
-						className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-fg outline-none hover:bg-surface-2 focus-visible:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted")}
+						className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-fg hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2 [&_svg]:size-4 [&_svg]:text-muted")}
 					>
 						<span aria-hidden>{item.icon}</span>
 						<span className="flex-1">{item.label}</span>

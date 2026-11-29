@@ -28,7 +28,7 @@ function FolderNameForm({ initial, submitLabel, onSubmit }: { initial?: string; 
 					maxLength={60}
 					onChange={(e) => setName(e.target.value)}
 					placeholder="Folder name"
-					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent"
+					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent-text"
 				/>
 			</label>
 			<Button type="submit" disabled={!name.trim()}>
@@ -92,7 +92,7 @@ export function AddToFolderDialog({ playlist, open, onClose }: { playlist: Playl
 										shelf.setInFolder(f.id, playlist, !inside);
 										announce(inside ? `Removed from ${f.name}` : `Added to ${f.name}`);
 									}}
-									className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+									className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2"
 								>
 									<FolderIcon aria-hidden className="size-4 shrink-0 text-muted" />
 									<span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>

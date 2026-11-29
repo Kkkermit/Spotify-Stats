@@ -257,7 +257,7 @@ export function DevlogPanel() {
 									value={query}
 									onChange={(e) => setQuery(e.target.value)}
 									placeholder="Filter: endpoint, status, message…"
-									className="h-9 w-full rounded-full border border-line bg-surface-2 pr-3 pl-9 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none"
+									className="h-9 w-full rounded-full border border-line bg-surface-2 pr-3 pl-9 text-sm text-fg placeholder:text-subtle focus:border-fg focus:outline-none"
 								/>
 							</label>
 							<Button variant="outline" size="sm" icon={paused ? <Play aria-hidden className="size-4" /> : <Pause aria-hidden className="size-4" />} onClick={() => setPaused(paused ? null : [...getDevlog()])}>

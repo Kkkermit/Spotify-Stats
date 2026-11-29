@@ -6,7 +6,7 @@ import { ACCENT_PRESETS, accentColor, accentTokens, hexToRgb, hslToRgb, normaliz
 import { resolveTheme } from "../../settings/apply";
 import { useSettings } from "../../settings/store";
 
-const SWATCH = "grid size-10 place-items-center rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const SWATCH = "grid size-10 place-items-center rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 const RAINBOW = "conic-gradient(from 90deg, #ff6b6b, #fcd34d, #7ed957, #34d399, #4dabf7, #a78bfa, #f472b6, #ff6b6b)";
 
 /** Your own colour: the system colour picker, a hue slider, and hex or RGB values. */
@@ -29,11 +29,11 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 		next[i] = Math.min(255, Math.max(0, n)) / 255;
 		onChange(rgbToHex(next));
 	};
-	const field = "h-9 rounded-lg border border-line bg-surface-1 px-2.5 text-sm tabular-nums text-fg focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent";
+	const field = "h-9 rounded-lg border border-line bg-surface-1 px-2.5 text-sm tabular-nums text-fg focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent-text";
 
 	return (
 		<div className="mt-4 grid gap-4 rounded-xl border border-line bg-[var(--card-2)] p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
-			<label className="group relative grid size-16 cursor-pointer place-items-center rounded-2xl shadow-card ring-1 ring-line-strong" style={{ background: value }} data-tip="Open the colour picker">
+			<label className="group relative grid size-16 cursor-pointer place-items-center rounded-2xl shadow-card ring-1 ring-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-text" style={{ background: value }} data-tip="Open the colour picker">
 				<Pipette aria-hidden className="size-5 opacity-0 drop-shadow transition-opacity group-hover:opacity-90" style={{ color: l > 0.6 ? "#0a0a0a" : "#ffffff" }} />
 				<input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Colour picker" className="absolute inset-0 size-full cursor-pointer opacity-0" />
 			</label>

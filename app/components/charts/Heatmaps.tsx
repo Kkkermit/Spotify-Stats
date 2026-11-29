@@ -135,7 +135,7 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 				onFocus={() => setActive((a) => a ?? stats.peak)}
 				onBlur={() => setActive(null)}
 				onPointerLeave={() => setActive(null)}
-				className="relative overflow-x-auto rounded-lg pb-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+				className="relative overflow-x-auto rounded-lg pb-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text"
 			>
 				<div
 					role="img"
@@ -434,7 +434,7 @@ export function CalendarHeatmap({ days, label, now }: { days: CalendarDays; labe
 				onKeyDown={onKey}
 				onFocus={() => setFocus((f) => f ?? (view.best >= 0 ? view.best : view.to))}
 				onBlur={() => setFocus(null)}
-				className="overflow-x-auto rounded-lg pb-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+				className="overflow-x-auto rounded-lg pb-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text"
 			>
 				{/* Read by keyboard through the region above and as a table under "Show as table". */}
 				<div

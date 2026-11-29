@@ -36,7 +36,8 @@ export function MediaCard({
 	menu?: ReactNode;
 }) {
 	return (
-		<div className="group card-interactive relative rounded-2xl p-3 hover:bg-surface-2">
+		// The title link covers the whole card, so the card shows its keyboard focus.
+		<div className="group card-interactive relative rounded-2xl p-3 hover:bg-surface-2 has-[[data-card-link]:focus-visible]:bg-surface-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-offset-2 has-[[data-card-link]:focus-visible]:outline-accent-text">
 			<div className="relative">
 				<Artwork images={images} size={200} round={round} priority={priority} className={cn("aspect-square w-full shadow-card", round ? "rounded-full" : "rounded-xl")} />
 				{rank !== undefined ? (
@@ -60,7 +61,7 @@ export function MediaCard({
 				) : null}
 			</div>
 			<div className="mt-3 min-w-0 px-1">
-				<Link to={to} className="block truncate font-semibold text-fg after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none">
+				<Link to={to} data-card-link className="block truncate font-semibold text-fg after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none">
 					{title}
 				</Link>
 				{subtitle ? <div className="mt-0.5 truncate text-sm text-muted">{subtitle}</div> : null}

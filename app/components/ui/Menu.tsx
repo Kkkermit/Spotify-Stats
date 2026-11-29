@@ -143,7 +143,7 @@ export function Menu({ items, label, className, trigger }: { items: MenuItem[]; 
 										close();
 										item.onSelect();
 									}}
-									className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:outline-none disabled:opacity-40"
+									className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:-outline-offset-2 disabled:opacity-40"
 								>
 									{item.icon ? <span aria-hidden className="text-muted [&_svg]:size-4">{item.icon}</span> : null}
 									{item.label}

@@ -276,10 +276,17 @@
 		color: var(--text);
 	}
 
+	/* The accent's text shade, not the fill: it keeps 4.5:1 against every surface of every theme
+	   (on Light the fill itself can be as pale as 1.6:1), so the ring is always easy to see. */
 	:focus-visible {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 		border-radius: 6px;
+	}
+
+	/* Over album colours the theme's text colour is the one guaranteed to stand out. */
+	.immersive :focus-visible {
+		outline-color: var(--text);
 	}
 
 	[data-theme="contrast"] :focus-visible {
@@ -448,7 +455,7 @@
 		border: 3px solid #0a0a0a;
 	}
 	.hue-range:focus-visible {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--accent-text);
 		outline-offset: 3px;
 	}
 	.range::-moz-range-thumb {

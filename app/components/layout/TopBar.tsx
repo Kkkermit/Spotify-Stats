@@ -41,7 +41,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 
 			{!onSearchPage ? (
 				<form role="search" onSubmit={submit} className="ml-1 min-w-0 flex-1 sm:max-w-md">
-					<label className="group flex h-10 items-center gap-2 rounded-full border border-transparent bg-surface-2 px-4 transition-colors focus-within:border-line-strong hover:border-line">
+					<label className="group flex h-10 items-center gap-2 rounded-full border border-transparent bg-surface-2 px-4 transition-colors focus-within:border-fg hover:border-line">
 						<Search aria-hidden className="size-4 shrink-0 text-muted" />
 						<span className="sr-only">Search Spotify and your library</span>
 						<input

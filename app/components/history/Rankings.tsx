@@ -146,7 +146,7 @@ export function Rankings({
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder={`Filter ${label.toLowerCase()}`}
-						className="h-10 w-full rounded-full border border-line bg-surface-2 pr-10 pl-10 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+						className="h-10 w-full rounded-full border border-line bg-surface-2 pr-10 pl-10 text-sm text-fg placeholder:text-subtle focus:border-fg focus:outline-none [&::-webkit-search-cancel-button]:hidden"
 					/>
 					{query ? (
 						<button

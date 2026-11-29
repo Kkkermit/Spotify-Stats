@@ -19,6 +19,7 @@ export type ImportMessage =
 const post = (msg: ImportMessage, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(msg, transfer);
 const decoder = new TextDecoder();
 const NOT_FOUND_HINT = "Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it.";
+const NOT_JSON = "Damaged or incomplete file";
 
 interface Job {
 	/** File name without the folders a zip keeps it in. */
@@ -83,8 +84,9 @@ self.onmessage = async (event: MessageEvent<ImportRequest>) => {
 				const records: unknown = JSON.parse(await job.load());
 				results.push(ingestRecords(job.name, records, builder));
 			} catch (err) {
-				// One unreadable file never aborts the rest of the import.
-				results.push(emptyResult(job.name, err instanceof Error ? err.message : "Unreadable file"));
+				// One unreadable file never aborts the rest of the import. The parser's own message
+				// ("Expected property name at position 1") means nothing to the person importing.
+				results.push(emptyResult(job.name, err instanceof SyntaxError ? NOT_JSON : err instanceof Error ? err.message : "Unreadable file"));
 			}
 		}
 

@@ -2,9 +2,9 @@ import { zipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
-import { DatasetBuilder, emptyDataset, FLAG, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
+import { DatasetBuilder, emptyDataset, FLAG, hasImportedHistory, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
 import { generateDemoDataset } from "./demo";
-import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, zipEntries } from "./parse";
+import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, sourceSummary, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
 
 const extended = (ts: string, track: string, artist: string, ms: number, extra: Record<string, unknown> = {}) => ({
@@ -119,6 +119,31 @@ describe("export parsing", () => {
 		const b = new DatasetBuilder(emptyDataset("me"));
 		const res = ingestRecords("x.json", [extended("2024-01-01T10:00:00Z", "A", "B", 1000), extended("not a time", "C", "B", 1000), { ...extended("", "D", "B", 1000), ts: undefined }], b);
 		expect(res).toMatchObject({ added: 1, ignored: 2 });
+	});
+
+	it("counts an export imported twice once, dated by the latest import", () => {
+		const sources = sourceSummary([
+			{ kind: "api", label: "Tracked by this app", plays: 50, importedAt: 5 },
+			{ kind: "extended", label: "Extended streaming history", plays: 1200, importedAt: 10 },
+			{ kind: "extended", label: "Extended streaming history", plays: 0, importedAt: 20 },
+		]);
+		expect(sources).toEqual([
+			{ kind: "api", label: "Tracked by this app", plays: 50, importedAt: 5 },
+			{ kind: "extended", label: "Extended streaming history", plays: 1200, importedAt: 20 },
+		]);
+	});
+
+	it("knows plays saved from recently played aren't an imported history", () => {
+		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
+		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track, context: null }]).dataset;
+		expect(synced.ts.length).toBe(1);
+		expect(hasImportedHistory(synced)).toBe(false);
+		expect(hasImportedHistory(null)).toBe(false);
+		const b = new DatasetBuilder(synced);
+		const results = [ingestRecords("Streaming_History_Audio_2024.json", [extended("2024-05-02T12:00:00Z", "Song B", "Band", 200_000)], b)];
+		for (const source of importSources(results, 0)) b.addSource(source);
+		expect(hasImportedHistory(b.finish())).toBe(true);
+		expect(hasImportedHistory(generateDemoDataset())).toBe(true);
 	});
 
 	it("credits an export with the synced plays it upgrades", () => {

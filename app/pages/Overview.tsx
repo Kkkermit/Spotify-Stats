@@ -12,6 +12,7 @@ import { NowPlayingCard } from "../components/player/NowPlayingCard";
 import { ButtonLink } from "../components/ui/Button";
 import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
+import { hasImportedHistory } from "../history/dataset";
 import { useHistory } from "../history/store";
 import {
 	formatCompact,
@@ -46,6 +47,10 @@ export default function Overview() {
 
 	const [now] = useState(() => Date.now());
 	const hasHistory = Boolean(dataset && dataset.ts.length > 0);
+	// Plays saved from "recently played" don't make a history: keep suggesting the export until it's in
+	// (decided once the saved history has loaded, so the card doesn't flash in and out).
+	const historyReady = useHistory((s) => s.status === "ready");
+	const suggestImport = historyReady && !hasImportedHistory(dataset);
 	const history = useMemo(() => {
 		if (!dataset || !dataset.ts.length) return null;
 		const cur = summary(dataset, { from: now - 30 * DAY });
@@ -78,7 +83,7 @@ export default function Overview() {
 					</span>
 				}
 				actions={
-					!hasHistory ? (
+					suggestImport ? (
 						<ButtonLink to="/import" variant="outline" size="sm" icon={<Upload aria-hidden className="size-4" />}>
 							Import full history
 						</ButtonLink>
@@ -146,7 +151,7 @@ export default function Overview() {
 				)}
 			</section>
 
-			{!hasHistory ? (
+			{suggestImport ? (
 				<ImportPrompt icon={<Sparkles />} buttonIcon={<Upload aria-hidden className="size-4" />} className="mt-4">
 					<strong className="text-fg">Want lifetime minutes?</strong> Spotify's API only shares your last 50 plays.
 					Import your Spotify data export to unlock total listening time, streaks, skips, devices and year-by-year

@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { useScrollMore } from "../../lib/hooks";
 
 /** A dropdown in the app's style: its own chevron with room to breathe, themed option list. */
 export function Select<T extends string>({
@@ -62,6 +63,8 @@ export function Segmented<T extends string>({
 	className?: string;
 }) {
 	const refs = useRef<(HTMLButtonElement | null)[]>([]);
+	const boxRef = useRef<HTMLDivElement>(null);
+	useScrollMore(boxRef, value);
 	const onKey = (e: KeyboardEvent, i: number) => {
 		const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
 		if (!dir) return;
@@ -72,9 +75,10 @@ export function Segmented<T extends string>({
 	};
 	return (
 		<div
+			ref={boxRef}
 			role="radiogroup"
 			aria-label={label}
-			className={cn("inline-flex max-w-full overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]", className)}
+			className={cn("inline-flex max-w-full min-w-0 overflow-x-auto rounded-full bg-surface-2 p-1 [scrollbar-width:none]", className)}
 		>
 			{options.map((opt, i) => {
 				const selected = opt.value === value;

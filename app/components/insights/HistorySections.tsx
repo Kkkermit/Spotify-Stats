@@ -161,7 +161,7 @@ export function TopListsSection({
 				/>
 			}
 		>
-			<div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
 				<ChartFrame
 					title="Top artists"
 					table={{
@@ -265,7 +265,7 @@ export function HabitsSection({ data }: { data: HistoryInsightsData }) {
 	const hasDetail = habits.detailed > 0;
 	return (
 		<Section id="habits" title="Listening habits">
-			<div className="grid gap-6 lg:grid-cols-2">
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 				<ChartFrame title="How you listen" description={hasDetail ? "From plays with full details" : undefined}>
 					{hasDetail ? (
 						<div className="space-y-6">
@@ -381,7 +381,8 @@ export function DiscoverySection({ points }: { points: H.DiscoveryPoint[] }) {
 						labelEvery={Math.max(1, Math.ceil(points.length / 8))}
 						columns={points.map((d) => ({
 							key: String(d.t),
-							label: formatDate(d.t, { month: "short" }),
+							// With the year, like other month axes: the chart spans years, and "Nov" twice is ambiguous.
+							label: formatDate(d.t, { month: "short", year: "2-digit" }),
 							value: d.newArtists,
 							tooltip: formatDate(d.t, { month: "long", year: "numeric" }),
 						}))}
@@ -430,10 +431,10 @@ function trackArt(ds: Dataset, t: H.RankedTrack): TrackLine["art"] {
 export function LongTailSection({ data, ds, open, periodLabel }: { data: HistoryInsightsData; ds: Dataset; open: OpenEntity; periodLabel: string }) {
 	return (
 		<Section id="long-tail" title="Least played & forgotten" description="The other end of the charts">
-			<div className="grid gap-6 lg:grid-cols-2">
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 				<ChartFrame
 					title="Played just once"
-					description={`${formatNumber(data.oneHitArtists)} artists you only played once in this period`}
+					description={`Songs you played once in this period, latest first${data.oneHitArtists ? ` · ${pluralize(data.oneHitArtists, "artist")} heard just once` : ""}`}
 				>
 					<TrackLines
 						rows={data.least.map((t) => ({
@@ -483,7 +484,7 @@ export function LongTailSection({ data, ds, open, periodLabel }: { data: History
 										label: t.name,
 										sublabel: t.artist,
 										value: t.rate,
-										display: `${formatPercent(t.rate)} of ${t.plays}`,
+										display: `${formatPercent(t.rate)} of ${pluralize(t.plays, "play")}`,
 										leading: ref?.kind === "track" ? <EntityArt row={{ ref, uri: ds.tracks[ref.track].u, image: ds.tracks[ref.track].i ?? null, name: t.name }} /> : undefined,
 										onSelect: ref ? () => open(ref) : undefined,
 									};

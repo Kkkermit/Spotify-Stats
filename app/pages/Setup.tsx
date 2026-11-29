@@ -17,7 +17,7 @@ import { beginLogin, useAuth } from "../spotify/auth";
 function CopyField({ value, label }: { value: string; label: string }) {
 	return (
 		<div className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-surface-2 py-1.5 pr-1.5 pl-4">
-			<code aria-label={label} className="min-w-0 flex-1 truncate text-sm text-fg">
+			<code aria-label={label} className="min-w-0 flex-1 text-sm break-all text-fg">
 				{value}
 			</code>
 			<CopyButton value={value} label="Copy" className="text-muted transition-colors hover:text-fg" />

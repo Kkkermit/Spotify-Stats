@@ -425,7 +425,8 @@ test.describe("devices dialog", () => {
 		await devicesButton(page).click();
 		await startButton(page).click();
 		await expect(devicesDialog(page).getByText(/isn't installed/i)).toBeVisible({ timeout: 3_000 });
-		// Starting it again can't help: the button goes, and nothing points to it.
+		// Starting it again can't help: nothing is left busy, the button goes, and nothing points to it.
+		await expect(devicesDialog(page).getByRole("button", { name: "Starting Spotify…" })).toHaveCount(0);
 		await expect(startButton(page)).toHaveCount(0);
 		await expect(devicesDialog(page).getByText(/no devices found/i)).not.toContainText("in the background");
 	});

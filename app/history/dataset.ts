@@ -97,6 +97,14 @@ export interface RawPlay {
 	duration?: number | null;
 }
 
+/**
+ * True once a Spotify data export (or the demo's sample history) is in the dataset. Plays the app
+ * saved from "recently played" alone don't count: they only reach back to the first sign-in.
+ */
+export function hasImportedHistory(ds: Pick<Dataset, "sources"> | null | undefined): boolean {
+	return Boolean(ds?.sources.some((s) => s.kind !== "api"));
+}
+
 export function emptyDataset(owner: string): Dataset {
 	return {
 		version: 1,

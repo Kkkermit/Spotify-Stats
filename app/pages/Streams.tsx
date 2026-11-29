@@ -143,7 +143,7 @@ function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; windo
 							</div>
 							<time
 								dateTime={new Date(play.ts).toISOString()}
-								className="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
+								className="min-w-24 shrink-0 text-right text-xs whitespace-nowrap text-muted tabular-nums"
 								data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}
 							>
 								{now - play.ts < 86_400_000

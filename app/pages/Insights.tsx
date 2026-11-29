@@ -6,6 +6,7 @@ import { TasteInsights } from "../components/insights/TasteInsights";
 import { Segmented } from "../components/ui/Controls";
 import { Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
+import { hasImportedHistory } from "../history/dataset";
 import { useHistory } from "../history/store";
 
 type Tab = "history" | "taste";
@@ -46,7 +47,16 @@ export default function Insights() {
 					<Spinner label="Loading your history" />
 				</div>
 			) : active === "history" && dataset ? (
-				<HistoryInsights ds={dataset} />
+				<>
+					{!hasImportedHistory(dataset) ? (
+						<ImportPrompt icon={<Upload />} className="mb-8">
+							<strong className="text-fg">So far these are only the plays Statsify saved.</strong> Import your Spotify
+							data export for every play since you joined: lifetime listening time, skips, devices, countries and
+							year-by-year stats.
+						</ImportPrompt>
+					) : null}
+					<HistoryInsights ds={dataset} />
+				</>
 			) : (
 				<>
 					{!has ? (

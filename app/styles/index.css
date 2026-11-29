@@ -617,6 +617,28 @@
 	.lyrics-card-mask {
 		mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem, #000 calc(100% - 1.75rem), transparent 100%);
 	}
+
+	/* A box that scrolls with its scrollbar hidden (option rows sideways, the sidebar up and down)
+	   fades out on the side that hides more, so it's clear there's more to see. useScrollMore keeps
+	   data-more and data-more-y current. */
+	[data-more="end"] {
+		mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent 100%);
+	}
+	[data-more="start"] {
+		mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent 100%);
+	}
+	[data-more="both"] {
+		mask-image: linear-gradient(to right, transparent 0, #000 2rem, #000 calc(100% - 2rem), transparent 100%);
+	}
+	[data-more-y="end"] {
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent 100%);
+	}
+	[data-more-y="start"] {
+		mask-image: linear-gradient(to top, #000 calc(100% - 3rem), transparent 100%);
+	}
+	[data-more-y="both"] {
+		mask-image: linear-gradient(to bottom, transparent 0, #000 3rem, #000 calc(100% - 3rem), transparent 100%);
+	}
 }
 
 /*

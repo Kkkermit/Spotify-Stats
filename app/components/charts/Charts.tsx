@@ -26,7 +26,8 @@ export function StatTile({
 				<p className="text-sm font-medium text-muted">{label}</p>
 				{icon ? <span aria-hidden className="text-accent-text [&_svg]:size-4">{icon}</span> : null}
 			</div>
-			<p className="truncate text-3xl font-extrabold tracking-tight text-fg">{value}</p>
+			{/* Two lines before an ellipsis: a top artist cut to "The Analog S…" says too little. */}
+			<p className="line-clamp-2 text-3xl font-extrabold tracking-tight break-words text-fg">{value}</p>
 			{delta ? (
 				<p className="text-sm text-muted">
 					<span className={cn("font-semibold", delta.value >= 0 ? "text-accent-text" : "text-fg")}>

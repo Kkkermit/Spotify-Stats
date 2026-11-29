@@ -18,13 +18,13 @@ const FEATURES = [
 	{ icon: Library, title: "All your playlists", body: "Browse, search and sort every playlist and liked song, with stats for each one." },
 	{ icon: Play, title: "Control Spotify", body: "Play, pause, skip, shuffle, repeat, seek and switch devices. Preview any song in 30 seconds." },
 	{ icon: Palette, title: "Make it yours", body: "Five themes, any accent colour you like, and adjustable transparency that shows your desktop through the app." },
-	{ icon: Lock, title: "Private by design", body: "No servers and no tracking. Your data stays on this computer; only Spotify sees your sign-in." },
+	{ icon: Lock, title: "Private by design", body: "No servers and no tracking. Your data stays on this device; only Spotify sees your sign-in." },
 ];
 
 const STEPS = [
-	{ n: 1, title: "Connect Spotify", body: "Sign in securely in your browser. The app never sees your password." },
+	{ n: 1, title: "Connect Spotify", body: "Once: create a free Spotify app key (about 2 minutes, step by step). Then sign in in your browser; the app never sees your password." },
 	{ n: 2, title: "Import your history", body: "Optional: drop in your Spotify data export for lifetime minutes and deep insights." },
-	{ n: 3, title: "Explore", body: "Dig into your stats, play music and share-worthy insights." },
+	{ n: 3, title: "Explore", body: "Dig into your stats, find share-worthy insights and play your music." },
 ];
 
 export default function Landing() {
@@ -130,7 +130,7 @@ export default function Landing() {
 
 					<section aria-labelledby="how-heading" className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
 						<h2 id="how-heading" className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">
-							Up and running in a minute
+							Up and running in minutes
 						</h2>
 						<ol className="mt-10 grid gap-4 md:grid-cols-3">
 							{STEPS.map((s) => (

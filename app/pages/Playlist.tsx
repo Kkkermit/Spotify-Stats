@@ -109,9 +109,16 @@ function PlaylistView({ id }: { id: string | undefined }) {
 					</h1>
 					{p?.description ? <p className="mt-3 line-clamp-2 max-w-3xl text-muted">{p.description}</p> : null}
 					<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-						{p ? <span className="font-semibold text-fg">{p.owner.name}</span> : null}
-						<span aria-hidden>·</span>
-						<span>{formatNumber(p?.trackCount ?? all.length)} tracks</span>
+						{p ? (
+							<>
+								<span className="font-semibold text-fg">{p.owner.name}</span>
+								<span aria-hidden>·</span>
+								<span>{formatNumber(p.trackCount ?? all.length)} tracks</span>
+							</>
+						) : (
+							// Not "0 tracks" while the playlist is still on its way.
+							<Skeleton className="h-4 w-40" />
+						)}
 						{all.length ? (
 							<>
 								<span aria-hidden>·</span>
@@ -246,14 +253,14 @@ function PlaylistStats({ items }: { items: PlaylistItem[] }) {
 	}, [items]);
 
 	return (
-		<div className="grid gap-6">
+		<div className="grid grid-cols-1 gap-6">
 			<div className="grid grid-cols-1 gap-4 xs:grid-cols-2 lg:grid-cols-4">
 				<StatTile label="Total length" value={formatListening(stats.totalDurationMs)} />
 				<StatTile label="Average track" value={formatDuration(stats.avgDurationMs)} />
 				<StatTile label="Artists" icon={<Users />} value={formatNumber(stats.uniqueArtists)} sub={`${formatPercent(stats.diversity)} variety`} />
 				<StatTile label="Average release year" value={stats.avgReleaseYear ?? "–"} />
 			</div>
-			<div className="grid gap-6 lg:grid-cols-2">
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 				<ChartFrame title="Most featured artists" table={{ columns: ["Artist", "Tracks"], rows: artists.map((a) => [a.name, a.count]) }}>
 					<BarList label="Most featured artists" items={artists.map((a) => ({ key: a.name, label: a.name, value: a.count, display: `${a.count} tracks`, href: a.id ? `/artist/${a.id}` : undefined }))} />
 				</ChartFrame>

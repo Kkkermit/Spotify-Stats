@@ -17,7 +17,7 @@ import { entityDetail, type EntityDetail, type EntityRef, type EntityRow } from 
 import type { Dataset } from "../../history/dataset";
 import { useHistory } from "../../history/store";
 import { cn } from "../../lib/cn";
-import { formatAgo, formatDate, formatListening, formatNumber, formatPercent, pluralize } from "../../lib/format";
+import { formatAgo, formatDate, formatDuration, formatListening, formatNumber, formatPercent, pluralize } from "../../lib/format";
 import { useNow } from "../../lib/hooks";
 import { openExternal } from "../../lib/platform";
 import { trackIdOf, useArt, useKnownIds } from "../../media/art";
@@ -59,7 +59,8 @@ function Stat({
 				</span>
 				{label}
 			</p>
-			<p className="mt-1 truncate text-lg font-extrabold tracking-tight text-fg tabular-nums">{value}</p>
+			{/* Wraps rather than truncating: a date cut to "Dec 24, 20…" loses its year on phones. */}
+			<p className="mt-1 text-base font-extrabold tracking-tight break-words text-fg tabular-nums xs:text-lg">{value}</p>
 			{sub ? <p className="truncate text-xs text-muted">{sub}</p> : null}
 		</div>
 	);
@@ -345,13 +346,14 @@ function Body({ entry, detail, ds }: { entry: SheetEntry; detail: EntityDetail |
 										minute: "2-digit",
 									})}
 								</time>
-								<span className="flex items-center gap-2 text-xs text-muted tabular-nums">
+								<span className="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-muted tabular-nums">
 									{p.skipped ? (
 										<span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
 											<SkipForward aria-hidden className="size-3" /> Skipped
 										</span>
 									) : null}
-									{formatListening(p.ms)}
+									{/* Minutes and seconds, as in the play log: a skip after 12 s isn't "0 min". */}
+									{formatDuration(p.ms)}
 								</span>
 							</li>
 						))}

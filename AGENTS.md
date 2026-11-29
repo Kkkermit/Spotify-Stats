@@ -445,8 +445,14 @@ The code works around these; don't "fix" code that looks odd without checking th
   `settings/accent.ts`) so every theme and accent keeps its contrast.
 - Shared component classes live in `styles/index.css` (`card`, `chrome`, `eyebrow`, `num`,
   `skeleton`, ...); `cn()` merges class names.
-- Layouts must work from 320 px phones to 4K, with no horizontal page scroll; the e2e tests check
-  this. Use container-friendly layouts and the `xs`/`3xl` breakpoints when needed.
+- Layouts must work from 320 px phones to 4K, with no horizontal page scroll (the page or
+  `<main>`, which is the scroll container); the e2e tests check this. Use container-friendly
+  layouts and the `xs`/`3xl` breakpoints when needed. A grid that gains columns at a breakpoint
+  starts from `grid-cols-1`: an implicit column grows to fit unwrappable content (a long name, a
+  row of buttons) and pushes the page sideways on phones.
+- Rows that scroll sideways with a hidden scrollbar (segmented controls, chip rows) use
+  `useScrollMore` (`lib/hooks.ts`): it fades the edge that hides more and keeps the chosen
+  option in view.
 - Motion: Framer Motion through `LazyMotion` (use `m.` components) or CSS keyframes. Everything
   must respect reduced motion (system or the app setting, `data-motion="reduced"`) and
   performance mode (`data-perf`), which also removes blur and glow.
@@ -521,6 +527,9 @@ modules that need context are welcome.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.
+  - `ux.spec.ts`: what people notice in use: choices and new pins kept in view, whole values
+    rather than clipped ones, loading states that don't claim "nothing", the import nudge while
+    only synced plays exist, and the import summary's wording.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.1 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).

@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { enterDemo, noSeriousA11y } from "./helpers";
 
 async function expectNoHorizontalScroll(page: Page) {
-	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	// The app shell scrolls inside <main>, which can scroll sideways while the page itself doesn't.
+	const overflow = await page.evaluate(() => {
+		const main = document.getElementById("main");
+		return Math.max(document.documentElement.scrollWidth - window.innerWidth, main ? main.scrollWidth - main.clientWidth : 0);
+	});
 	expect(overflow).toBeLessThanOrEqual(1);
 }
 

@@ -7,7 +7,7 @@ import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
 import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
 import { Button, IconButton } from "../components/ui/Button";
-import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, SkeletonRows, Spinner } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { formatDuration } from "../lib/format";
 import { useLyrics } from "../lyrics/useLyrics";
@@ -45,6 +45,7 @@ function LyricsCard({ track }: { track: Track }) {
 
 export default function NowPlaying() {
 	const state = usePlayer((s) => s.state);
+	const loaded = usePlayer((s) => s.loaded);
 	const playTracks = usePlayer((s) => s.playTracks);
 	const track = state?.item;
 	const queue = useQueue(Boolean(track));
@@ -60,6 +61,17 @@ export default function NowPlaying() {
 	useEffect(() => {
 		if (track?.uri) void refetchQueue();
 	}, [track?.uri, refetchQueue]);
+
+	if (!track && !loaded) {
+		// The first poll hasn't answered yet: "Nothing is playing" would be a guess.
+		return (
+			<Page title="Now playing">
+				<div className="grid h-60 place-items-center">
+					<Spinner label="Checking your player" />
+				</div>
+			</Page>
+		);
+	}
 
 	if (!track) {
 		return (
@@ -89,10 +101,10 @@ export default function NowPlaying() {
 
 	return (
 		<Page title={`${track.name} · Now playing`}>
-			<div className="grid gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+			<div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
 				<section aria-label="Now playing" className="flex flex-col items-center text-center">
 					<div className="relative w-full max-w-md">
-						<div aria-hidden className="absolute -inset-10 -z-10 opacity-70" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
+						<div aria-hidden className="absolute -inset-x-4 -inset-y-10 -z-10 opacity-70 sm:-inset-10" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 						<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
 					</div>
 					<p className="eyebrow mt-8 flex items-center gap-2">
@@ -137,7 +149,7 @@ export default function NowPlaying() {
 					</div>
 				</section>
 
-				<div className="grid content-start gap-6">
+				<div className="grid grid-cols-1 content-start gap-6">
 				<LyricsCard key={track.id || track.uri} track={track} />
 				<section aria-labelledby="queue-heading" className="card p-5 sm:p-6">
 					<h2 id="queue-heading" className="flex items-center gap-2 text-xl font-bold">

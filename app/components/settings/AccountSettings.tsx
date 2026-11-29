@@ -34,7 +34,7 @@ function ClientIdForm() {
 			</label>
 			<p className="mt-0.5 text-sm text-muted">
 				{envClientId() && !clientId ? "Using the Client ID from this build's .env file." : "From your app in the Spotify Developer Dashboard."} Redirect URI:{" "}
-				<code className="text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
+				<code className="break-all text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
 			</p>
 			<div className="mt-3 flex flex-col gap-2 sm:flex-row">
 				<div className="relative min-w-0 flex-1">

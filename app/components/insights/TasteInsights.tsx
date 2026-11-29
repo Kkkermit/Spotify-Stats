@@ -108,7 +108,7 @@ export function TasteInsights() {
 				title="How your taste is shifting"
 				description="Comparing your last 4 weeks, 6 months and year"
 			>
-				<div className="grid gap-6 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 					<ShiftCard
 						icon={<TrendingUp />}
 						title="On the rise"
@@ -134,7 +134,7 @@ export function TasteInsights() {
 			</Section>
 
 			<Section id="artist-shift" title="Artists">
-				<div className="grid gap-6 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 					{[
 						{ title: "Rising artists", list: artistShift.rising, icon: <TrendingUp /> },
 						{ title: "Loyal artists", list: artistShift.loyal, icon: <Compass /> },
@@ -173,7 +173,7 @@ export function TasteInsights() {
 				description="Global popularity of the tracks in your charts"
 			>
 				{extremes ? (
-					<div className="grid gap-6 lg:grid-cols-2">
+					<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 						<ShiftCard
 							icon={<TrendingUp />}
 							title="Most mainstream"

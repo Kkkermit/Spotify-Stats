@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Logo } from "../components/brand/Logo";
+import { ButtonLink } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
 import { useDocumentTitle } from "../lib/hooks";
 import { completeLogin } from "../spotify/auth";
@@ -40,13 +41,11 @@ export default function Callback() {
 						<p role="alert" className="text-muted">
 							{error}
 						</p>
-						<div className="flex gap-3">
-							<Link to="/" className="rounded-full bg-accent px-5 py-2.5 font-semibold text-accent-ink hover:bg-accent-hover">
-								Back to start
-							</Link>
-							<Link to="/setup" className="rounded-full border border-line-strong px-5 py-2.5 font-semibold hover:bg-surface-2">
+						<div className="flex flex-wrap justify-center gap-3">
+							<ButtonLink to="/">Back to start</ButtonLink>
+							<ButtonLink to="/setup" variant="outline">
 								Check setup
-							</Link>
+							</ButtonLink>
 						</div>
 					</>
 				) : (

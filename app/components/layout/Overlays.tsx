@@ -75,8 +75,8 @@ const SHORTCUTS: [string[], string][] = [
 	[["F11"], "Full-screen window (desktop app)"],
 	[["["], "Collapse or expand the sidebar"],
 	[["Ctrl", "+ / −"], "Bigger or smaller interface (desktop app; Ctrl 0 resets)"],
-	[["/"], "Search"],
-	[["Ctrl", "K"], "Search"],
+	// One row with both keys: two rows both called "Search" read like a mistake.
+	[["/", " or ", "Ctrl", "K"], "Search"],
 	[["G", "then O / T / R / I / L"], "Go to Overview, Top, Recent, Insights, Library"],
 	[["?"], "Show this list"],
 ];

@@ -159,14 +159,14 @@ export function Rankings({
 						</button>
 					) : null}
 				</label>
-				<span className="inline-flex items-center gap-2">
+				<span className="inline-flex max-w-full min-w-0 items-center gap-2">
 					<ArrowDownWideNarrow aria-hidden className="size-4 text-subtle" />
 					<Select
 						label="Sort by"
 						value={sort}
 						onChange={(v) => setPrefs({ sort: v })}
 						options={ENTITY_SORTS}
-						className="w-56"
+						className="w-56 max-w-full"
 					/>
 				</span>
 			</div>

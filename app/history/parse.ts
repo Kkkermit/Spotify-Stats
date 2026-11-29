@@ -164,6 +164,16 @@ export function importSources(results: FileResult[], importedAt: number): Source
 	return [...plays].map(([kind, n]) => ({ kind, label: kindLabel(kind), plays: n, importedAt }));
 }
 
+/** One entry per kind of source, for display: an export imported again adds to it, dated by the latest import. */
+export function sourceSummary(sources: SourceInfo[]): SourceInfo[] {
+	const byKind = new Map<SourceInfo["kind"], SourceInfo>();
+	for (const s of sources) {
+		const seen = byKind.get(s.kind);
+		byKind.set(s.kind, seen ? { ...seen, plays: seen.plays + s.plays, importedAt: Math.max(seen.importedAt, s.importedAt) } : { ...s });
+	}
+	return [...byKind.values()];
+}
+
 /** Which files inside an export are worth reading. */
 export function isHistoryFile(name: string): boolean {
 	const base = name.split("/").pop() ?? name;

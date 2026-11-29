@@ -53,7 +53,7 @@ export default function Lyrics() {
 
 			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10">
 				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" /> : null}
-				<div className="min-w-0 flex-1">
+				<div className="min-w-0 flex-[1_1_14rem]">
 					<p className="eyebrow">Lyrics</p>
 					<h1 tabIndex={-1} data-page-heading className="truncate text-lg font-extrabold tracking-tight outline-none sm:text-xl">
 						{track?.name ?? "Lyrics"}

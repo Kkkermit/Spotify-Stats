@@ -65,7 +65,7 @@ function Genres({ ds, genres }: { ds: Dataset; genres: ReturnType<typeof useAllT
 	const years = useMemo(() => H.years(ds), [ds]);
 	const covered = genres.totalMs ? genres.coveredMs / genres.totalMs : 0;
 	return (
-		<div className="grid gap-6 xl:grid-cols-2">
+		<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 			<ChartFrame
 				title="Genres, all time"
 				description={`By listening time of your ${genres.artists} most-played artists. Spotify tags artists, not songs, and an artist can have several genres.`}

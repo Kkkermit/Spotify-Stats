@@ -192,7 +192,7 @@ export default function Immersive() {
 					</div>
 				</div>
 			) : view === "cover" ? (
-				<div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 content-center items-center gap-8 overflow-y-auto px-6 pt-4 pb-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-14 lg:px-12">
+				<div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 content-center-safe items-center gap-8 overflow-y-auto px-6 pt-4 pb-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-14 lg:px-12">
 					<Artwork
 						key={track.id}
 						images={track.album.images}
@@ -214,16 +214,16 @@ export default function Immersive() {
 				</div>
 			) : view === "both" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-[120rem] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-x-12 gap-y-3 px-4 pt-3 pb-6 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1 md:pt-0 lg:px-12">
-					<section aria-label="Now playing" className="flex min-w-0 items-center gap-4 md:flex-col md:justify-center md:gap-0 md:overflow-y-auto md:py-4">
+					<section aria-label="Now playing" className="flex min-w-0 items-center gap-4 md:flex-col md:justify-center-safe md:gap-0 md:overflow-y-auto md:py-4">
 						<Artwork
 							key={track.id}
 							images={track.album.images}
 							size={640}
 							priority
 							alt={`${track.album.name} cover`}
-							className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,50vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
+							className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
 						/>
-						<div className="min-w-0 md:mt-8 md:w-[min(30vw,50vh)] md:min-w-72">
+						<div className="min-w-0 md:mt-8 md:w-[min(30vw,44vh)] md:min-w-72">
 							<TrackTitle track={track} playing={playing} compact />
 							<Controls idle={idle} className="mt-8 space-y-4 max-md:hidden">
 								<ProgressBar />
@@ -245,7 +245,7 @@ export default function Immersive() {
 				<div className="flex min-h-0 flex-1 flex-col">
 					<div className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-6 lg:px-10">
 						<Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" />
-						<div className="min-w-0 flex-1">
+						<div className="min-w-0 flex-[1_1_14rem]">
 							<h2 className="truncate text-lg font-extrabold">{track.name}</h2>
 							<p className="truncate text-sm text-muted">{track.artists.map((a) => a.name).join(", ")}</p>
 						</div>

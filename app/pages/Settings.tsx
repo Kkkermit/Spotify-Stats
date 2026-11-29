@@ -23,7 +23,7 @@ export default function Settings() {
 	return (
 		<Page title="Settings">
 			<PageHeader eyebrow="Preferences" title="Settings" description="Changes apply instantly and are saved on this device." />
-			<div className="grid gap-6 2xl:grid-cols-2">
+			<div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
 				<SettingsGroup title="Appearance" description="Themes, colours and transparency, your way.">
 					<ThemePicker />
 					<AccentPicker />
@@ -111,7 +111,7 @@ export default function Settings() {
 					) : null}
 				</SettingsGroup>
 
-				<div className="grid content-start gap-6">
+				<div className="grid grid-cols-1 content-start gap-6">
 					<SettingsGroup title="Motion & performance">
 						<SettingRow label="Animations" description="“System” follows your operating system's reduce-motion setting.">
 							<Segmented

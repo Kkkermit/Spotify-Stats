@@ -117,6 +117,9 @@ export default function Search() {
 						) : null}
 						{local.tracks.length ? (
 							<TrackList label="Matching tracks in your library" tracks={local.tracks} onPlay={(t) => void playTracks(local.tracks, t)} />
+						) : [s1, s2, s3, recent, playlists].some((query) => query.isPending) ? (
+							// Not "nothing matches" before your library has even arrived.
+							<SkeletonRows rows={3} />
 						) : (
 							<EmptyState icon={<Library />} title="Nothing in your library matches" className="py-8" />
 						)}

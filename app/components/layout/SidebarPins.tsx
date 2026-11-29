@@ -4,8 +4,9 @@ import { NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
+import { useReducedMotion } from "../../settings/apply";
 import { Artwork } from "../media/Artwork";
-import { sideLinkTone } from "./nav";
+import { sideLinkTone, useSidebarIconOnly } from "./nav";
 
 const ROW = "group/pin relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150";
 const OPEN_KEY = "ss.sidebar-open-folders";
@@ -49,10 +50,11 @@ function UnpinButton({ name, onUnpin, collapsed }: { name: string; onUnpin: () =
 
 function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: string; label?: PlaylistLabel; collapsed: boolean; nested?: boolean; reorderable?: boolean }) {
 	const name = label?.name ?? "Playlist";
+	const iconOnly = useSidebarIconOnly(collapsed);
 	return (
 		<NavLink
 			to={`/playlist/${id}`}
-			title={collapsed ? name : undefined}
+			data-tip={iconOnly ? name : undefined}
 			aria-describedby={reorderable ? "pin-reorder-hint" : undefined}
 			aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 			className={({ isActive }) =>
@@ -87,12 +89,13 @@ function FolderRow({
 	const location = useLocation();
 	const active = location.pathname === "/library" && new URLSearchParams(location.search).get("folder") === folder.id;
 	const listId = `pinned-folder-${folder.id}`;
+	const iconOnly = useSidebarIconOnly(collapsed);
 	return (
 		<li className={className} {...itemProps}>
 			<div className="group/pin relative">
 				<NavLink
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
-					title={collapsed ? folder.name : undefined}
+					data-tip={iconOnly ? folder.name : undefined}
 					aria-current={active ? "page" : undefined}
 					aria-describedby="pin-reorder-hint"
 					aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -244,6 +247,21 @@ export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 	const listRef = useRef<HTMLUListElement>(null);
 	const nameOf = (pin: PinRef) => (pin.kind === "folder" ? (shelf.folders.find((f) => f.id === pin.id)?.name ?? "folder") : (shelf.labels[pin.id]?.name ?? "playlist"));
 	const reorder = usePinReorder(listRef, shelf.pins, shelf.movePinTo, nameOf);
+	const reduced = useReducedMotion();
+	// Pins sit below the main links, out of sight on shorter windows (1366 × 768 included) since the
+	// sidebar's scrollbar is hidden: bring a new pin into view so pinning visibly does something.
+	const pinCount = shelf.pins.length;
+	const seen = useRef({ account: shelf.account, count: pinCount });
+	useEffect(() => {
+		// Only a pin added just now: not the account's pins appearing once it's known at start-up.
+		const added = shelf.account === seen.current.account && pinCount > seen.current.count;
+		seen.current = { account: shelf.account, count: pinCount };
+		const item = added ? listRef.current?.lastElementChild : null;
+		const scroller = item?.closest<HTMLElement>("[data-sidebar-scroll]");
+		if (!item || !scroller) return;
+		const below = item.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+		if (below > 0) scroller.scrollBy({ top: below + 8, behavior: reduced ? "auto" : "smooth" });
+	}, [shelf.account, pinCount, reduced]);
 	if (!shelf.account || !shelf.pins.length) return null;
 	const dragClass = (pin: PinRef) => reorder.dragging === pinKey(pin) && "rounded-xl bg-surface-2 opacity-80 ring-2 ring-accent/60";
 

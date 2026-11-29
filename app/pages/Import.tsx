@@ -11,11 +11,11 @@ import { downloadText, toCsv } from "../history/csv";
 import { FLAG, UNKNOWN, type Dataset } from "../history/dataset";
 import { datasetBytes } from "../history/storage";
 import type { FileResult } from "../history/parse";
-import { kindLabel } from "../history/parse";
+import { kindLabel, sourceSummary } from "../history/parse";
 import { cancelImport, importFiles, useHistory, type ImportProgress } from "../history/store";
 import { cn } from "../lib/cn";
 import { SPOTIFY_DATA_REQUEST_URL } from "../lib/env";
-import { formatDate, formatListening, formatNumber, formatRelative } from "../lib/format";
+import { formatDate, formatListening, formatNumber, formatRelative, pluralize } from "../lib/format";
 import { toast } from "../lib/notify";
 import { openExternal } from "../lib/platform";
 import { useAuth } from "../spotify/auth";
@@ -83,7 +83,7 @@ export default function Import() {
 
 			{status === "demo" ? <Notice className="mb-6">You're in demo mode with generated sample history. Imports here are merged into the sample, so sign in to keep your own history separate.</Notice> : null}
 
-			<div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+			<div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
 				<div className="space-y-6">
 					<div
 						onDragOver={(e) => {
@@ -137,8 +137,9 @@ export default function Import() {
 								/>
 							</>
 						)}
-						<p className="flex items-center gap-1.5 text-xs text-subtle">
-							<ShieldCheck aria-hidden className="size-3.5" /> Processed on this device. Nothing is uploaded anywhere.
+						<p className="text-xs text-subtle">
+							<ShieldCheck aria-hidden className="mr-1.5 inline size-3.5 align-[-0.2em]" />
+							Processed on this device. Nothing is uploaded anywhere.
 						</p>
 					</div>
 
@@ -164,7 +165,7 @@ export default function Import() {
 									<tbody>
 										{results.map((r) => (
 											<tr key={r.name} className="border-t border-line">
-												<td className="max-w-48 truncate py-2 pr-4 font-medium">{r.name}</td>
+												<td className="max-w-48 py-2 pr-4 font-medium break-all">{r.name}</td>
 												<td className="py-2 pr-4 text-muted">{r.error ?? kindLabel(r.kind)}</td>
 												<td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.added)}</td>
 												<td className="py-2 pr-4 text-right text-muted tabular-nums">{formatNumber(r.podcasts)}</td>
@@ -204,10 +205,10 @@ export default function Import() {
 								))}
 							</dl>
 							<ul className="mt-5 flex flex-wrap gap-2">
-								{dataset.sources.map((s, i) => (
-									<li key={`${s.kind}-${i}`}>
+								{sourceSummary(dataset.sources).map((s) => (
+									<li key={s.kind}>
 										<Badge tone={s.kind === "extended" ? "accent" : "default"}>
-											{s.label} · {formatNumber(s.plays)} · {formatRelative(s.importedAt)}
+											{s.label} · {pluralize(s.plays, "play")} · {s.kind === "api" ? "last saved" : s.kind === "demo" ? "made" : "imported"} {formatRelative(s.importedAt)}
 										</Badge>
 									</li>
 								))}

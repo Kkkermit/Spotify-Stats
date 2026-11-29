@@ -1,5 +1,5 @@
 import { Disc3, Mic2, Music2, Play, Shuffle, Tags } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
 import { decades, genreBreakdown, rankMovement, topAlbumsFromTracks, trackStats } from "../analytics/topLists";
 import { ChartFrame } from "../components/charts/ChartFrame";
@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, Notice, SkeletonGrid, SkeletonRows } from "../c
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { formatDuration, formatNumber, formatPercent } from "../lib/format";
+import { useScrollMore } from "../lib/hooks";
 import { usePlayer } from "../player/store";
 import { AllTime } from "../components/history/AllTime";
 import { useSettings, type DefaultRange } from "../settings/store";
@@ -36,6 +37,8 @@ export default function Top() {
 	const { kind } = useParams();
 	const defaultRange = useSettings((s) => s.defaultRange);
 	const [range, setRange] = useState<DefaultRange>(defaultRange);
+	const kindsRef = useRef<HTMLElement>(null);
+	useScrollMore(kindsRef, kind);
 	const current = KINDS.find((k) => k.id === kind);
 	if (!current) return <Navigate to="/top/tracks" replace />;
 	const allTime = range === "all_time";
@@ -49,7 +52,7 @@ export default function Top() {
 				description={allTime ? "Every listen since your first, from your listening history" : `Ranked by Spotify from your listening · ${rangeLabel.toLowerCase()}`}
 				actions={<Segmented label="Time range" value={range} onChange={setRange} options={RANGE_OPTIONS} />}
 			>
-				<nav aria-label="Chart type" className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
+				<nav ref={kindsRef} aria-label="Chart type" className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
 					{KINDS.map(({ id, label, icon: Icon }) => (
 						<NavLink
 							key={id}
@@ -189,7 +192,7 @@ function TopGenres({ range }: { range: TimeRange }) {
 	if (artists.isError) return <ErrorState error={artists.error} onRetry={() => void artists.refetch()} />;
 
 	return (
-		<div className="grid gap-6 xl:grid-cols-2">
+		<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 			<ChartFrame
 				title="Genres"
 				description="Weighted by how high each artist ranks"
@@ -203,7 +206,7 @@ function TopGenres({ range }: { range: TimeRange }) {
 					</EmptyState>
 				)}
 			</ChartFrame>
-			<div className="grid content-start gap-6">
+			<div className="grid grid-cols-1 content-start gap-6">
 				<ChartFrame title="Release decades" description="When your top tracks were released" table={{ columns: ["Decade", "Tracks"], rows: eras.map((d) => [d.label, d.count]) }}>
 					{eras.length ? (
 						<ColumnChart label="Top tracks by release decade" formatValue={(v) => `${v} tracks`} columns={eras.map((d) => ({ key: d.label, label: d.label, value: d.count, tooltip: d.label }))} />

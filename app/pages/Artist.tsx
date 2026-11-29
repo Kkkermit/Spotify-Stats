@@ -48,15 +48,13 @@ export default function Artist() {
 		return out;
 	}, [short.data, medium.data, long.data, id]);
 
-	const ranks = useMemo(
-		() =>
-			TIME_RANGES.map((r) => {
-				const list = r.value === "short_term" ? short.data : r.value === "medium_term" ? medium.data : long.data;
-				const idx = list?.findIndex((t) => t.artists.some((x) => x.id === id)) ?? -1;
-				return { label: r.label, rank: idx >= 0 ? idx + 1 : null };
-			}),
-		[short.data, medium.data, long.data, id],
-	);
+	const ranks = TIME_RANGES.map((r) => {
+		const query = r.value === "short_term" ? short : r.value === "medium_term" ? medium : long;
+		const idx = query.data?.findIndex((t) => t.artists.some((x) => x.id === id)) ?? -1;
+		// Until the list arrives (or if it fails) there's no rank to tell, not "Not ranked".
+		const unknown = query.isPending ? "Loading…" : query.isError ? "Couldn't load right now" : null;
+		return { label: r.label, rank: idx >= 0 ? idx + 1 : null, unknown };
+	});
 
 	const history = useMemo(() => (dataset && a ? artistHistory(dataset, a.name) : null), [dataset, a]);
 
@@ -91,7 +89,12 @@ export default function Artist() {
 
 			<section aria-label="Your ranking" className="grid grid-cols-1 gap-4 xs:grid-cols-3">
 				{ranks.map((r) => (
-					<StatTile key={r.label} label={`Top tracks rank · ${r.label.toLowerCase()}`} value={r.rank ? `#${r.rank}` : "Not ranked"} />
+					<StatTile
+						key={r.label}
+						label={`Top tracks rank · ${r.label.toLowerCase()}`}
+						value={r.unknown ? "–" : r.rank ? `#${r.rank}` : "Not ranked"}
+						sub={r.unknown ?? undefined}
+					/>
 				))}
 			</section>
 

@@ -84,6 +84,34 @@ test("two tabs: changing the theme in one doesn't get undone by the other", asyn
 	await expect(a.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("Alt + arrow on a playlist inside a pinned folder doesn't move the folder", async ({ page }) => {
+	await seedDemo(page);
+	await page.goto("/library");
+	await expect(page.getByRole("main").getByRole("link", { name: "Focus Flow", exact: true })).toBeVisible();
+	const id = (name: string) => page.getByRole("main").getByRole("link", { name, exact: true }).first().evaluate((a) => a.getAttribute("href")!.split("/")[2]);
+	const [late, focus, gym] = [await id("Late Night Drive"), await id("Focus Flow"), await id("Gym Rotation")];
+	await page.evaluate(
+		({ late, focus, gym }) => {
+			localStorage.setItem("ss.sidebar-open-folders", JSON.stringify(["f1"]));
+			const shelf = { pins: [{ kind: "folder", id: "f1" }, { kind: "playlist", id: gym }], folders: [{ id: "f1", name: "Evenings", playlists: [late, focus] }], labels: {} };
+			localStorage.setItem("ss.playlist-shelf", JSON.stringify({ state: { byAccount: { demo: shelf } }, version: 1 }));
+		},
+		{ late, focus, gym },
+	);
+	await page.reload();
+	const pins = page.getByRole("list", { name: "Pinned" }).locator(":scope > li");
+	await expect(pins).toHaveCount(2);
+	await expect(pins.first()).toContainText("Evenings");
+	await page.getByRole("list", { name: "Evenings" }).getByRole("link").first().focus();
+	await page.keyboard.press("Alt+ArrowDown");
+	await page.waitForTimeout(300);
+	await expect(pins.first()).toContainText("Evenings");
+	// The folder's own row still moves.
+	await page.getByRole("list", { name: "Pinned" }).getByRole("link", { name: "Evenings" }).focus();
+	await page.keyboard.press("Alt+ArrowDown");
+	await expect(pins.last()).toContainText("Evenings");
+});
+
 test("the demo keeps working when the device goes offline", async ({ page }) => {
 	const errors = trackErrors(page);
 	await seedDemo(page);

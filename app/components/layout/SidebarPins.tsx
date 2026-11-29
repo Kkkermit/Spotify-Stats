@@ -133,6 +133,8 @@ function FolderRow({
 const pinKey = (pin: PinRef) => `${pin.kind}:${pin.id}`;
 /** How far the pointer must move before a press on a pin becomes a drag (a click otherwise). */
 const DRAG_THRESHOLD_PX = 6;
+/** The event is on the pin itself, not on a playlist listed inside a pinned folder (not a pin). */
+const ownRow = (e: { target: EventTarget; currentTarget: EventTarget }) => (e.target as Element).closest("li") === e.currentTarget;
 
 /**
  * Reorder pins by dragging them (mouse or pen) or with Alt + ↑ / ↓. Pins move live as the pointer
@@ -152,7 +154,7 @@ function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef
 	useEffect(() => () => stop.current?.(), []);
 
 	const onPointerDown = (pin: PinRef) => (e: ReactPointerEvent) => {
-		if (e.pointerType === "touch" || e.button !== 0 || (e.target as Element).closest("button")) return;
+		if (e.pointerType === "touch" || e.button !== 0 || (e.target as Element).closest("button") || !ownRow(e)) return;
 		stop.current?.();
 		const key = pinKey(pin);
 		const startY = e.clientY;
@@ -205,7 +207,7 @@ function usePinReorder(listRef: RefObject<HTMLUListElement | null>, pins: PinRef
 	};
 
 	const onKeyDown = (pin: PinRef) => (e: KeyboardEvent) => {
-		if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+		if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || !ownRow(e)) return;
 		e.preventDefault();
 		const { pins: list, moveTo: move, nameOf: name } = latest.current;
 		const from = list.findIndex((p) => pinKey(p) === pinKey(pin));

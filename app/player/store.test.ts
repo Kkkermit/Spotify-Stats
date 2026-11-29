@@ -21,7 +21,7 @@ const { SpotifyError } = await import("../spotify/client");
 const { usePlayer } = await import("./store");
 
 const track = { id: "abc", uri: "spotify:track:abc", name: "Abc", durationMs: 200_000 } as unknown as Track;
-const snapshot = (progressMs: number): PlaybackState => ({ device: null, isPlaying: true, progressMs, shuffle: false, repeat: "off", item: track, context: null, fetchedAt: Date.now(), actions: { disallows: {} } });
+const snapshot = (progressMs: number): PlaybackState => ({ device: null, isPlaying: true, progressMs, shuffle: false, repeat: "off", item: track, context: null, fetchedAt: Date.now() });
 const PC: Device = { id: "pc", name: "PC", type: "Computer", isActive: false, isRestricted: false, volumePercent: 50, supportsVolume: true };
 const progress = () => usePlayer.getState().state?.progressMs;
 

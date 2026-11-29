@@ -1,8 +1,8 @@
 /**
  * Domain types used across the app. Raw Spotify responses are normalised into these
  * (normalize.ts) so the UI never depends on fields Spotify may remove: since the February
- * 2026 Development Mode changes, popularity, followers, user country/product, album label
- * and more can be missing, so every such field is nullable.
+ * 2026 Development Mode changes, popularity, followers, album label and more can be missing,
+ * so every such field is nullable.
  */
 
 export interface SpotifyImage {
@@ -21,8 +21,6 @@ export interface Artist extends ArtistRef {
 	images: SpotifyImage[];
 	genres: string[];
 	followers: number | null;
-	popularity: number | null;
-	url: string;
 }
 
 export interface AlbumRef {
@@ -34,17 +32,14 @@ export interface AlbumRef {
 	releaseDate: string | null;
 	releaseYear: number | null;
 	artists: ArtistRef[];
-	totalTracks: number | null;
-	url: string;
 }
 
 export interface Album extends AlbumRef {
 	label: string | null;
-	popularity: number | null;
 	tracks: Track[];
 }
 
-export type ItemKind = "track" | "episode";
+type ItemKind = "track" | "episode";
 
 export interface Track {
 	id: string;
@@ -66,10 +61,6 @@ export interface User {
 	id: string;
 	displayName: string;
 	images: SpotifyImage[];
-	followers: number | null;
-	product: string | null;
-	country: string | null;
-	url: string;
 }
 
 export interface Playlist {
@@ -82,13 +73,10 @@ export interface Playlist {
 	collaborative: boolean;
 	trackCount: number | null;
 	uri: string;
-	url: string;
-	snapshotId: string;
 }
 
 export interface PlaylistItem {
 	addedAt: string | null;
-	addedBy: string | null;
 	track: Track;
 }
 
@@ -105,7 +93,6 @@ export interface SavedAlbum {
 export interface RecentPlay {
 	playedAt: string;
 	track: Track;
-	context: { type: string; uri: string } | null;
 }
 
 export type TimeRange = "short_term" | "medium_term" | "long_term";
@@ -138,11 +125,9 @@ export interface PlaybackState {
 	context: { type: string; uri: string } | null;
 	/** Epoch ms when this snapshot was taken, for local progress interpolation. */
 	fetchedAt: number;
-	actions: { disallows: Partial<Record<string, boolean>> };
 }
 
 export interface Queue {
-	current: Track | null;
 	upcoming: Track[];
 }
 

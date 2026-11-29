@@ -27,7 +27,7 @@ const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const isTrack = (t: Track | null): t is Track => t !== null;
 
-export function images(raw: Raw): SpotifyImage[] {
+function images(raw: Raw): SpotifyImage[] {
 	if (!Array.isArray(raw)) return [];
 	return raw
 		.filter((img: Raw) => img && typeof img.url === "string")
@@ -44,12 +44,10 @@ export function artist(raw: Raw): Artist {
 		images: images(raw?.images),
 		genres: Array.isArray(raw?.genres) ? raw.genres.filter((g: unknown) => typeof g === "string") : [],
 		followers: num(raw?.followers?.total),
-		popularity: num(raw?.popularity),
-		url: str(raw?.external_urls?.spotify, raw?.id ? `https://open.spotify.com/artist/${raw.id}` : ""),
 	};
 }
 
-export function releaseYear(date: unknown): number | null {
+function releaseYear(date: unknown): number | null {
 	if (typeof date !== "string" || date.length < 4) return null;
 	const year = Number.parseInt(date.slice(0, 4), 10);
 	return Number.isFinite(year) && year > 1800 ? year : null;
@@ -65,8 +63,6 @@ export function albumRef(raw: Raw): AlbumRef {
 		releaseDate: typeof raw?.release_date === "string" ? raw.release_date : null,
 		releaseYear: releaseYear(raw?.release_date),
 		artists: Array.isArray(raw?.artists) ? raw.artists.map(artistRef) : [],
-		totalTracks: num(raw?.total_tracks),
-		url: str(raw?.external_urls?.spotify, raw?.id ? `https://open.spotify.com/album/${raw.id}` : ""),
 	};
 }
 
@@ -94,8 +90,6 @@ export function track(raw: Raw, albumFallback?: AlbumRef): Track | null {
 				releaseDate: typeof raw.release_date === "string" ? raw.release_date : null,
 				releaseYear: releaseYear(raw.release_date),
 				artists: [],
-				totalTracks: null,
-				url: str(show.external_urls?.spotify),
 			},
 			trackNumber: null,
 			isLocal: false,
@@ -124,7 +118,7 @@ export function track(raw: Raw, albumFallback?: AlbumRef): Track | null {
 export function album(raw: Raw): Album {
 	const ref = albumRef(raw);
 	const tracks: Track[] = Array.isArray(raw?.tracks?.items) ? raw.tracks.items.map((t: Raw) => track(t, ref)).filter(isTrack) : [];
-	return { ...ref, label: typeof raw?.label === "string" ? raw.label : null, popularity: num(raw?.popularity), tracks };
+	return { ...ref, label: typeof raw?.label === "string" ? raw.label : null, tracks };
 }
 
 export function user(raw: Raw): User {
@@ -132,10 +126,6 @@ export function user(raw: Raw): User {
 		id: str(raw?.id),
 		displayName: str(raw?.display_name) || str(raw?.id, "Listener"),
 		images: images(raw?.images),
-		followers: num(raw?.followers?.total),
-		product: typeof raw?.product === "string" ? raw.product : null,
-		country: typeof raw?.country === "string" ? raw.country : null,
-		url: str(raw?.external_urls?.spotify),
 	};
 }
 
@@ -152,8 +142,6 @@ export function playlist(raw: Raw): Playlist {
 		collaborative: Boolean(raw?.collaborative),
 		trackCount: num(container?.total),
 		uri: str(raw?.uri),
-		url: str(raw?.external_urls?.spotify, raw?.id ? `https://open.spotify.com/playlist/${raw.id}` : ""),
-		snapshotId: str(raw?.snapshot_id),
 	};
 }
 
@@ -163,7 +151,6 @@ export function playlistItem(raw: Raw): PlaylistItem | null {
 	if (!t) return null;
 	return {
 		addedAt: typeof raw?.added_at === "string" ? raw.added_at : null,
-		addedBy: typeof raw?.added_by?.id === "string" ? raw.added_by.id : null,
 		track: t,
 	};
 }
@@ -171,11 +158,7 @@ export function playlistItem(raw: Raw): PlaylistItem | null {
 export function recentPlay(raw: Raw): RecentPlay | null {
 	const t = track(raw?.track);
 	if (!t || typeof raw?.played_at !== "string") return null;
-	return {
-		playedAt: raw.played_at,
-		track: t,
-		context: raw.context?.uri ? { type: str(raw.context.type), uri: str(raw.context.uri) } : null,
-	};
+	return { playedAt: raw.played_at, track: t };
 }
 
 export function device(raw: Raw): Device {
@@ -190,7 +173,7 @@ export function device(raw: Raw): Device {
 	};
 }
 
-export function playbackState(raw: Raw, fetchedAt = Date.now()): PlaybackState | null {
+export function playbackState(raw: Raw): PlaybackState | null {
 	if (!raw || typeof raw !== "object") return null;
 	const repeat: RepeatState = raw.repeat_state === "track" || raw.repeat_state === "context" ? raw.repeat_state : "off";
 	return {
@@ -201,16 +184,12 @@ export function playbackState(raw: Raw, fetchedAt = Date.now()): PlaybackState |
 		repeat,
 		item: track(raw.item),
 		context: raw.context?.uri ? { type: str(raw.context.type), uri: str(raw.context.uri) } : null,
-		fetchedAt,
-		actions: { disallows: raw.actions?.disallows ?? {} },
+		fetchedAt: Date.now(),
 	};
 }
 
 export function queue(raw: Raw): Queue {
-	return {
-		current: track(raw?.currently_playing),
-		upcoming: Array.isArray(raw?.queue) ? raw.queue.map((t: Raw) => track(t)).filter(isTrack) : [],
-	};
+	return { upcoming: Array.isArray(raw?.queue) ? raw.queue.map((t: Raw) => track(t)).filter(isTrack) : [] };
 }
 
 const ENTITY_MAP: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#x27;": "'", "&#39;": "'", "&lt;": "<", "&gt;": ">", "&#x2F;": "/" };

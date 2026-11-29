@@ -115,7 +115,6 @@ function snapshot(isPlaying: boolean, progressMs = 30_000): PlaybackState {
 		item: TRACK,
 		context: null,
 		fetchedAt: Date.now(),
-		actions: { disallows: {} },
 	};
 }
 

@@ -23,7 +23,6 @@ const { usePlayer } = await import("../player/store");
 function recent(ts: number, name: string, dur = 180_000): RecentPlay {
 	return {
 		playedAt: new Date(ts).toISOString(),
-		context: null,
 		track: {
 			id: name,
 			kind: "track",
@@ -34,7 +33,7 @@ function recent(ts: number, name: string, dur = 180_000): RecentPlay {
 			popularity: null,
 			previewUrl: null,
 			artists: [{ id: "a", name: "Artist", uri: "" }],
-			album: { id: "al", name: "Album", uri: "", images: [], albumType: "album", releaseDate: null, releaseYear: null, artists: [], totalTracks: null, url: "" },
+			album: { id: "al", name: "Album", uri: "", images: [], albumType: "album", releaseDate: null, releaseYear: null, artists: [] },
 			trackNumber: 1,
 			isLocal: false,
 			url: "",
@@ -178,7 +177,7 @@ describe("history concurrency", () => {
 });
 
 describe("player concurrency", () => {
-	const base = { device: null, isPlaying: true, progressMs: 1000, shuffle: false, repeat: "off" as const, item: null, context: null, fetchedAt: Date.now(), actions: { disallows: {} } };
+	const base = { device: null, isPlaying: true, progressMs: 1000, shuffle: false, repeat: "off" as const, item: null, context: null, fetchedAt: Date.now() };
 
 	it("a poll that started before a local change can't revert it", async () => {
 		usePlayer.getState().resetAll();

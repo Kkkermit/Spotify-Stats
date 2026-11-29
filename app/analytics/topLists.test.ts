@@ -15,13 +15,13 @@ const track = (id: string, opts: Omit<Partial<Track>, "album"> & { year?: number
 	popularity: opts.popularity ?? null,
 	previewUrl: null,
 	artists: [{ id: opts.artist ?? "a", name: opts.artist ?? "A", uri: "" }],
-	album: { id: opts.album ?? `al-${id}`, name: opts.album ?? `Album ${id}`, uri: "", images: [], albumType: "album", releaseDate: null, releaseYear: opts.year ?? null, artists: [], totalTracks: null, url: "" },
+	album: { id: opts.album ?? `al-${id}`, name: opts.album ?? `Album ${id}`, uri: "", images: [], albumType: "album", releaseDate: null, releaseYear: opts.year ?? null, artists: [] },
 	trackNumber: null,
 	isLocal: false,
 	url: "",
 });
 
-const artist = (id: string, genres: string[]): Artist => ({ id, name: id, uri: "", images: [], genres, followers: null, popularity: null, url: "" });
+const artist = (id: string, genres: string[]): Artist => ({ id, name: id, uri: "", images: [], genres, followers: null });
 
 describe("top-list insights", () => {
 	it("computes rank movement against a longer range", () => {

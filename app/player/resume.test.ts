@@ -27,7 +27,7 @@ function track(id: string, durationMs = 4 * MIN): Track {
 }
 
 function state(item: Track | null, progressMs: number, fetchedAt: number, isPlaying = true, context: string | null = "spotify:playlist:pl"): PlaybackState {
-	return { device: null, isPlaying, progressMs, shuffle: false, repeat: "off", item, context: context ? { type: "playlist", uri: context } : null, fetchedAt, actions: { disallows: {} } };
+	return { device: null, isPlaying, progressMs, shuffle: false, repeat: "off", item, context: context ? { type: "playlist", uri: context } : null, fetchedAt };
 }
 
 describe("where a song stopped", () => {

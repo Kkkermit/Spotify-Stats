@@ -135,7 +135,7 @@ describe("export parsing", () => {
 
 	it("knows plays saved from recently played aren't an imported history", () => {
 		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
-		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track, context: null }]).dataset;
+		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track }]).dataset;
 		expect(synced.ts.length).toBe(1);
 		expect(hasImportedHistory(synced)).toBe(false);
 		expect(hasImportedHistory(null)).toBe(false);
@@ -148,7 +148,7 @@ describe("export parsing", () => {
 
 	it("credits an export with the synced plays it upgrades", () => {
 		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
-		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track, context: null }]).dataset;
+		const synced = mergeRecentPlays(emptyDataset("me"), [{ playedAt: "2024-05-01T12:00:00Z", track }]).dataset;
 		const b = new DatasetBuilder(synced);
 		const results = [ingestRecords("Streaming_History_Audio_2024.json", [extended("2024-05-01T12:03:20Z", "Song A", "Band", 200_000), extended("2024-05-02T12:00:00Z", "Song B", "Band", 200_000)], b)];
 		expect(results[0]).toMatchObject({ added: 1, upgraded: 1, duplicates: 1 });
@@ -198,8 +198,8 @@ describe("dataset", () => {
 		const base = build([extended("2024-05-01T12:03:20Z", "Song A", "Band", 200_000)]);
 		const track = { id: "1", kind: "track", name: "Song A", uri: "spotify:track:SongA00000000000000000", durationMs: 200_000, artists: [{ id: "b", name: "Band", uri: "" }], album: { name: "Band LP" } } as unknown as Track;
 		const plays: RecentPlay[] = [
-			{ playedAt: "2024-05-01T12:00:00Z", track, context: null }, // same play, reported at start time
-			{ playedAt: "2024-05-01T13:00:00Z", track, context: null }, // a new play
+			{ playedAt: "2024-05-01T12:00:00Z", track }, // same play, reported at start time
+			{ playedAt: "2024-05-01T13:00:00Z", track }, // a new play
 		];
 		const { dataset, added } = mergeRecentPlays(base, plays);
 		expect(added).toBe(1);

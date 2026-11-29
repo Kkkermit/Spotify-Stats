@@ -333,9 +333,7 @@ describe("normalisers (Spotify 2026 shapes)", () => {
 		expect(t.popularity).toBeNull();
 		expect(t.album.releaseYear).toBe(1999);
 		expect(N.artist({ id: "a", name: "A" }).followers).toBeNull();
-		const u = N.user({ id: "u1", display_name: "U" });
-		expect(u.product).toBeNull();
-		expect(u.country).toBeNull();
+		expect(N.user({ id: "u1", display_name: "U" })).toEqual({ id: "u1", displayName: "U", images: [] });
 	});
 
 	it("reads playlist totals from `items` (new) and `tracks` (legacy)", () => {

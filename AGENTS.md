@@ -173,15 +173,18 @@ route-level error while navigation and the player keep working.
 
 - `spotify/client.ts` is a small `fetch` wrapper: bearer token, one forced refresh on 401,
   `Retry-After` on 429 (capped at 30 s, up to three retries), retries for network errors and 5xx
-  on GETs, and typed error codes (`premium_required`, `no_active_device`, `rate_limited`,
-  `restricted`, ...). `collectPages` follows `next` links and reports progress so long playlists
+  on GETs, a 20 s deadline per request (token requests too: one lost on a dropped connection would
+  otherwise stall every request waiting for it), and typed error codes (`premium_required`,
+  `no_active_device`, `rate_limited`, `restricted`, ...). `collectPages` follows `next` links and reports progress so long playlists
   render progressively. In demo mode every call is answered by `spotify/demo/api.ts` instead.
 - `spotify/endpoints.ts` has one function per endpoint and returns **domain types** via
   `spotify/normalize.ts`, which tolerates missing fields and both pre- and post-2026 response
   shapes. Components never read raw Spotify JSON.
 - `spotify/queries.ts` wraps endpoints in TanStack Query hooks. Keys are scoped by session
   (`demo` / `user`), queries are enabled only with a session, data is fresh for 5 minutes, there is
-  no refetch on focus, and 401/403/404 aren't retried.
+  no refetch on focus, and 401/403/404 aren't retried. Queries run even when the browser reports
+  being offline (`networkMode: "always"`: the demo needs no network, and a real request fails as
+  "You're offline" instead of waiting), and failed ones load again on reconnect.
 
 ### Demo mode
 
@@ -203,7 +206,9 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
 - **Store** (`history/store.ts`): the active account's dataset. `load()` returns the in-flight load;
   every write goes through `mutate()`, which serialises writes, applies them to the latest dataset
   and refuses to commit if the session changed; `reset()` bumps an epoch and terminates a running
-  import worker. If storage can't be read at all, saving stops rather than risk overwriting it.
+  import worker. If storage can't be read at all, saving stops rather than risk overwriting it. On
+  the web, a save is refused if another tab saved since (`HistoryChangedError`), and `mutate()`
+  starts again from what that tab saved, so a tab opened before an import can't undo it.
 - **Storage** (`history/storage.ts`): on the web (and for the demo everywhere) one IndexedDB record per
   account. On desktop, the SQLite database owned by Rust (`history/sqlite.ts` ↔
   `src-tauri/src/history.rs`): `history_load` returns the whole history as one binary blob
@@ -409,7 +414,9 @@ The code works around these; don't "fix" code that looks odd without checking th
   `useThing`. Other modules `camelCase.ts`. Tests beside the code as `*.test.ts(x)`; e2e specs
   `e2e/*.spec.ts`.
 - Zustand stores are `useX` hooks created with `create`; persisted ones use a `name` starting with
-  `ss.` (all `localStorage` keys do). IndexedDB: `spotify-stats` (history), `ss.lyrics` (lyrics).
+  `ss.` (all `localStorage` keys do), and stores holding the user's data or choices call
+  `followOtherTabs()` (`lib/storage.ts`) so two tabs never overwrite each other. IndexedDB:
+  `spotify-stats` (history), `ss.lyrics` (lyrics).
 - Rust: snake_case; commands named `<area>_<verb>` (`history_load`, `oauth_listen`).
 - File names must not differ only by case (checked by `scripts/filenames.test.ts`).
 - Use the product name **Statsify** in UI text. The crate (`spotify-stats`), the repository and
@@ -504,6 +511,9 @@ modules that need context are welcome.
     online).
   - `playlists.spec.ts`: instant playlists (demo, signed in, missing permission), per-song lyrics
     timing, dragging and keyboard-moving pins.
+  - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
+    storage, going offline and back, requests that never answer, quick full-screen toggling,
+    focus while a page's code is still downloading.
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI

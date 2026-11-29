@@ -15,6 +15,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { formatDuration } from "../lib/format";
+import { followOtherTabs } from "../lib/storage";
 import { toast } from "../lib/notify";
 import { useSettings } from "../settings/store";
 import { useAuth } from "../spotify/auth";
@@ -102,6 +103,7 @@ export const useResume = create<ResumeStore>()(
 		},
 	),
 );
+followOtherTabs(useResume);
 
 /**
  * What was played, and when, is listening history, and it isn't stored per account: it goes when

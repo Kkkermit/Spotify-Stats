@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { followOtherTabs } from "../lib/storage";
 import { usePlayer } from "../player/store";
 import { LYRICS_OFFSET_LIMIT_MS } from "../settings/store";
 import type { Track } from "../spotify/types";
@@ -60,6 +61,7 @@ export const useLyricsOffsets = create<Store>()(
 		},
 	),
 );
+followOtherTabs(useLyricsOffsets);
 
 /** The playing song's own timing (0 when it has none), and a setter for it. */
 export function useSongOffset(): { key: string | null; ms: number; set: (ms: number) => void } {

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { followOtherTabs } from "../lib/storage";
 
 const PLAYLIST_SORTS = ["position", "title", "artist", "album", "added", "duration"] as const;
 export type PlaylistSort = (typeof PLAYLIST_SORTS)[number];
@@ -49,6 +50,7 @@ const usePlaylistPrefs = create<Store>()(
 		},
 	),
 );
+followOtherTabs(usePlaylistPrefs);
 
 export function usePlaylistSort(id: string | undefined): { sort: PlaylistSort; desc: boolean; setSort: (sort: PlaylistSort) => void; setDesc: (desc: boolean) => void } {
 	const prefs = usePlaylistPrefs((s) => (id ? s.byId[id] : undefined));

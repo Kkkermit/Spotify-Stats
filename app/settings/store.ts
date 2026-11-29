@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { followOtherTabs } from "../lib/storage";
 import type { DesktopEffect } from "../lib/platform";
 import type { TimeRange } from "../spotify/types";
 import { ACCENT_IDS, DEFAULT_ACCENT_COLOR, normalizeHex, type AccentId } from "./accent";
@@ -158,6 +159,7 @@ export const useSettings = create<SettingsStore>()(
 		},
 	),
 );
+followOtherTabs(useSettings);
 
 export const THEMES: { id: ThemeId; label: string; description: string; swatch: [string, string, string] }[] = [
 	{ id: "midnight", label: "Midnight", description: "Soft black, easy on the eyes", swatch: ["#070707", "#1c1c1c", "#7ed957"] },

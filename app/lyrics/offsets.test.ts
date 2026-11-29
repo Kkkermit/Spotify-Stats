@@ -32,4 +32,12 @@ describe("per-song lyrics timing", () => {
 		await useLyricsOffsets.persist.rehydrate();
 		expect(store().byTrack).toEqual({ ok: { ms: 500, at: 1 } });
 	});
+
+	it("keeps a timing set in another tab when this tab sets one", () => {
+		const value = JSON.stringify({ state: { byTrack: { other: { ms: 400, at: 1 } } }, version: 1 });
+		localStorage.setItem("ss.lyrics-offsets", value);
+		window.dispatchEvent(new StorageEvent("storage", { key: "ss.lyrics-offsets", newValue: value }));
+		store().set("this", -200);
+		expect(Object.keys(store().byTrack).sort()).toEqual(["other", "this"]);
+	});
 });

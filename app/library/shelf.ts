@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { followOtherTabs } from "../lib/storage";
 import { useAuth } from "../spotify/auth";
 import { useMe } from "../spotify/queries";
 import type { Playlist } from "../spotify/types";
@@ -181,6 +182,7 @@ export const useShelfStore = create<Store>()(
 		},
 	),
 );
+followOtherTabs(useShelfStore);
 
 /** Which account's shelf to use: the demo's, the signed-in user's, or none yet. */
 function useShelfAccount(): string | null {

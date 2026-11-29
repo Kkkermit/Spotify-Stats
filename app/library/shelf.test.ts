@@ -71,3 +71,29 @@ describe("pins and folders", () => {
 		expect(sanitizeShelf("nonsense")).toEqual({ pins: [], folders: [], labels: {} });
 	});
 });
+
+describe("two tabs", () => {
+	beforeEach(() => useShelfStore.setState({ byAccount: {} }));
+
+	/** What another tab does: save its whole shelf, which this tab hears about as a storage event. */
+	function otherTabSaves(byAccount: Record<string, unknown>, version = 1) {
+		const value = JSON.stringify({ state: { byAccount }, version });
+		localStorage.setItem("ss.playlist-shelf", value);
+		window.dispatchEvent(new StorageEvent("storage", { key: "ss.playlist-shelf", newValue: value }));
+	}
+
+	it("a folder made in another tab survives a pin made in this one", () => {
+		otherTabSaves({ [A]: { pins: [], folders: [{ id: "f1", name: "From the other tab", playlists: [] }], labels: {} } });
+		store().togglePin(A, { kind: "playlist", id: "p1" }, { name: "P1" });
+		expect(shelf().folders.map((f) => f.name)).toEqual(["From the other tab"]);
+		expect(shelf().pins).toEqual([{ kind: "playlist", id: "p1" }]);
+		const saved = JSON.parse(localStorage.getItem("ss.playlist-shelf")!) as { state: { byAccount: Record<string, { folders: unknown[] }> } };
+		expect(saved.state.byAccount[A].folders).toHaveLength(1);
+	});
+
+	it("ignores a shelf saved by another version of the app", () => {
+		store().togglePin(A, { kind: "playlist", id: "mine" });
+		otherTabSaves({ [A]: { pins: [], folders: [], labels: {} } }, 99);
+		expect(shelf().pins).toEqual([{ kind: "playlist", id: "mine" }]);
+	});
+});

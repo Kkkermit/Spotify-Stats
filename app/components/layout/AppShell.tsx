@@ -19,6 +19,7 @@ import { MobileNav } from "./MobileNav";
 import { LiveAnnouncer, ShortcutsDialog, Toasts } from "./Overlays";
 import { EntitySheet } from "../history/EntitySheet";
 import { useResumePlayback } from "../../player/resume";
+import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { closeImmersive, openImmersive, toggleWindowFullscreen, useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
 import { IS_DESKTOP } from "../../lib/platform";
@@ -202,6 +203,7 @@ export function AppShell() {
 	useDesktopIntegration();
 	useShortcuts(() => setShortcutsOpen(true));
 	useResumePlayback();
+	useDevlogWatchers();
 	useRouteFocus(scrollRef);
 	useWindowFullscreenSync();
 	const immersive = useFullscreen((s) => s.view !== null);

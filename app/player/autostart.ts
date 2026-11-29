@@ -7,6 +7,7 @@
  * can move playback there and carry on. Rapid presses share one attempt, and Spotify is
  * started at most once every 30 seconds (it can take a while to come online).
  */
+import { devlog } from "../lib/devlog";
 import { IS_DESKTOP, launchSpotifyHidden } from "../lib/platform";
 import { useSettings } from "../settings/store";
 import { useAuth } from "../spotify/auth";
@@ -41,6 +42,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
 	if (Date.now() - lastLaunchAt >= AUTOSTART.cooldownMs) {
 		const launched = await launchSpotifyHidden();
+		devlog.info("autostart", launched.ok ? `Spotify start requested (${launched.via})` : `Couldn't start Spotify: ${launched.reason}`, launched);
 		if (!launched.ok) return launched.reason === "not_installed" ? { error: "not_installed" } : { error: "failed", message: launched.message };
 		lastLaunchAt = Date.now();
 	}
@@ -55,11 +57,13 @@ async function attempt(isCancelled: () => boolean): Promise<AutostartOutcome> {
 		if (isCancelled()) return { error: "cancelled" };
 		const device = devices.find((d) => isComputer(d));
 		if (device) {
+			devlog.info("autostart", `Spotify is online: ${device.name}`);
 			// It's running: if it goes away later, the next Play may start it again at once.
 			lastLaunchAt = 0;
 			return { device };
 		}
 	}
+	devlog.warn("autostart", "Spotify didn't come online in time");
 	return { error: "timeout" };
 }
 

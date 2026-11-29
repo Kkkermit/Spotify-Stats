@@ -72,6 +72,46 @@ The browser version of Statsify can't start apps on your PC. It can play in the 
 Spotify's protected audio needs a browser component (Widevine) that Windows' app WebView doesn't
 include, which is why it starts the Spotify app instead.
 
+## All time
+
+Spotify's own charts stop at a year. **Top charts → All time** adds up your whole listening history
+(your imported Spotify export plus the plays Statsify saves): your first and latest listen, streams,
+listening time, songs, artists, albums, days listened, longest streak and top genre, then your
+songs, artists or albums ranked any way you like, or your genres by listening time and your
+listening per year. **Streams** has an **All time** range too. Make it the default in **Settings →
+Stats & playback → Default time range**.
+
+Genres come from Spotify, which tags artists rather than songs: Statsify looks up your 50
+most-played artists (a few at a time, remembered on this PC), so the first visit can take a few
+seconds to fill in.
+
+## When something goes wrong: the developer log
+
+Right-click anywhere → **Developer log**, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd>.
+Error messages and error toasts also have a **Details** button that opens it. It shows, as they
+happen:
+
+- **Errors:** crashes, failed requests, warnings and error messages you were shown.
+- **Network:** every call to Spotify, the sign-in service and LRCLIB, with method, endpoint,
+  status, time taken, and the data sent and received (select an entry). Retries and rate limits
+  show as separate calls.
+- **Desktop:** calls into the desktop app (history database, Spotify start, tray).
+- **Events:** pages visited, playback changes, settings changes, history saves.
+- **Console:** everything the app writes to its console.
+- **System:** app version, platform, history and player state, settings: handy for bug reports
+  (**Copy system info**).
+
+Filter by endpoint, status or text; **Pause** to read without new entries arriving; **Export**
+saves the whole log as a JSON file you can attach to a bug report. The log lives in memory only
+(it starts empty each time) and is never sent anywhere. Access tokens, sign-in codes and other
+secrets are masked before anything is recorded.
+
+**Developer tools** (also <kbd>F12</kbd> in the desktop app) opens the real WebView inspector:
+elements, console, network and performance. In a browser, use the browser's own developer tools.
+
+Right-clicking in a text field keeps the normal menu (cut, copy, paste), and Shift + right-click
+always shows it.
+
 ## Other things you can do
 
 - **Streams:** how much you listened in the last 24 hours, week, month, 6 months, year or any dates.

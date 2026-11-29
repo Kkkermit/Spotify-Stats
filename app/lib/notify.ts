@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { log, openDevlog } from "./devlog";
 
 export type ToastTone = "info" | "success" | "error";
 
@@ -30,7 +31,11 @@ export const useToasts = create<ToastStore>()((set) => ({
 }));
 
 export function toast(title: string, options: { description?: string; tone?: ToastTone; action?: Toast["action"] } = {}): number {
-	return useToasts.getState().push({ title, description: options.description, tone: options.tone ?? "info", action: options.action });
+	const tone = options.tone ?? "info";
+	log({ kind: tone === "error" ? "error" : "event", source: "toast", message: options.description ? `${title}: ${options.description}` : title });
+	// Errors can be looked into: "Details" opens the developer log on its Errors tab.
+	const action = options.action ?? (tone === "error" ? { label: "Details", run: () => openDevlog("errors") } : undefined);
+	return useToasts.getState().push({ title, description: options.description, tone, action });
 }
 
 /** Polite screen-reader announcements (route changes, player actions). */

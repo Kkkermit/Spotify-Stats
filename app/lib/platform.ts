@@ -2,6 +2,7 @@
  * Thin bridge to the Tauri desktop shell. Every function degrades gracefully in a browser,
  * and the Tauri modules are imported lazily so the web bundle never pays for them.
  */
+import { log } from "./devlog";
 import { IS_DESKTOP } from "./env";
 import { toast } from "./notify";
 
@@ -42,9 +43,35 @@ export async function openExternal(url: string): Promise<boolean> {
 	}
 }
 
+/** Desktop-call arguments for the developer log: big payloads summarised, never copied whole. */
+function summarizeArgs(cmd: string, args?: Record<string, unknown>): unknown {
+	if (!args) return undefined;
+	if (cmd === "history_apply") {
+		const change = args.change as { replace?: boolean; insert?: unknown[]; delete?: unknown[]; meta?: { extras?: unknown } } | undefined;
+		return { owner: "(your account)", replace: change?.replace, insert: `${change?.insert?.length ?? 0} plays`, delete: `${change?.delete?.length ?? 0} plays`, podcastLog: change?.meta?.extras ? "included" : "unchanged" };
+	}
+	if ("owner" in args) return { ...args, owner: "(your account)" };
+	return args;
+}
+
+function summarizeResult(result: unknown): unknown {
+	if (result instanceof ArrayBuffer) return `[binary, ${result.byteLength} bytes]`;
+	if (ArrayBuffer.isView(result)) return `[binary, ${result.byteLength} bytes]`;
+	if (Array.isArray(result) && result.length > 20) return `[${result.length} items]`;
+	return result;
+}
+
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 	const core = await import("@tauri-apps/api/core");
-	return core.invoke<T>(cmd, args);
+	const started = performance.now();
+	try {
+		const result = await core.invoke<T>(cmd, args);
+		log({ kind: "ipc", source: "desktop", message: `${cmd} → ok`, method: cmd, status: "ok", ok: true, ms: Math.round(performance.now() - started), data: { args: summarizeArgs(cmd, args), result: summarizeResult(result) } });
+		return result;
+	} catch (err) {
+		log({ kind: "ipc", source: "desktop", message: `${cmd} → ${typeof err === "string" ? err : "error"}`, method: cmd, status: "error", ok: false, ms: Math.round(performance.now() - started), data: { args: summarizeArgs(cmd, args), error: err } });
+		throw err;
+	}
 }
 
 /** Call one of the desktop app's Rust commands. Rejects in the browser build. */

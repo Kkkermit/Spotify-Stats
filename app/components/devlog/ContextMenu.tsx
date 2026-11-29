@@ -1,0 +1,138 @@
+import { ArrowLeft, ArrowRight, Bug, ClipboardCopy, Keyboard, RotateCw, SquareTerminal } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "../../lib/cn";
+import { devlog, openDevlog } from "../../lib/devlog";
+import { IS_DESKTOP } from "../../lib/platform";
+import { toast } from "../../lib/notify";
+import { openDevTools } from "./devtools";
+
+interface Item {
+	label: string;
+	icon: ReactNode;
+	keys?: string;
+	run: () => void;
+	separatorBefore?: boolean;
+}
+
+/** Where the browser's own menu stays: text fields (cut, paste, spelling). */
+function wantsNativeMenu(target: EventTarget | null): boolean {
+	return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
+}
+
+/**
+ * The app's right-click menu: copy, back/forward, reload, and the developer log and tools.
+ * Shift + right-click (and right-clicking in a text field) shows the normal menu instead.
+ */
+export function ContextMenu() {
+	const [menu, setMenu] = useState<{ x: number; y: number; items: Item[] } | null>(null);
+	const boxRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const onContext = (e: MouseEvent) => {
+			if (e.shiftKey || wantsNativeMenu(e.target)) return;
+			e.preventDefault();
+			const selection = window.getSelection()?.toString() ?? "";
+			const items: Item[] = [
+				...(selection.trim()
+					? [{ label: "Copy", icon: <ClipboardCopy />, keys: "Ctrl C", run: () => void navigator.clipboard?.writeText(selection).then(() => toast("Copied", { tone: "success" })) }]
+					: []),
+				{ label: "Back", icon: <ArrowLeft />, keys: "Alt ←", run: () => history.back(), separatorBefore: Boolean(selection.trim()) },
+				{ label: "Forward", icon: <ArrowRight />, keys: "Alt →", run: () => history.forward() },
+				{ label: "Reload", icon: <RotateCw />, keys: "Ctrl R", run: () => location.reload() },
+				{ label: "Developer log", icon: <Bug />, keys: "Ctrl Shift L", run: () => openDevlog(), separatorBefore: true },
+				{ label: "Developer tools", icon: <SquareTerminal />, keys: IS_DESKTOP ? "F12" : undefined, run: openDevTools },
+				{ label: "Keyboard shortcuts", icon: <Keyboard />, keys: "?", run: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) },
+			];
+			setMenu({ x: e.clientX, y: e.clientY, items });
+		};
+		document.addEventListener("contextmenu", onContext);
+		return () => document.removeEventListener("contextmenu", onContext);
+	}, []);
+
+	// Close on any outside press, scroll, resize, Escape or the window losing focus.
+	useEffect(() => {
+		if (!menu) return;
+		const close = () => setMenu(null);
+		const onDown = (e: PointerEvent) => {
+			if (!boxRef.current?.contains(e.target as Node)) close();
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				close();
+			}
+		};
+		document.addEventListener("pointerdown", onDown, true);
+		document.addEventListener("keydown", onKey, true);
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("resize", close);
+		window.addEventListener("blur", close);
+		return () => {
+			document.removeEventListener("pointerdown", onDown, true);
+			document.removeEventListener("keydown", onKey, true);
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("resize", close);
+			window.removeEventListener("blur", close);
+		};
+	}, [menu]);
+
+	// Keep it on screen, then put focus on the first item for keyboard use.
+	useLayoutEffect(() => {
+		const box = boxRef.current;
+		if (!menu || !box) return;
+		const { width, height } = box.getBoundingClientRect();
+		box.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - width - 4))}px`;
+		box.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - height - 4))}px`;
+		box.style.visibility = "visible";
+		box.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+	}, [menu]);
+
+	if (!menu) return null;
+	const pick = (item: Item) => {
+		setMenu(null);
+		devlog.event("menu", `Right-click: ${item.label}`);
+		item.run();
+	};
+	const onKeyDown = (e: React.KeyboardEvent) => {
+		const items = [...(boxRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+		const i = items.indexOf(document.activeElement as HTMLButtonElement);
+		const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+		if (target !== undefined) {
+			e.preventDefault();
+			items[(target + items.length) % items.length]?.focus();
+		} else if (e.key === "Tab") {
+			e.preventDefault();
+			setMenu(null);
+		}
+	};
+
+	return createPortal(
+		<div
+			ref={boxRef}
+			role="menu"
+			aria-label="Menu"
+			onKeyDown={onKeyDown}
+			style={{ left: menu.x, top: menu.y, visibility: "hidden" }}
+			className="fixed z-[96] min-w-56 animate-[tip-in_120ms_var(--ease-out-expo)] rounded-xl border border-line-strong bg-surface-3 p-1 text-sm shadow-pop"
+		>
+			{menu.items.map((item) => (
+				<div key={item.label}>
+					{item.separatorBefore ? <div role="separator" className="my-1 h-px bg-line" /> : null}
+					<button
+						type="button"
+						role="menuitem"
+						onClick={() => pick(item)}
+						className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-fg outline-none hover:bg-surface-2 focus-visible:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted")}
+					>
+						<span aria-hidden>{item.icon}</span>
+						<span className="flex-1">{item.label}</span>
+						{item.keys ? <span className="text-xs text-subtle">{item.keys}</span> : null}
+					</button>
+				</div>
+			))}
+			{!IS_DESKTOP ? <p className="border-t border-line px-2.5 pt-1.5 pb-1 text-[11px] text-subtle">Shift + right-click for the browser's menu</p> : null}
+		</div>,
+		document.body,
+	);
+}

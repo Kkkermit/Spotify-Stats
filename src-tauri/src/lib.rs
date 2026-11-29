@@ -38,6 +38,13 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
     }
 }
 
+/// Open the WebView's developer tools (right-click → Developer tools, or F12). It only shows
+/// the user's own app to the user; nothing is exposed to anyone else.
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -51,6 +58,7 @@ pub fn run() {
         .manage(history::HistoryDb::new())
         .invoke_handler(tauri::generate_handler![
             app_info,
+            open_devtools,
             oauth::oauth_listen,
             oauth::oauth_cancel,
             tray::set_tray_tooltip,

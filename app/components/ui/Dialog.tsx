@@ -36,7 +36,11 @@ export function Dialog({
 	return (
 		<dialog
 			ref={ref}
-			onClose={onClose}
+			// The browser reports a close a moment later. If the dialog was opened again in the
+			// meantime (quick close and reopen), that late report must not close it again.
+			onClose={() => {
+				if (!ref.current?.open) onClose();
+			}}
 			onClick={(e) => {
 				if (e.target === ref.current) onClose();
 			}}

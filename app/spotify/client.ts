@@ -5,6 +5,7 @@
  * - Maps well-known player errors to typed codes the UI can explain.
  * - In demo mode every call is served by the local mock API instead of the network.
  */
+import { log } from "../lib/devlog";
 import { getAccessToken, isDemo } from "./auth";
 
 export const API_BASE = "https://api.spotify.com/v1";
@@ -70,7 +71,17 @@ export async function spotify<T = unknown>(path: string, options: RequestOptions
 
 	if (isDemo()) {
 		const { demoRequest } = await import("./demo/api");
-		return demoRequest<T>(fullPath, method, options.body);
+		// Demo answers never touch the network, so log them here for the developer log.
+		const started = performance.now();
+		try {
+			const result = await demoRequest<T>(fullPath, method, options.body);
+			log({ kind: "api", source: "spotify (demo)", message: `${method} ${fullPath} → 200`, method, url: fullPath, status: 200, ok: true, ms: Math.round(performance.now() - started), data: { request: { body: options.body }, response: { body: result } } });
+			return result;
+		} catch (err) {
+			const status = err instanceof SpotifyError ? err.status : "error";
+			log({ kind: "api", source: "spotify (demo)", message: `${method} ${fullPath} → ${status}`, method, url: fullPath, status, ok: false, ms: Math.round(performance.now() - started), data: { request: { body: options.body }, error: err } });
+			throw err;
+		}
 	}
 
 	let attempt = 0;

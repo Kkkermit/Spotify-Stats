@@ -16,7 +16,7 @@
 
 ## Features
 
-- **Stats:** top tracks, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes, release decades, explicit share and artist variety.
+- **Stats:** top tracks, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes, release decades, explicit share and artist variety, plus **All time**: everything since your first listen (streams, time, songs, artists, albums, days, streaks, genres), built from your listening history.
 - **Streams over any period:** how many streams, minutes, songs and artists in the last 24 hours, week, month, 6 months, year or any custom dates, with a chart, every play listed and CSV export. Rank your songs, artists or albums by most or fewest streams or minutes, first or last listened, or name, and filter by name.
 - **Details for everything you've played:** select any song, artist or album for its streams, time listened, rank, first and last listen, days played, skip rate, streams over time, top songs and albums, and recent plays, with its cover or artist photo.
 - **Your own history database:** every play is saved on your PC in a documented SQLite file ([docs/DATABASE.md](docs/DATABASE.md)): your imported Spotify history plus new plays recorded while the app is open or in the tray.
@@ -27,6 +27,7 @@
 - **Full screen:** a full-screen player with the album cover or the lyrics, over flowing, glossy waves in the colours of the song that's playing (<kbd>F</kbd>, then <kbd>L</kbd> / <kbd>C</kbd> to switch). The whole window can go full screen too (<kbd>F11</kbd> in the desktop app), with the same album colours behind the app; choose "Always" in Settings to keep them on.
 - **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), four green accents, interface size from 75 % to 150 % (<kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>), playlists that remember your sort, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
 - **Accessible and light:** WCAG 2.1 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
+- **Developer log:** right-click anywhere → **Developer log** (or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd>) for errors, console output, every API call (endpoint, status, timing, data), desktop calls, events and system info, with filtering and export. Tokens are masked. **Developer tools** opens the real WebView inspector in the desktop app (<kbd>F12</kbd>).
 - **Private:** no servers and no tracking. Your data stays on your computer. (Lyrics are looked up on LRCLIB by song title, artist, album and length; turn them off in Settings.)
 
 <p align="center">

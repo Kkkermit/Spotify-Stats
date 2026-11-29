@@ -1,6 +1,7 @@
-import { CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
+import { Bug, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { openDevlog } from "../../lib/devlog";
 import { errorMessage } from "../../lib/errors";
 import { Button } from "./Button";
 
@@ -83,11 +84,16 @@ export function ErrorState({ error, onRetry, className }: { error: unknown; onRe
 			</div>
 			<h3 className="text-lg font-bold">{title}</h3>
 			<p className="max-w-md text-sm leading-relaxed text-muted">{detail}</p>
-			{onRetry ? (
-				<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} onClick={onRetry}>
-					Try again
+			<div className="flex flex-wrap justify-center gap-2">
+				{onRetry ? (
+					<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} onClick={onRetry}>
+						Try again
+					</Button>
+				) : null}
+				<Button variant="ghost" size="sm" icon={<Bug aria-hidden className="size-4" />} onClick={() => openDevlog("errors")}>
+					Details
 				</Button>
-			) : null}
+			</div>
 		</div>
 	);
 }

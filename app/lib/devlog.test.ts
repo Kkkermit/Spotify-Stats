@@ -1,0 +1,114 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearDevlog, getDevlog, installDevlog, log, redactUrl, sanitize, useDevlogUI } from "./devlog";
+import { toast, useToasts } from "./notify";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("keeping secrets out", () => {
+	it("masks tokens, codes and verifiers in URLs", () => {
+		const u = redactUrl("http://127.0.0.1:43821/callback?code=AQDsecret&state=abc123&other=1");
+		expect(u).not.toMatch(/AQDsecret|abc123/);
+		expect(u).toContain("other=1");
+		expect(redactUrl("/v1/me/player?device_id=1")).toBe("/v1/me/player?device_id=1");
+	});
+
+	it("masks secret fields and bearer tokens anywhere in data", () => {
+		const out = sanitize({
+			access_token: "BQD123",
+			refresh_token: "AQB456",
+			nested: { code_verifier: "v", headers: { Authorization: "Bearer BQD123" } },
+			note: "Bearer abc.def",
+			list: [{ token: "x" }],
+		});
+		const text = JSON.stringify(out);
+		expect(text).not.toMatch(/BQD123|AQB456|abc\.def/);
+		expect(text).toContain("•••");
+		expect(sanitize(new URLSearchParams("grant_type=refresh_token&refresh_token=AQB&client_id=c"))).toEqual({ grant_type: "refresh_token", refresh_token: "•••", client_id: "c" });
+	});
+
+	it("keeps data small: long text, long lists, binary and loops are summarised", () => {
+		const loop: Record<string, unknown> = { name: "a" };
+		loop.self = loop;
+		const out = sanitize({ text: "x".repeat(5_000), list: Array.from({ length: 100 }, (_, i) => i), bin: new Uint8Array(2048), loop }) as Record<string, unknown>;
+		expect(String(out.text)).toMatch(/… \(5000 chars\)$/);
+		expect((out.list as unknown[]).length).toBe(26);
+		expect(out.bin).toBe("[Uint8Array, 2048 bytes]");
+		expect((out.loop as Record<string, unknown>).self).toBe("[circular]");
+	});
+});
+
+describe("the log", () => {
+	beforeEach(() => clearDevlog());
+
+	it("holds a bounded number of entries, oldest dropped first", () => {
+		for (let i = 0; i < 1_700; i++) log({ kind: "info", source: "test", message: `entry ${i}` });
+		const entries = getDevlog();
+		expect(entries.length).toBeLessThanOrEqual(1_500);
+		expect(entries.at(-1)?.message).toBe("entry 1699");
+	});
+
+	it("shrinks a huge payload but keeps its shape readable", () => {
+		log({ kind: "api", source: "test", message: "big", data: { items: Array.from({ length: 25 }, () => "y".repeat(590)) } });
+		const data = getDevlog().at(-1)?.data as { items: string[] };
+		expect(JSON.stringify(data).length).toBeLessThanOrEqual(8_000);
+		expect(data.items.length).toBeLessThan(25);
+		expect(data.items.at(-1)).toMatch(/more$/);
+		expect(data.items[0]).toMatch(/\(590 chars\)$/);
+	});
+});
+
+describe("capturing", () => {
+	const fetchMock = vi.fn<typeof fetch>();
+	beforeAll(() => {
+		window.fetch = fetchMock as unknown as typeof fetch;
+		installDevlog();
+	});
+	beforeEach(() => {
+		clearDevlog();
+		fetchMock.mockReset();
+	});
+
+	it("keeps console errors and warnings (they still print)", () => {
+		const spy = vi.spyOn(console, "error");
+		console.error("Something broke", new Error("boom"));
+		console.warn("Careful");
+		const [err, warn] = getDevlog().slice(-2);
+		expect(err).toMatchObject({ kind: "error", source: "console", message: "Something broke Error: boom" });
+		expect(warn).toMatchObject({ kind: "warn", message: "Careful" });
+		expect(spy).toHaveBeenCalled();
+	});
+
+	it("logs every request with status and timing, without the Authorization header", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ items: [1, 2], access_token: "BQDsecret" }), { status: 200, headers: { "content-type": "application/json" } }));
+		const res = await window.fetch("https://api.spotify.com/v1/me/top/tracks?limit=50", { headers: { Authorization: "Bearer BQDsecret" } });
+		expect((await res.json()).items).toEqual([1, 2]); // the caller's response is untouched
+		await flush();
+		const e = getDevlog().at(-1)!;
+		expect(e).toMatchObject({ kind: "api", source: "spotify", method: "GET", status: 200, ok: true });
+		expect(e.message).toBe("GET https://api.spotify.com/v1/me/top/tracks?limit=50 → 200");
+		expect(typeof e.ms).toBe("number");
+		expect(JSON.stringify(e)).not.toContain("BQDsecret");
+	});
+
+	it("masks the sign-in token request's form body and logs failures", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400, headers: { "content-type": "application/json" } }));
+		await window.fetch("https://accounts.spotify.com/api/token", { method: "POST", body: "grant_type=authorization_code&code=AQDcode&code_verifier=verif&client_id=c" });
+		await flush();
+		const e = getDevlog().at(-1)!;
+		expect(e).toMatchObject({ source: "spotify sign-in", status: 400, ok: false });
+		expect(JSON.stringify(e)).not.toMatch(/AQDcode|verif"/);
+
+		fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await expect(window.fetch("https://lrclib.net/api/get?track_name=x")).rejects.toThrow("Failed to fetch");
+		expect(getDevlog().at(-1)).toMatchObject({ kind: "api", source: "lrclib", status: "network error", ok: false });
+	});
+
+	it("error toasts offer Details, which opens the log on its Errors tab", () => {
+		toast("Couldn't save", { tone: "error" });
+		const t = useToasts.getState().toasts.at(-1)!;
+		expect(t.action?.label).toBe("Details");
+		t.action!.run();
+		expect(useDevlogUI.getState()).toMatchObject({ open: true, tab: "errors" });
+		expect(getDevlog().at(-1)).toMatchObject({ kind: "error", source: "toast", message: "Couldn't save" });
+	});
+});

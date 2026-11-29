@@ -1,5 +1,6 @@
-import { CircleAlert, House, RotateCcw, WifiOff } from "lucide-react";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Bug, CircleAlert, House, RotateCcw, WifiOff } from "lucide-react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
+import { devlog, openDevlog } from "../lib/devlog";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 
 function isChunkError(error: unknown): boolean {
@@ -30,6 +31,9 @@ function describe(error: unknown): { title: string; detail: string; chunk: boole
 /** Friendly, self-contained error screen (no data fetching, so it can't fail itself). */
 export function ErrorView({ error, fullScreen }: { error: unknown; fullScreen?: boolean }) {
 	const info = describe(error);
+	useEffect(() => {
+		if (!info.notFound) devlog.error("page", info.title, error);
+	}, [error, info.notFound, info.title]);
 	const message = error instanceof Error ? error.message : isRouteErrorResponse(error) ? `${error.status} ${error.statusText}` : String(error ?? "");
 	return (
 		<div role="alert" className={fullScreen ? "grid min-h-dvh place-items-center bg-canvas px-6 text-fg" : "grid min-h-[60vh] place-items-center px-6"}>
@@ -54,6 +58,15 @@ export function ErrorView({ error, fullScreen }: { error: unknown; fullScreen?: 
 					<a href="/" className="inline-flex h-11 items-center gap-2 rounded-full border border-line-strong px-5 text-sm font-semibold hover:bg-surface-2">
 						<House aria-hidden className="size-4" /> Go to overview
 					</a>
+					{!info.notFound ? (
+						<button
+							type="button"
+							onClick={() => openDevlog("errors")}
+							className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-muted hover:bg-surface-2 hover:text-fg"
+						>
+							<Bug aria-hidden className="size-4" /> Developer log
+						</button>
+					) : null}
 				</div>
 				{message && !info.notFound ? (
 					<details className="mt-2 w-full text-left text-xs text-subtle">

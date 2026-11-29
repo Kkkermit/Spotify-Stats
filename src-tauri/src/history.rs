@@ -5,12 +5,15 @@
 //!
 //! The UI holds history in memory as typed arrays for fast analytics. It loads them from here
 //! in one binary response, and saves by sending only the plays that changed.
+//!
+//! The commands run on a blocking worker thread, never the main thread: a first import of a
+//! few hundred thousand plays, or the VACUUM after erasing, would otherwise freeze the window.
 
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub const FILE_NAME: &str = "listening-history.sqlite3";
 /// Bumped when the schema changes; `migrate` upgrades older files in place.
@@ -107,28 +110,55 @@ pub struct Info {
     pub songs: u64,
 }
 
-fn open(path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+fn open(path: &Path) -> Result<Connection, String> {
+    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
     // WAL: fast appends, and a crash mid-write can't corrupt earlier history.
-    conn.pragma_update(None, "journal_mode", "WAL")?;
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "synchronous", "NORMAL")
+        .map_err(|e| e.to_string())?;
     migrate(&conn)?;
     Ok(conn)
 }
 
-fn migrate(conn: &Connection) -> rusqlite::Result<()> {
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    if version == 1 {
-        // v1 -> v2: per-account extras (podcast log).
-        conn.execute_batch("ALTER TABLE accounts ADD COLUMN extras TEXT NOT NULL DEFAULT '{}';")?;
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    } else if version < SCHEMA_VERSION {
-        conn.execute_batch(SCHEMA)?;
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut names = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    names.try_fold(false, |found, name| Ok(found || name? == column))
+}
+
+/// Create or upgrade the schema. One transaction, so a crash mid-upgrade leaves the old
+/// version intact; each step is also safe to repeat.
+fn migrate(conn: &Connection) -> Result<(), String> {
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    let version: i32 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if version > SCHEMA_VERSION {
+        // Written by a newer Statsify: writing to a schema this version doesn't know could
+        // damage it, so the UI is told and stops saving instead.
+        return Err(format!(
+            "This history file is from a newer version of Statsify (schema {version}). Update Statsify to use it."
+        ));
     }
-    Ok(())
+    if version == SCHEMA_VERSION {
+        return Ok(());
+    }
+    let step = || -> rusqlite::Result<()> {
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        // Creates whatever is missing (everything, for a new file).
+        tx.execute_batch(SCHEMA)?;
+        // v1 -> v2: per-account extras (podcast log).
+        if !has_column(&tx, "accounts", "extras")? {
+            tx.execute_batch("ALTER TABLE accounts ADD COLUMN extras TEXT NOT NULL DEFAULT '{}';")?;
+        }
+        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        tx.commit()
+    };
+    step().map_err(|e| e.to_string())
 }
 
 fn text(s: &str) -> String {
@@ -153,8 +183,8 @@ fn check_owner(owner: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_row(row: &Row) -> Result<(), String> {
-    let max_ts = (chrono_now() + 2 * 86_400_000) as f64;
+/// `max_ts`: the latest plausible end time (a little past now, for clock differences).
+fn check_row(row: &Row, max_ts: f64) -> Result<(), String> {
     if !row.0.is_finite() || row.0 < MIN_TS as f64 || row.0 > max_ts {
         return Err("A play has an impossible date.".into());
     }
@@ -164,7 +194,8 @@ fn check_row(row: &Row) -> Result<(), String> {
     Ok(())
 }
 
-fn chrono_now() -> i64 {
+/// Unix time in milliseconds.
+fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -242,8 +273,9 @@ pub fn apply(conn: &mut Connection, owner: &str, change: &Change) -> Result<u64,
     if change.insert.len() + change.delete.len() > MAX_ROWS {
         return Err("Too many plays in one save.".into());
     }
+    let max_ts = (now_ms() + 2 * 86_400_000) as f64;
     for row in change.insert.iter() {
-        check_row(row)?;
+        check_row(row, max_ts)?;
     }
     let sources = serde_json::to_string(&change.meta.sources).map_err(|e| e.to_string())?;
     if sources.len() > 100_000 {
@@ -324,6 +356,9 @@ pub fn apply(conn: &mut Connection, owner: &str, change: &Change) -> Result<u64,
                 ])
                 .map_err(|e| e.to_string())?;
         }
+    }
+    if change.replace || !change.delete.is_empty() {
+        drop_unused_songs(&tx)?;
     }
     let plays: u64 = tx
         .query_row(
@@ -497,6 +532,16 @@ pub fn load(conn: &Connection, owner: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Remove songs no play refers to any more (the schema promises every song has a play).
+fn drop_unused_songs(tx: &Transaction) -> Result<(), String> {
+    tx.execute(
+        "DELETE FROM songs WHERE id NOT IN (SELECT DISTINCT song_id FROM plays)",
+        [],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
 pub fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
     check_owner(owner)?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -504,11 +549,7 @@ pub fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM accounts WHERE owner = ?1", params![owner])
         .map_err(|e| e.to_string())?;
-    tx.execute(
-        "DELETE FROM songs WHERE id NOT IN (SELECT DISTINCT song_id FROM plays)",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
+    drop_unused_songs(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
     // Give the space back: erased history shouldn't linger in free pages.
     conn.execute_batch("VACUUM").map_err(|e| e.to_string())?;
@@ -525,33 +566,30 @@ pub fn counts(conn: &Connection) -> Result<(u64, u64), String> {
     Ok((plays as u64, songs as u64))
 }
 
-/// The open database, created on first use in the app's data folder.
-pub struct HistoryDb {
+#[derive(Default)]
+struct DbState {
     path: Mutex<Option<PathBuf>>,
     conn: Mutex<Option<Connection>>,
 }
 
+/// The open database, created on first use in the app's data folder. Cheap to clone (a shared
+/// handle), so a command can hand it to a worker thread.
+#[derive(Clone, Default)]
+pub struct HistoryDb(Arc<DbState>);
+
 impl HistoryDb {
     pub fn new() -> Self {
-        Self {
-            path: Mutex::new(None),
-            conn: Mutex::new(None),
-        }
+        Self::default()
     }
 
     pub fn set_path(&self, path: PathBuf) {
-        *self.path.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+        *self.0.path.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Connection) -> Result<T, String>) -> Result<T, String> {
-        let mut guard = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.0.conn.lock().unwrap_or_else(|e| e.into_inner());
         if guard.is_none() {
-            let path = self
-                .path
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone()
-                .ok_or("History storage isn't ready.")?;
+            let path = self.file().ok_or("History storage isn't ready.")?;
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)
                     .map_err(|e| format!("Couldn't create the history folder: {e}"))?;
@@ -563,54 +601,67 @@ impl HistoryDb {
     }
 
     fn file(&self) -> Option<PathBuf> {
-        self.path.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0
+            .path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
-}
 
-impl Default for HistoryDb {
-    fn default() -> Self {
-        Self::new()
+    /// Run `f` on a blocking worker thread with the open connection.
+    async fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Connection) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let db = self.clone();
+        tauri::async_runtime::spawn_blocking(move || db.with(f))
+            .await
+            .map_err(|e| format!("The history task failed: {e}"))?
     }
 }
 
 #[tauri::command]
-pub fn history_load(
+pub async fn history_load(
     db: tauri::State<'_, HistoryDb>,
     owner: String,
 ) -> Result<tauri::ipc::Response, String> {
-    db.with(|conn| load(conn, &owner))
+    db.run(move |conn| load(conn, &owner))
+        .await
         .map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
-pub fn history_apply(
+pub async fn history_apply(
     db: tauri::State<'_, HistoryDb>,
     owner: String,
     change: Change,
 ) -> Result<u64, String> {
-    db.with(|conn| apply(conn, &owner, &change))
+    db.run(move |conn| apply(conn, &owner, &change)).await
 }
 
 #[tauri::command]
-pub fn history_delete(db: tauri::State<'_, HistoryDb>, owner: String) -> Result<(), String> {
-    db.with(|conn| delete(conn, &owner))
+pub async fn history_delete(db: tauri::State<'_, HistoryDb>, owner: String) -> Result<(), String> {
+    db.run(move |conn| delete(conn, &owner)).await
 }
 
 #[tauri::command]
-pub fn history_info(db: tauri::State<'_, HistoryDb>) -> Result<Info, String> {
-    let (plays, songs) = db.with(|conn| counts(conn))?;
+pub async fn history_info(db: tauri::State<'_, HistoryDb>) -> Result<Info, String> {
     let path = db.file().unwrap_or_default();
-    let bytes = [path.clone(), path.with_extension("sqlite3-wal")]
-        .iter()
-        .filter_map(|p| std::fs::metadata(p).ok())
-        .map(|m| m.len())
-        .sum();
-    Ok(Info {
-        path: path.display().to_string(),
-        bytes,
-        plays,
-        songs,
+    db.run(move |conn| {
+        let (plays, songs) = counts(conn)?;
+        let bytes = [path.clone(), path.with_extension("sqlite3-wal")]
+            .iter()
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .sum();
+        Ok(Info {
+            path: path.display().to_string(),
+            bytes,
+            plays,
+            songs,
+        })
     })
+    .await
 }
 
 #[cfg(test)]
@@ -795,6 +846,63 @@ mod tests {
         assert_eq!(header["extras"], serde_json::json!({}));
         // Migrating again is a no-op.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn finishes_an_upgrade_that_was_interrupted() {
+        // A version 1 file that already has the extras column: what an older build could leave
+        // behind if it stopped between adding the column and recording the new version.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        migrate(&conn).unwrap();
+        let version: i32 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert!(has_column(&conn, "accounts", "extras").unwrap());
+    }
+
+    #[test]
+    fn refuses_a_file_from_a_newer_version() {
+        let conn = db();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .unwrap();
+        let err = migrate(&conn).unwrap_err();
+        assert!(err.contains("newer version of Statsify"), "{err}");
+        let version: i32 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION + 1, "the file is left alone");
+    }
+
+    #[test]
+    fn saves_that_remove_plays_also_remove_unused_songs() {
+        let mut conn = db();
+        apply(
+            &mut conn,
+            "me",
+            &change(true, vec![row(T0, "a", 0), row(T0 + 1, "b", 0)], vec![]),
+        )
+        .unwrap();
+        // A full rewrite without "a".
+        apply(
+            &mut conn,
+            "me",
+            &change(true, vec![row(T0 + 1, "b", 0), row(T0 + 2, "c", 0)], vec![]),
+        )
+        .unwrap();
+        assert_eq!(counts(&conn).unwrap(), (2, 2));
+        // An incremental save deleting the last play of "c".
+        apply(
+            &mut conn,
+            "me",
+            &change(false, vec![], vec![row(T0 + 2, "c", 0)]),
+        )
+        .unwrap();
+        assert_eq!(counts(&conn).unwrap(), (1, 1));
+        let (header, ..) = decode(&load(&conn, "me").unwrap());
+        assert_eq!(header["tracks"][0][0], "b");
     }
 
     #[test]

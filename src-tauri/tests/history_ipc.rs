@@ -2,7 +2,7 @@
 //! argument shapes the UI sends (`app/history/sqlite.ts`).
 
 use spotify_stats_lib::history::{self, HistoryDb};
-use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
 use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
 use tauri::webview::InvokeRequest;
 use tauri::WebviewWindowBuilder;
@@ -123,5 +123,53 @@ fn ui_saves_and_loads_history_through_ipc() {
     )
     .unwrap();
     assert!(matches!(gone, InvokeResponseBody::Raw(ref b) if b.is_empty()));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// In the app, IPC messages arrive on the main thread, and a plain (sync) command answers right
+/// there, freezing the window while it works. A first import or erasing history can take
+/// seconds, so every history command must answer from a worker thread instead.
+#[test]
+fn history_commands_answer_off_the_calling_thread() {
+    let dir = std::env::temp_dir().join(format!("ss-ipc-thread-{}", std::process::id()));
+    let db = HistoryDb::new();
+    db.set_path(dir.join(history::FILE_NAME));
+    let app = mock_builder()
+        .manage(db)
+        .invoke_handler(tauri::generate_handler![
+            history::history_load,
+            history::history_apply,
+            history::history_delete,
+            history::history_info
+        ])
+        .build(mock_context(noop_assets()))
+        .expect("app builds");
+    let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let caller = std::thread::current().id();
+    let calls = [
+        ("history_info", serde_json::json!({})),
+        ("history_load", serde_json::json!({ "owner": "me" })),
+        (
+            "history_apply",
+            serde_json::json!({ "owner": "me", "change": { "replace": true, "insert": [], "delete": [],
+                "meta": { "sources": [], "podcastMs": 0, "podcastPlays": 0, "updatedAt": 1 } } }),
+        ),
+        ("history_delete", serde_json::json!({ "owner": "me" })),
+    ];
+    for (cmd, body) in calls {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        webview.clone().on_message(
+            request(cmd, body),
+            Box::new(move |_webview, _cmd, response, _callback, _error| {
+                let ok = matches!(response, InvokeResponse::Ok(_));
+                tx.send((std::thread::current().id(), ok)).unwrap();
+            }),
+        );
+        let (answered_on, ok) = rx.recv().expect("the command answers");
+        assert!(ok, "{cmd} failed");
+        assert_ne!(answered_on, caller, "{cmd} ran on the calling thread");
+    }
     std::fs::remove_dir_all(&dir).ok();
 }

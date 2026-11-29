@@ -6,7 +6,7 @@
  * Albums are told apart by album and artist together, so two different "Greatest Hits"
  * stay separate.
  */
-import { FLAG, rangeIndices, UNKNOWN, type Dataset } from "../history/dataset";
+import { FLAG, rangeIndices, UNKNOWN, UNKNOWN_ALBUM, type Dataset } from "../history/dataset";
 import { autoBucket, bucketOfDay, dayStart, localDay, nextBucket, STREAM_MS, type Bucket, type Range } from "./history";
 
 export type EntityKind = "track" | "artist" | "album";
@@ -181,7 +181,7 @@ export function entityRows(ds: Dataset, kind: EntityKind, range: Range = {}): En
 			image: rep.i ?? null,
 		});
 	}
-	if (kind === "album") return out.filter((r) => r.name !== "Unknown album");
+	if (kind === "album") return out.filter((r) => r.name !== UNKNOWN_ALBUM);
 	return out;
 }
 
@@ -345,6 +345,9 @@ export function findEntity(ds: Dataset, kind: EntityKind, name: string, artist?:
 		return i >= 0 ? { kind: "artist", artist: i } : null;
 	}
 	const artistIdx = a ? ds.artists.findIndex((x) => x.toLowerCase() === a) : -1;
+	// An artist you've never played can't have a song or album in your history, even if
+	// another artist has one with the same name.
+	if (a && artistIdx < 0) return null;
 	if (kind === "album") {
 		const al = ds.albums.findIndex((x) => x.toLowerCase() === n);
 		if (al < 0) return null;

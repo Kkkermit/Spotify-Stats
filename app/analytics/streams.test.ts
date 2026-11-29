@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DatasetBuilder, emptyDataset } from "../history/dataset";
 import { bucketFor, fromDateInput, playsInWindow, previousWindow, resolveWindow, streamSeries, toDateInput, windowTotals } from "./streams";
 
@@ -73,6 +73,34 @@ describe("streamSeries", () => {
 
 	it("never produces a runaway number of buckets", () => {
 		expect(streamSeries(dataset([]), { from: 0, to: NOW }, "hour").length).toBeLessThanOrEqual(1_000);
+	});
+});
+
+describe("streamSeries across daylight-saving changes", () => {
+	// Node applies a changed TZ straight away.
+	beforeAll(() => {
+		vi.stubEnv("TZ", "Europe/London");
+	});
+	afterAll(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("keeps every hourly bar one hour long, including both 1 AMs when the clocks go back", () => {
+		// 26 October 2025: 02:00 BST becomes 01:00 GMT, so 1 AM happens twice.
+		const ds = dataset([
+			{ at: Date.UTC(2025, 9, 26, 0, 30), n: 1 },
+			{ at: Date.UTC(2025, 9, 26, 1, 30), n: 2 },
+		]);
+		const series = streamSeries(ds, { from: Date.UTC(2025, 9, 25, 12), to: Date.UTC(2025, 9, 26, 12) }, "hour");
+		expect(series).toHaveLength(24);
+		expect(series.every((p) => p.end - p.t === H)).toBe(true);
+		expect(series.filter((p) => new Date(p.t).getHours() === 1).map((p) => p.streams)).toEqual([1, 1]);
+	});
+
+	it("skips the hour that doesn't exist when the clocks go forward", () => {
+		const series = streamSeries(dataset([]), { from: Date.UTC(2025, 2, 29, 12), to: Date.UTC(2025, 2, 30, 12) }, "hour");
+		expect(series).toHaveLength(24);
+		expect(series.map((p) => new Date(p.t).getHours())).not.toContain(1);
 	});
 });
 

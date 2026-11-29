@@ -101,6 +101,12 @@ describe("detail view", () => {
 		expect(findTrack(ds, "spotify:track:unknown", "Three", "Beta")).toMatchObject({ kind: "track" });
 		expect(findTrack(ds, null, "Missing")).toBeNull();
 	});
+
+	it("never stands in another artist's song or album with the same name", () => {
+		expect(findTrack(ds, "spotify:track:unknown", "One", "Somebody Else")).toBeNull();
+		expect(findEntity(ds, "album", "Greatest Hits", "Somebody Else")).toBeNull();
+		expect(findEntity(ds, "album", "Greatest Hits", "beta")).toMatchObject({ kind: "album" });
+	});
 });
 
 describe("heatmap and calendar", () => {

@@ -100,17 +100,20 @@ export function bucketFor(w: Window): StreamBucket {
 	return "month";
 }
 
-function floorTo(t: number, bucket: StreamBucket): number {
+/** Start of the local hour, day, week (Monday) or month containing `t`. */
+function bucketStart(t: number, bucket: StreamBucket): number {
 	const d = new Date(t);
-	if (bucket === "hour") return new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()).getTime();
+	// Hours step on the instant: building a local clock time is ambiguous in the hour the clocks go back.
+	if (bucket === "hour") return t - ((d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds());
 	if (bucket === "day") return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 	if (bucket === "week") return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
 	return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
 }
 
-function after(t: number, bucket: StreamBucket): number {
+/** Start of the bucket after the one starting at `t`. */
+function nextBucketStart(t: number, bucket: StreamBucket): number {
+	if (bucket === "hour") return t + HOUR;
 	const d = new Date(t);
-	if (bucket === "hour") return new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime();
 	if (bucket === "day") return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 	if (bucket === "week") return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7).getTime();
 	return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
@@ -126,8 +129,8 @@ export interface StreamPoint {
 /** Streams and listening time per bucket across the whole window, empty buckets included. */
 export function streamSeries(ds: Dataset, w: Window, bucket: StreamBucket = bucketFor(w)): StreamPoint[] {
 	const out: StreamPoint[] = [];
-	for (let t = floorTo(w.from, bucket); t < w.to && out.length < 1_000; ) {
-		const end = after(t, bucket);
+	for (let t = bucketStart(w.from, bucket); t < w.to && out.length < 1_000; ) {
+		const end = nextBucketStart(t, bucket);
 		out.push({ t, end, streams: 0, ms: 0 });
 		t = end;
 	}

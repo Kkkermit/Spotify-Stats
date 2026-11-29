@@ -65,10 +65,36 @@ export async function loadDataset(owner: string): Promise<Dataset | null> {
 	return null;
 }
 
-/** Save `next`. `prev` is what storage held before (null if nothing), for incremental writes. */
+/** Another tab saved (or erased) this account's history after it was read here. */
+export class HistoryChangedError extends Error {
+	constructor() {
+		super("Listening history was changed in another tab.");
+		this.name = "HistoryChangedError";
+	}
+}
+
+/** Whether `stored` is still the history `prev` was read from (an unreadable record is fair game). */
+function unchangedSince(stored: unknown, prev: Dataset | null): boolean {
+	if (stored === undefined || stored === null) return prev === null;
+	if (!isValidDataset(stored)) return true;
+	return Boolean(prev && stored.updatedAt === prev.updatedAt && stored.ts.length === prev.ts.length);
+}
+
+/**
+ * Save `next`. `prev` is what storage held before (null if nothing), for incremental writes.
+ * In the browser every tab of the app keeps the whole history in memory and writes all of it, so
+ * the write is refused (HistoryChangedError) if storage no longer holds `prev`: otherwise a tab
+ * opened before an import would put back the history from before it on its next sync.
+ */
 export async function saveDataset(next: Dataset, prev: Dataset | null = null): Promise<void> {
-	if (usesDatabase(next.owner)) await sqliteSave(next, prev);
-	else await (await db()).put(STORE, next);
+	if (usesDatabase(next.owner)) {
+		await sqliteSave(next, prev);
+		return;
+	}
+	const tx = (await db()).transaction(STORE, "readwrite");
+	if (!unchangedSince(await tx.store.get(next.owner), prev)) throw new HistoryChangedError();
+	await tx.store.put(next);
+	await tx.done;
 }
 
 export async function deleteDataset(owner: string): Promise<void> {

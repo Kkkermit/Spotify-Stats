@@ -15,7 +15,7 @@ vi.mock("../spotify/endpoints", async (orig) => ({
 
 const ep = await import("../spotify/endpoints");
 const { DatasetBuilder, emptyDataset, FLAG } = await import("./dataset");
-const { loadDataset, saveDataset } = await import("./storage");
+const { deleteDataset, loadDataset, saveDataset } = await import("./storage");
 const { useHistory, mutate } = await import("./store");
 const { mergeRecentPlays, syncRecentPlays } = await import("./sync");
 const { usePlayer } = await import("../player/store");
@@ -106,6 +106,30 @@ describe("history concurrency", () => {
 		await expect(mutate("web", (base) => mergeRecentPlays(base, [recent(Date.now() - 60_000, "new")]).dataset)).rejects.toThrow(/can't be saved/);
 		get.mockRestore();
 		expect((await loadDataset("web"))?.ts.length).toBe(20);
+	});
+
+	it("a tab opened before an import in another tab doesn't undo it when it syncs", async () => {
+		await seed("tabs", 10);
+		await useHistory.getState().load("tabs");
+		// The other tab imports 500 plays into the same browser storage.
+		const before = (await loadDataset("tabs"))!;
+		const other = new DatasetBuilder(before);
+		for (let i = 0; i < 500; i++) other.add({ ts: Date.UTC(2022, 0, 1) + i * 600_000, ms: 200_000, track: `Old${i}`, artist: "X", album: "Y", uri: null, flags: 0, platform: null, country: null });
+		await saveDataset(other.finish(), before);
+
+		vi.mocked(ep.getRecentlyPlayed).mockResolvedValue([recent(Date.now() - 60_000, "fresh")]);
+		await syncRecentPlays("tabs");
+		expect((await loadDataset("tabs"))?.ts.length).toBe(511);
+		expect(useHistory.getState().dataset?.ts.length).toBe(511);
+	});
+
+	it("history erased in another tab stays erased when this tab syncs", async () => {
+		await seed("erased", 10);
+		await useHistory.getState().load("erased");
+		await deleteDataset("erased");
+		vi.mocked(ep.getRecentlyPlayed).mockResolvedValue([recent(Date.now() - 60_000, "fresh")]);
+		await syncRecentPlays("erased");
+		expect((await loadDataset("erased"))?.ts.length).toBe(1);
 	});
 
 	it("overlapping writes are applied in turn, not lost", async () => {

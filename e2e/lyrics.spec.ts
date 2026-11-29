@@ -70,8 +70,13 @@ test.describe("lyrics", () => {
 		] as const) {
 			expect(Math.abs(at - expected), `${label} lit at ${at}`).toBeLessThan(250);
 		}
-		// Words only ever move forward while playing.
-		await expect.poll(() => wordStates(page)).toBe("222");
+		// Words only ever move forward while playing: the line ends fully sung. That lasts one second
+		// (until the next line starts), so look every frame: an occasional poll on a busy machine
+		// can miss it.
+		await when(() => {
+			const words = document.querySelectorAll('.lyric-line[data-status="active"] [data-w]');
+			return words.length === 3 && [...words].every((w) => w.getAttribute("data-s") === "2");
+		});
 	});
 
 	test("a word that has just been sung keeps its colour as the next word starts", async ({ page }) => {

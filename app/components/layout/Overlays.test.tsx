@@ -1,0 +1,53 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { toast, useToasts } from "../../lib/notify";
+import { Toasts } from "./Overlays";
+
+afterEach(() => {
+	useToasts.getState().hold(false);
+	useToasts.setState({ toasts: [] });
+});
+
+/** Every live region (explicit or implied by the role) that holds this element. */
+function liveRegionsAround(el: Element): Element[] {
+	const out: Element[] = [];
+	for (let node: Element | null = el; node; node = node.parentElement) {
+		if (node.hasAttribute("aria-live") || ["status", "alert", "log"].includes(node.getAttribute("role") ?? ""))
+			out.push(node);
+	}
+	return out;
+}
+
+describe("Toasts", () => {
+	it("sit in exactly one live region, so each is read out once", () => {
+		render(<Toasts />);
+		act(() => {
+			toast("Saved");
+			toast("Couldn't save", { tone: "error" });
+		});
+		expect(liveRegionsAround(screen.getByText("Saved"))).toHaveLength(1);
+		const error = screen.getByText("Couldn't save");
+		expect(liveRegionsAround(error)).toHaveLength(1);
+		// Errors say so in words, not only with a red icon.
+		expect(error.closest("p")).toHaveTextContent("Error: Couldn't save");
+	});
+
+	it("hand keyboard focus to the next toast, or the page, when closed from inside", () => {
+		render(
+			<>
+				<main id="main" tabIndex={-1} />
+				<Toasts />
+			</>,
+		);
+		act(() => {
+			toast("First");
+			toast("Second");
+		});
+		const [first, second] = screen.getAllByRole("button", { name: "Dismiss notification" });
+		first.focus();
+		act(() => fireEvent.click(first));
+		expect(second).toHaveFocus();
+		act(() => fireEvent.click(second));
+		expect(document.getElementById("main")).toHaveFocus();
+	});
+});

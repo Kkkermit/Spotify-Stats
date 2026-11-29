@@ -13,11 +13,10 @@ function isTextField(el: Element | null): boolean {
 }
 
 /**
- * On navigation: scroll to the top, move focus to the page heading and announce the page.
- * A page that puts focus in a text field itself (Search) keeps it there; only the
- * announcement happens. So does a text field outside the page (the top bar's search): the
- * new page can take a moment to arrive (a lazy chunk on a slow connection), and someone who
- * pressed / or clicked into search meanwhile is typing there.
+ * On navigation: scroll to the top and move focus to the page heading, which screen readers
+ * read out. A page that puts focus in a text field itself (Search) keeps it there, and so does a
+ * text field outside the page (the top bar's search, focused while a slow page arrives); the page
+ * is announced instead.
  */
 export function useRouteFocus(scrollRef: RefObject<HTMLElement | null>): void {
 	const { pathname } = useLocation();
@@ -31,8 +30,11 @@ export function useRouteFocus(scrollRef: RefObject<HTMLElement | null>): void {
 		const id = window.setTimeout(() => {
 			const active = document.activeElement;
 			const typing = (isTypingTarget(active) && Boolean(scrollRef.current?.contains(active))) || isTextField(active);
-			if (!typing) document.querySelector<HTMLElement>("[data-page-heading]")?.focus({ preventScroll: true });
-			announce(document.title.replace(" · Statsify", ""));
+			const heading = typing ? null : document.querySelector<HTMLElement>("[data-page-heading]");
+			heading?.focus({ preventScroll: true });
+			// Screen readers read the heading as it takes focus; announcing the page as well would
+			// say it twice. The announcement is for when focus stays put (a text field, no heading).
+			if (document.activeElement !== heading) announce(document.title.replace(" · Statsify", ""));
 		}, SETTLE_MS);
 		return () => window.clearTimeout(id);
 	}, [pathname, scrollRef]);

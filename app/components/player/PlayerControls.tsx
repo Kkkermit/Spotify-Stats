@@ -45,7 +45,16 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 	const icon = size === "lg" ? "size-6" : "size-5";
 	return (
 		<div className="flex items-center justify-center gap-1 sm:gap-2">
-			<IconButton label={shuffle ? "Turn shuffle off" : "Turn shuffle on"} aria-pressed={shuffle} active={shuffle} size={btn} onClick={() => void p.toggleShuffle()} aria-keyshortcuts="S">
+			{/* Toggles keep their name and report on/off as pressed: "Turn shuffle off, pressed" says two things. */}
+			<IconButton
+				label="Shuffle"
+				data-tip={shuffle ? "Shuffle is on" : "Shuffle"}
+				aria-pressed={shuffle}
+				active={shuffle}
+				size={btn}
+				onClick={() => void p.toggleShuffle()}
+				aria-keyshortcuts="S"
+			>
 				<Shuffle aria-hidden className={icon} />
 			</IconButton>
 			<IconButton label="Previous" size={btn} onClick={() => void p.previous()} aria-keyshortcuts="Shift+ArrowLeft">
@@ -56,7 +65,10 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 				<SkipForward aria-hidden className={cn(icon, "fill-current")} />
 			</IconButton>
 			<IconButton
-				label={repeat === "off" ? "Turn repeat on" : repeat === "context" ? "Repeat one track" : "Turn repeat off"}
+				// Named for what is on, never for what the next press does: "Repeat one track, pressed"
+				// while the whole list repeats would mislead.
+				label={repeat === "track" ? "Repeat one track" : "Repeat"}
+				data-tip={repeat === "off" ? "Repeat" : repeat === "context" ? "Repeating all (again for one track)" : "Repeating this track"}
 				aria-pressed={repeat !== "off"}
 				active={repeat !== "off"}
 				size={btn}

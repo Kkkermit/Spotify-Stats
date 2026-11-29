@@ -17,7 +17,7 @@ export default function Album() {
 	const playContext = usePlayer((s) => s.playContext);
 	const al = album.data;
 	useDocumentTitle(al?.name ?? "Album");
-	if (album.isError) return <Page title="Album"><ErrorState error={album.error} onRetry={() => void album.refetch()} /></Page>;
+	if (album.isError) return <Page title="Album"><ErrorState pageHeading error={album.error} onRetry={() => void album.refetch()} /></Page>;
 	const total = al?.tracks.reduce((n, t) => n + t.durationMs, 0) ?? 0;
 
 	return (

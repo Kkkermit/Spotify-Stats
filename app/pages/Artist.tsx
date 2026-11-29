@@ -58,7 +58,7 @@ export default function Artist() {
 
 	const history = useMemo(() => (dataset && a ? artistHistory(dataset, a.name) : null), [dataset, a]);
 
-	if (artist.isError) return <Page title="Artist"><ErrorState error={artist.error} onRetry={() => void artist.refetch()} /></Page>;
+	if (artist.isError) return <Page title="Artist"><ErrorState pageHeading error={artist.error} onRetry={() => void artist.refetch()} /></Page>;
 
 	return (
 		<Page title={a?.name ?? "Artist"}>

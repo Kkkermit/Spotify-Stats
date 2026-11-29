@@ -24,6 +24,10 @@ test.describe("first run", () => {
 		await page.getByLabel("Client ID").fill("not-valid");
 		await page.getByRole("button", { name: "Save and sign in" }).click();
 		await expect(page.getByText(/doesn't look right/)).toBeVisible();
+		// Focus goes back to the field, which says it's invalid and why.
+		await expect(page.getByLabel("Client ID")).toBeFocused();
+		await expect(page.getByLabel("Client ID")).toHaveAttribute("aria-invalid", "true");
+		await expect(page.getByLabel("Client ID")).toHaveAccessibleDescription(/doesn't look right/);
 	});
 
 	test("demo mode opens the dashboard", async ({ page }) => {

@@ -75,14 +75,31 @@ export function EmptyState({
 	);
 }
 
-export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
+export function ErrorState({
+	error,
+	onRetry,
+	className,
+	pageHeading,
+}: {
+	error: unknown;
+	onRetry?: () => void;
+	className?: string;
+	/** The error is all the page shows: its title is the page's h1 (and takes focus on navigation). */
+	pageHeading?: boolean;
+}) {
 	const { title, detail } = errorMessage(error);
 	return (
 		<div role="alert" className={cn("flex flex-col items-center gap-3 px-6 py-12 text-center", className)}>
 			<div aria-hidden className="grid size-12 place-items-center rounded-2xl bg-danger/10 text-danger">
 				<CircleAlert className="size-6" />
 			</div>
-			<h3 className="text-lg font-bold">{title}</h3>
+			{pageHeading ? (
+				<h1 tabIndex={-1} data-page-heading className="text-lg font-bold outline-none">
+					{title}
+				</h1>
+			) : (
+				<h3 className="text-lg font-bold">{title}</h3>
+			)}
 			<p className="max-w-md text-sm leading-relaxed text-muted">{detail}</p>
 			<div className="flex flex-wrap justify-center gap-2">
 				{onRetry ? (

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAnnouncer } from "../../lib/notify";
 import { useRouteFocus } from "./useRouteFocus";
 
 function Shell() {
@@ -95,5 +96,24 @@ describe("useRouteFocus", () => {
 		fireEvent.click(screen.getByRole("link", { name: "Plain page" }));
 		act(() => vi.advanceTimersByTime(200));
 		expect(screen.getByRole("heading", { name: "Plain" })).toHaveFocus();
+	});
+
+	it("announces the page only when focus doesn't move to its heading, so it's never said twice", () => {
+		render(
+			<MemoryRouter>
+				<Shell />
+			</MemoryRouter>,
+		);
+		document.title = "Plain · Statsify";
+		act(() => useAnnouncer.setState({ message: "" }));
+		fireEvent.click(screen.getByRole("link", { name: "Plain page" }));
+		act(() => vi.advanceTimersByTime(200));
+		expect(screen.getByRole("heading", { name: "Plain" })).toHaveFocus();
+		expect(useAnnouncer.getState().message).toBe("");
+
+		document.title = "Search · Statsify";
+		fireEvent.click(screen.getByRole("link", { name: "Search page" }));
+		act(() => vi.advanceTimersByTime(200));
+		expect(useAnnouncer.getState().message).toBe("Search");
 	});
 });

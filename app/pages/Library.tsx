@@ -104,7 +104,7 @@ function FolderHeader({ folder, count, onRename, onDelete }: { folder: Folder; c
 				</p>
 			</div>
 			<div className="flex flex-wrap gap-2">
-				<Button variant="outline" size="sm" aria-pressed={pinned} icon={pinned ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />} onClick={() => togglePin({ kind: "folder", folder })}>
+				<Button variant="outline" size="sm" icon={pinned ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />} onClick={() => togglePin({ kind: "folder", folder })}>
 					{pinned ? "Unpin" : "Pin to sidebar"}
 				</Button>
 				<Button variant="ghost" size="sm" icon={<Pencil aria-hidden className="size-4" />} onClick={onRename}>

@@ -44,7 +44,11 @@ export default function Setup() {
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
 		setTouched(true);
-		if (!valid) return;
+		if (!valid) {
+			// Back to the field: screen readers then read it as invalid, with the message below it.
+			document.getElementById("client-id")?.focus();
+			return;
+		}
 		set("clientId", value.trim());
 		toast("Client ID saved", { tone: "success" });
 		beginLogin()

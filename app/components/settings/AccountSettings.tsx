@@ -19,12 +19,20 @@ function ClientIdForm() {
 	const clientId = useSettings((s) => s.clientId);
 	const set = useSettings((s) => s.set);
 	const [draft, setDraft] = useState(clientId);
+	const [invalid, setInvalid] = useState(false);
 	return (
 		<form
 			className="py-4"
 			onSubmit={(e) => {
 				e.preventDefault();
-				if (!isValidClientId(draft)) return toast("That Client ID doesn't look right", { tone: "error", description: "It should be 32 letters and numbers." });
+				if (!isValidClientId(draft)) {
+					// Said next to the field (and read with it as focus returns there), not only in a
+					// toast that goes away.
+					setInvalid(true);
+					document.getElementById("settings-client-id")?.focus();
+					return;
+				}
+				setInvalid(false);
 				set("clientId", draft.trim());
 				toast("Client ID saved", { tone: "success" });
 			}}
@@ -46,13 +54,20 @@ function ClientIdForm() {
 						spellCheck={false}
 						autoComplete="off"
 						placeholder="32-character Client ID"
-						className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm focus:border-fg focus:outline-none"
+						aria-invalid={invalid || undefined}
+						aria-describedby={invalid ? "settings-client-id-error" : undefined}
+						className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm focus:border-fg focus:outline-none aria-invalid:border-danger"
 					/>
 				</div>
 				<Button type="submit" variant="outline">
 					Save
 				</Button>
 			</div>
+			{invalid ? (
+				<p id="settings-client-id-error" className="mt-2 text-sm text-danger">
+					That Client ID doesn't look right. It should be 32 letters and numbers.
+				</p>
+			) : null}
 		</form>
 	);
 }

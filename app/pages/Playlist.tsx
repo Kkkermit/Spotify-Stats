@@ -91,7 +91,7 @@ function PlaylistView({ id }: { id: string | undefined }) {
 	const p = playlist.data;
 	const pinned = p ? shelf.isPinned({ kind: "playlist", id: p.id }) : false;
 
-	if (playlist.isError) return <Page title="Playlist"><ErrorState error={playlist.error} onRetry={() => void playlist.refetch()} /></Page>;
+	if (playlist.isError) return <Page title="Playlist"><ErrorState pageHeading error={playlist.error} onRetry={() => void playlist.refetch()} /></Page>;
 
 	const playFrom = (startUri?: string) => {
 		if (p && sort === "position" && !desc && !query) void playContext(p.uri, { offsetUri: startUri });
@@ -143,7 +143,6 @@ function PlaylistView({ id }: { id: string | undefined }) {
 					<>
 						<Button
 							variant="ghost"
-							aria-pressed={pinned}
 							icon={pinned ? <PinOff aria-hidden className="size-4" /> : <Pin aria-hidden className="size-4" />}
 							onClick={() => togglePin({ kind: "playlist", playlist: p })}
 						>
@@ -175,7 +174,7 @@ function PlaylistView({ id }: { id: string | undefined }) {
 					<button
 						type="button"
 						onClick={() => setDesc(!desc)}
-						aria-label={desc ? "Sort descending" : "Sort ascending"}
+						aria-label="Sort descending"
 						aria-pressed={desc}
 						data-tip={desc ? "Descending" : "Ascending"}
 						className={cn("grid size-10 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:text-fg", desc && "text-fg")}

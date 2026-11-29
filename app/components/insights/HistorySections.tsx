@@ -65,7 +65,11 @@ export function SummarySection({ s }: { s: H.Summary }) {
 export function ChartsSection({ data, now }: { data: HistoryInsightsData; now: number }) {
 	const calendar = data.calendar;
 	return (
-		<div className="mt-8 grid gap-6">
+		<section aria-labelledby="charts-heading" className="mt-8 grid gap-6">
+			{/* The charts' own headings are h3; this keeps the outline from jumping from the page's h1. */}
+			<h2 id="charts-heading" className="sr-only">
+				Listening patterns
+			</h2>
 			<ChartFrame
 				title="Listening over time"
 				description={`Listening time per ${data.bucket}`}
@@ -113,7 +117,7 @@ export function ChartsSection({ data, now }: { data: HistoryInsightsData; now: n
 					<CalendarHeatmap days={calendar} label="Listening calendar" now={now} />
 				</ChartFrame>
 			) : null}
-		</div>
+		</section>
 	);
 }
 

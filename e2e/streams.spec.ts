@@ -36,7 +36,7 @@ test.describe("streams (demo history)", () => {
 			const n = await page.getByRole("region", { name: /^Streams · / }).locator("tbody tr").count();
 			expect(n, label).toBeGreaterThanOrEqual(rows[0]);
 			expect(n, label).toBeLessThanOrEqual(rows[1]);
-			await page.getByRole("region", { name: /^Streams · / }).getByRole("button", { name: "Chart" }).click();
+			await page.getByRole("region", { name: /^Streams · / }).getByRole("button", { name: "Table", pressed: true }).click();
 		}
 		// Longer windows never hold fewer streams.
 		expect(counts["24 hours"]).toBeLessThanOrEqual(counts["1 week"]);

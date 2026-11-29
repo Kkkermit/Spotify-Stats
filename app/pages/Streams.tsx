@@ -114,7 +114,6 @@ function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; windo
 									image: play.image,
 									name: play.name,
 								}}
-								className="size-10 rounded-md"
 							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-sm font-semibold text-fg">{play.name}</p>

@@ -3,7 +3,9 @@
 
 /*
  * Design tokens: every colour is a role, defined per theme on <html data-theme>. Contrast pairs
- * were measured (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface. Accent tokens
+ * were measured (WCAG): muted text >= 7:1, subtle text >= 4.5:1 on every surface; a slider's
+ * empty track (--track) >= 3:1 against the panels it sits on and against its filled part, so a
+ * slider at zero is still visible. Accent tokens
  * (accent, its text, ink, charts, heatmap) are computed for any colour by settings/accent.ts,
  * which checks them against each theme's surfaces: accent text >= 4.5:1, ink on accent >= 4.5:1,
  * charts >= 3:1.
@@ -131,6 +133,7 @@
 	--chart-1: #58b23f;
 	--chart-muted: #3a3a3a;
 	--chart-grid: #2a2a2a;
+	--track: #6b6b6b;
 	--heat-0: #17211a;
 	--heat-1: #1d4a22;
 	--heat-2: #2b6b2b;
@@ -164,6 +167,7 @@
 	--text-subtle: #8fa394;
 	--chart-muted: #2c4031;
 	--chart-grid: #1f3324;
+	--track: #6b7a6e;
 	--heat-0: #142619;
 	--scrim: 8 18 11;
 }
@@ -183,6 +187,7 @@
 	--chart-1: #3f9a2a;
 	--chart-muted: #d5dbd1;
 	--chart-grid: #e7ebe4;
+	--track: #7d857b;
 	--heat-0: #eef4ea;
 	--heat-1: #c9ebb5;
 	--heat-2: #9ad97a;
@@ -206,6 +211,7 @@
 	--chart-1: #9dff70;
 	--chart-muted: #5a5a5a;
 	--chart-grid: #444444;
+	--track: #8a8a8a;
 	--scrim: 0 0 0;
 }
 
@@ -390,11 +396,11 @@
 	.range::-webkit-slider-runnable-track {
 		height: 4px;
 		border-radius: 999px;
-		background: linear-gradient(to right, var(--text) var(--fill), var(--surface-3) var(--fill));
+		background: linear-gradient(to right, var(--text) var(--fill), var(--track) var(--fill));
 	}
 	.range:hover::-webkit-slider-runnable-track,
 	.range:focus-visible::-webkit-slider-runnable-track {
-		background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+		background: linear-gradient(to right, var(--accent) var(--fill), var(--track) var(--fill));
 	}
 	.range::-webkit-slider-thumb {
 		-webkit-appearance: none;
@@ -421,7 +427,7 @@
 	.range::-moz-range-track {
 		height: 4px;
 		border-radius: 999px;
-		background: var(--surface-3);
+		background: var(--track);
 	}
 	.range::-moz-range-progress {
 		height: 4px;

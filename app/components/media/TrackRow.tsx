@@ -149,7 +149,8 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 							<span className="truncate">{track.name}</span>
 						)}
 					</p>
-					<p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+					{/* The gap gives the title and the artist links the 24 px target spacing of WCAG 2.5.8. */}
+					<p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-muted">
 						{track.explicit ? <ExplicitBadge /> : null}
 						<ArtistLinks track={track} />
 					</p>
@@ -174,7 +175,9 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 				</div>
 			) : null}
 
-			<div role="cell" className="flex items-center justify-end gap-1">
+			{/* Positioned, so it stacks above artist names cut off by the narrow column next to it:
+			    the ⋯ button keeps its whole target. */}
+			<div role="cell" className="relative flex items-center justify-end gap-1">
 				{popularity && track.popularity != null ? (
 					<span className="mr-2 hidden w-16 @xl:block" data-tip={`Popularity ${track.popularity}/100`}>
 						<span className="sr-only">Popularity {track.popularity} out of 100</span>

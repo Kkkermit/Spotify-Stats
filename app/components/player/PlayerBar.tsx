@@ -133,7 +133,8 @@ export function PlayerBar() {
 										{track.name}
 									</Link>
 								</p>
-								<p className="truncate text-xs text-muted">
+								{/* The gap gives the title and the artist links the 24 px target spacing of WCAG 2.5.8. */}
+								<p className="mt-2 truncate text-xs text-muted">
 									<ArtistLinks track={track} />
 								</p>
 							</div>

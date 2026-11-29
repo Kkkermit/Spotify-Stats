@@ -58,26 +58,52 @@ async function readWindowFullscreen(): Promise<boolean> {
 	return Boolean(document.fullscreenElement);
 }
 
-/** Make the window full screen (or not). Resolves to whether it now is. */
-export async function setWindowFullscreen(on: boolean): Promise<boolean> {
-	try {
-		if (IS_DESKTOP) {
-			await (await desktopWindow()).setFullscreen(on);
-		} else if (on && !document.fullscreenElement) {
-			await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
-		} else if (!on && document.fullscreenElement) {
-			await document.exitFullscreen?.();
+/**
+ * Changes to the window's full screen, one at a time, and where the latest one asked to take it.
+ * Going full screen takes a moment, and someone pressing F quickly asks again before it's done:
+ * deciding from the state the window was in would leave the player open in a normal window, or
+ * the window full screen with the player closed.
+ */
+let transitions: Promise<unknown> = Promise.resolve();
+let queued = 0;
+let heading = false;
+
+/** Whether the window is, or is about to be, full screen. */
+function fullscreenSoon(): boolean {
+	return queued > 0 ? heading : useFullscreen.getState().windowFullscreen;
+}
+
+async function applyWindowFullscreen(on: boolean): Promise<boolean> {
+	// Asked again since (pressed twice quickly, say): only the latest request is carried out.
+	if (on === heading) {
+		try {
+			if (IS_DESKTOP) {
+				await (await desktopWindow()).setFullscreen(on);
+			} else if (on && !document.fullscreenElement) {
+				await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+			} else if (!on && document.fullscreenElement) {
+				await document.exitFullscreen?.();
+			}
+		} catch {
+			// Refused (no user gesture, or not supported): the views still work inside the window.
 		}
-	} catch {
-		// Refused (no user gesture, or not supported): the views still work inside the window.
 	}
 	const now = await readWindowFullscreen();
 	useFullscreen.setState({ windowFullscreen: now });
 	return now;
 }
 
+/** Make the window full screen (or not). Resolves to whether it now is. */
+export function setWindowFullscreen(on: boolean): Promise<boolean> {
+	heading = on;
+	queued++;
+	const run = transitions.then(() => applyWindowFullscreen(on)).finally(() => queued--);
+	transitions = run.catch(() => undefined);
+	return run;
+}
+
 export function toggleWindowFullscreen(): Promise<boolean> {
-	return setWindowFullscreen(!useFullscreen.getState().windowFullscreen);
+	return setWindowFullscreen(!fullscreenSoon());
 }
 
 let returnFocus: HTMLElement | null = null;
@@ -93,7 +119,8 @@ export async function openImmersive(view?: ImmersiveView): Promise<void> {
 	if (!useFullscreen.getState().view && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
 	const last = rememberedView();
 	const chosen = !view ? last : last === "both" ? "both" : view;
-	const { windowFullscreen: wasFullscreen, view: current, enteredForView } = useFullscreen.getState();
+	const { view: current, enteredForView } = useFullscreen.getState();
+	const wasFullscreen = fullscreenSoon();
 	useFullscreen.setState({ view: chosen, enteredForView: current ? enteredForView : !wasFullscreen });
 	if (!wasFullscreen) await setWindowFullscreen(true);
 }

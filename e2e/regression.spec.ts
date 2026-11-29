@@ -116,6 +116,34 @@ test("a page that couldn't load while offline loads by itself when the connectio
 	await expect(page.getByRole("alert").filter({ hasText: "You're offline" })).toHaveCount(0);
 });
 
+test("pressing F quickly never leaves the window full screen with the player closed", async ({ page, isMobile }) => {
+	test.skip(isMobile, "Keyboard shortcuts are for physical keyboards");
+	const errors = trackErrors(page);
+	await seedDemo(page);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	const windowFullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+	const player = page.getByRole("dialog", { name: /^Full-screen/ });
+	// Open and close before the window has finished going full screen.
+	await page.locator("body").press("f");
+	await page.keyboard.press("f");
+	await expect(player).toHaveCount(0);
+	await expect.poll(windowFullscreen).toBe(false);
+	// Open, then close and open again quickly: open, and full screen.
+	await page.keyboard.press("f");
+	await expect(player).toBeVisible();
+	await expect.poll(windowFullscreen).toBe(true);
+	await page.keyboard.press("f");
+	await page.keyboard.press("f");
+	await expect(player).toBeVisible();
+	await page.waitForTimeout(500);
+	expect(await windowFullscreen()).toBe(true);
+	await page.keyboard.press("Escape");
+	await expect(player).toHaveCount(0);
+	await expect.poll(windowFullscreen).toBe(false);
+	expect(errors).toEqual([]);
+});
+
 test("a token refresh lost on a dropped connection doesn't freeze the app", async ({ page }) => {
 	await mockSpotify(page, { expired: true });
 	let refreshes = 0;

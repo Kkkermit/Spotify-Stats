@@ -399,11 +399,10 @@ fn starts_the_user_flatpak_from_home() {
     assert!(reaped_within(started.pid, Duration::from_secs(10)));
 }
 
-/// BUG: a folder (or a file without the execute bit) named `spotify` in an earlier PATH
-/// entry counts as installed, so the command tries to run it, fails with "Permission denied"
-/// and never looks further, although a real `spotify` is later on the PATH. A shell, `which`
-/// and execvp all skip such entries. Plausible in practice: Spotify's tarball unpacked into
-/// `~/bin/spotify/`, or `~/.local/bin` holding a non-executable leftover.
+/// A folder (or a file without the execute bit) named `spotify` in an earlier PATH entry is
+/// skipped, as a shell, `which` and execvp skip it, so the real `spotify` later on the PATH is
+/// started. Plausible in practice: Spotify's tarball unpacked into `~/bin/spotify/`, or
+/// `~/.local/bin` holding a non-executable leftover.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_folder_or_plain_file_named_spotify_does_not_hide_the_real_one() {
@@ -456,10 +455,9 @@ fn an_install_that_cannot_start_is_a_failed_message() {
     }
 }
 
-/// HARDENING: on Linux Spotify stays in Statsify's process group, so Ctrl+C in the terminal
-/// running `tauri dev` (SIGINT to the foreground group) or closing that terminal (SIGHUP to
-/// its jobs) also kills the Spotify that Statsify started. `CommandExt::process_group(0)`
-/// gives it its own group.
+/// Spotify gets its own process group (`CommandExt::process_group(0)`). In Statsify's group,
+/// Ctrl+C in the terminal running `tauri dev` (SIGINT to the foreground group) or closing that
+/// terminal (SIGHUP to its jobs) would also kill the Spotify that Statsify started.
 #[cfg(target_os = "linux")]
 #[test]
 fn spotify_gets_its_own_process_group() {
@@ -480,11 +478,11 @@ fn spotify_gets_its_own_process_group() {
     );
 }
 
-/// LIKELY BUG: in the AppImage build, Statsify runs with variables the AppImage's GTK hook
-/// set for Statsify's own bundled GTK (GTK_PATH, GIO_EXTRA_MODULES pointing into the
-/// AppImage mount, GDK_BACKEND=x11, ...). `spawn` passes them all on, so a deb/tarball
-/// Spotify loads modules from Statsify's AppImage (which also disappear when Statsify
-/// quits). Here the variables are simulated; the fake Spotify reports what it received.
+/// In the AppImage build, Statsify runs with variables the AppImage's GTK hook set for
+/// Statsify's own bundled GTK (GTK_PATH, GIO_EXTRA_MODULES pointing into the AppImage mount,
+/// GDK_BACKEND=x11, ...). Passed on, a deb/tarball Spotify would load modules from Statsify's
+/// AppImage (which also disappear when Statsify quits), so `spawn` removes them. Here the
+/// variables are simulated; the fake Spotify reports what it received.
 #[cfg(target_os = "linux")]
 #[test]
 fn appimage_environment_does_not_leak_into_spotify() {

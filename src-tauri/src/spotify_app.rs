@@ -197,7 +197,11 @@ fn spotify_running() -> bool {
     use std::os::windows::process::CommandExt;
     // CREATE_NO_WINDOW: tasklist is a console program; without it a console would flash.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    // A relative value would run a tasklist.exe from the working folder.
+    let root = std::env::var("SystemRoot")
+        .ok()
+        .filter(|r| Path::new(r).is_absolute())
+        .unwrap_or_else(|| r"C:\Windows".into());
     Command::new(Path::new(&root).join("System32").join("tasklist.exe"))
         .args(["/FI", "IMAGENAME eq Spotify.exe", "/NH", "/FO", "CSV"])
         .creation_flags(CREATE_NO_WINDOW)
@@ -270,10 +274,17 @@ fn installed(p: &Path) -> bool {
     p.exists()
 }
 
-/// Start Spotify hidden. Ok(which install) or Err("not_installed") / Err(reason).
-/// Async, so the file checks and the process start never block the main (UI) thread.
-#[tauri::command(async)]
-pub fn spotify_launch_hidden() -> Result<String, String> {
+/// Start Spotify hidden. Ok(which install, or "running") or Err("not_installed") / Err(reason).
+/// The checks wait on child processes (tasklist, pgrep, open), so they run on a blocking
+/// worker thread, never the main (UI) thread.
+#[tauri::command]
+pub async fn spotify_launch_hidden() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(launch_hidden)
+        .await
+        .map_err(|e| format!("Couldn't start Spotify: {e}"))?
+}
+
+fn launch_hidden() -> Result<String, String> {
     if spotify_running() {
         return Ok("running".into());
     }

@@ -1,10 +1,10 @@
 //! Edge cases for `spotify_app::plan`, the pure part of "start Spotify hidden": which program
 //! it picks for an environment and a set of existing files, and which paths it probes.
 //!
-//! `plan` uses the host's path rules (`std::env::split_paths`, `Path::is_absolute`,
-//! `Path::join`), so the Linux PATH cases are only meaningful on a Unix host; they are
-//! `#[cfg(unix)]`. The Windows and macOS cases build their expectations with the host's
-//! `join`, so they hold on any host.
+//! `plan` checks absolute paths by each target OS's own rules, but joins them with the host's
+//! separator (`Path::join`), so the Linux PATH cases only match on a Unix host; they are
+//! `#[cfg(unix)]`. The Windows and macOS cases build their expectations with the same `join`,
+//! so they hold on any host.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -359,8 +359,8 @@ fn linux_system_and_user_flatpak() {
 }
 
 /// `plan` takes whatever `exists` says: a folder named `spotify` on the PATH counts as
-/// installed if the check says so. The command passes `Path::exists`, which is true for
-/// folders, so this is how the bug in `spotify_launch_ipc.rs` comes about.
+/// installed if the check says so. That is why the command passes a check that only accepts
+/// executable files (see `spotify_launch_ipc.rs`), not `Path::exists`.
 #[cfg(unix)]
 #[test]
 fn linux_a_folder_named_spotify_counts_if_exists_says_so() {
@@ -375,9 +375,9 @@ fn linux_a_folder_named_spotify_counts_if_exists_says_so() {
     assert!(with_is_file.is_none_or(|p| p.via != "path"));
 }
 
-/// Hardening: PATH entries must be absolute, but the folders taken from HOME (Linux user
-/// Flatpak) and APPDATA / LOCALAPPDATA (Windows) are not checked, so a relative value makes
-/// `plan` return a program relative to Statsify's working folder.
+/// Like PATH entries, the folders taken from HOME (Linux user Flatpak) and APPDATA /
+/// LOCALAPPDATA (Windows) must be absolute: a relative value would point at a program in
+/// Statsify's working folder.
 #[test]
 fn base_folders_from_the_environment_must_be_absolute() {
     let home = env_of(&[("HOME", "me")]);

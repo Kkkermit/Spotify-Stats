@@ -7,6 +7,7 @@ import { liveProgress, usePlayer } from "../../player/store";
 import { useNow } from "../../lib/hooks";
 import { Artwork, Equalizer } from "../media/Artwork";
 import { ArtistLinks } from "../media/TrackRow";
+import { LikeButton } from "../library/LibraryActions";
 import { useLyricsToggle } from "../lyrics/useLyricsToggle";
 import { openImmersive } from "../../visuals/fullscreen";
 import { IconButton } from "../ui/Button";
@@ -138,6 +139,7 @@ export function PlayerBar() {
 									<ArtistLinks track={track} />
 								</p>
 							</div>
+							<LikeButton track={track} />
 						</>
 					) : (
 						<p className="text-sm text-muted">Nothing playing. Pick a track, playlist or album.</p>

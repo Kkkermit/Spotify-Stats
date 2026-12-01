@@ -190,10 +190,31 @@ Lists from your stats can become music in one click:
 
 **Play** starts them now (up to 100 songs). **Save to Spotify** makes a private playlist in your
 account, named after the list and period ("Top songs · March 2026"), and **Open** in the message
-goes to it. Statsify only ever creates private playlists and never changes existing ones.
+goes to it. Statsify only ever creates private playlists.
 
-If you signed in before Statsify could save playlists, Spotify hasn't given it that permission
-yet: you'll be asked to **Sign in again** once and approve it. Nothing else changes.
+## Liked Songs and your playlists
+
+- **Like a song:** the heart next to the song in the player bar (on wider screens), on the
+  Overview's now-playing card and on **Now playing** saves the playing song to your Liked Songs;
+  it's filled while the song is in them, and pressing it again removes it. For any other song, open its **⋯** menu and
+  choose **Save to Liked Songs** (or **Remove from Liked Songs**). **Library → Liked songs**
+  follows straight away.
+- **Add to a playlist:** **Add to playlist** next to the heart on **Now playing**, or **⋯ → Add to
+  playlist…** on any song. Pick one of your playlists (yours and collaborative ones: Spotify
+  doesn't let anyone add to other people's), type in the box to filter a long list, or choose
+  **New playlist** to make a private one that starts with the song. **Open** in the message goes
+  to the playlist. If Statsify has already loaded that playlist and the song is in it, it asks
+  before adding it a second time.
+
+Statsify only adds: it never removes or reorders songs in your playlists, and never deletes one.
+
+## Signing in again for new features
+
+Statsify only asks Spotify for the permissions its features use. If you signed in before a
+feature existed (saving playlists, liking songs, adding to playlists), Spotify hasn't given
+Statsify that permission yet: the first time you use it you'll be asked to **Sign in again** once
+and approve it. That covers every feature at once; nothing else changes and your stats stay as
+they are.
 
 ## Other things you can do
 

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Pause, Play, Sparkles } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import { formatDuration } from "../../lib/format";
@@ -100,7 +100,8 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 	const current = usePlayer((s) => s.state?.item?.uri === track.uri && Boolean(track.uri));
 	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
 	const togglePlay = usePlayer((s) => s.togglePlay);
-	const menuItems = useTrackMenuItems(track);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const menuItems = useTrackMenuItems(track, menuOpen);
 	const hasHistory = useHistory((s) => Boolean(s.dataset?.ts.length));
 	const isCurrentPlaying = current && playing;
 
@@ -187,7 +188,7 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 					</span>
 				) : null}
 				<span className="w-12 text-right text-sm text-muted tabular-nums">{formatDuration(track.durationMs)}</span>
-				<Menu label={`More options for ${track.name}`} items={menuItems} />
+				<Menu label={`More options for ${track.name}`} items={menuItems} onOpenChange={setMenuOpen} />
 			</div>
 		</div>
 	);

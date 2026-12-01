@@ -71,17 +71,14 @@ test.describe("sign-in", () => {
 		await expect.poll(() => authorize?.searchParams.get("scope") ?? "").not.toBe("");
 		const url = authorize as unknown as URL;
 		const scopes = url.searchParams.get("scope")!.split(" ");
-		for (const unused of [
-			"user-read-email",
-			"user-read-playback-position",
-			"playlist-modify-public",
-			"user-library-modify",
-			"user-follow-modify",
-			"ugc-image-upload",
-		])
+		for (const unused of ["user-read-email", "user-read-playback-position", "user-follow-modify", "ugc-image-upload"])
 			expect(scopes).not.toContain(unused);
 		for (const used of [
+			// Saving instant playlists, and adding a song to your private, collaborative and public playlists.
 			"playlist-modify-private",
+			"playlist-modify-public",
+			// Liking songs.
+			"user-library-modify",
 			"user-top-read",
 			"user-read-recently-played",
 			"user-modify-playback-state",

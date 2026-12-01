@@ -96,11 +96,11 @@ index.html           entry page; its inline script applies the saved theme befor
 | `lyrics/`     | LRCLIB lookup, IndexedDB cache, LRC and Lyricsfile parsers, the word/line timeline, the animation-frame clock, demo lyrics                                                                                                                                                                                                                                                                                                 |
 | `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state                                                                                                                                                                                                                                                                                       |
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
-| `library/`    | Your own playlist folders and sidebar pins (kept locally per account)                                                                                                                                                                                                                                                                                                                                                      |
+| `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
 | `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
-| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/`, `brand/` |
+| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
 
 Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
@@ -148,7 +148,7 @@ another's (or into the demo).
 
 `AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
 loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
-immersive player and the album backdrop. Keyboard shortcuts live in `useShortcuts.ts` and focus
+"Add to playlist" and "Sign in again" dialogs, the immersive player and the album backdrop. Keyboard shortcuts live in `useShortcuts.ts` and focus
 handling after navigation in `useRouteFocus.ts`, next to it. Pages are lazy-loaded, and a crash inside a page shows a
 route-level error while navigation and the player keep working.
 
@@ -171,8 +171,8 @@ route-level error while navigation and the player keep working.
   with the verifier. There is no client secret anywhere.
 - Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
-  other async work) that started before a sign-out or account switch. A rejected refresh signs
-  the user out with a message.
+  other async work, which reads it with `currentSession()`) that started before a sign-out or
+  account switch. A rejected refresh signs the user out with a message.
 
 ### Spotify API client and query layer
 
@@ -323,9 +323,35 @@ because the API doesn't expose Spotify's folders. Pins reorder by dragging (poin
 top tracks, forgotten favourites, most skipped; the song rankings on Streams and All time) can be
 played (`playUris`, up to 100) or saved as a **private** playlist (`createPlaylist` +
 `addPlaylistItems` in `spotify/endpoints.ts`, 100 per request, `/me/playlists` and `/items` with
-legacy fallbacks). Saving needs the `playlist-modify-private` scope; sign-ins from before it was
-requested don't have it, so `hasScope()` (and Spotify's 403 "insufficient scope") lead to a
-"Sign in again" prompt instead of an error. Statsify never edits or deletes existing playlists.
+legacy fallbacks). Saving needs the `playlist-modify-private` scope.
+
+**Liking songs** (`library/liked.ts`, the heart in `components/library/LibraryActions.tsx`): a
+heart in the player bar and on the Now Playing card and page, and "Save to / Remove from Liked
+Songs" in every song's ⋯ menu (`components/media/useTrackMenuItems.tsx`). `saveToLibrary`,
+`removeFromLibrary` and `libraryContains` in `spotify/endpoints.ts` use the February 2026 library
+endpoint (`PUT` / `DELETE /me/library`, `GET /me/library/contains`; URIs in the query string, 40
+per request). Whether a song is liked is a query per URI (`useIsLiked`, key
+`[scope, "liked", uri]`), asked for the playing song and for a row only when its menu opens; idle
+callers share one key, so a list makes no cache entry per row. A click shows the change at once;
+one request at a time per song sends what's still wanted (like, unlike, like is one request), a
+refusal rolls back with an error toast, and answers from an older session are dropped. The
+Library's Liked songs list and count are updated in the cache rather than downloaded again.
+
+**Adding to playlists** (`library/addToPlaylist.ts`, `components/library/AddToPlaylistDialog.tsx`,
+one dialog in the app shell opened with `openAddToPlaylist`): "Add to playlist…" in the ⋯ menu
+and next to the heart on Now Playing. It lists only the playlists Spotify accepts additions to
+(your own and collaborative ones), with a filter past eight, and "New playlist" makes a private
+one that starts with the song. Spotify keeps duplicates; when the playlist's songs are already
+cached the dialog asks before adding again, and it never downloads a playlist just to check.
+The cached playlist, its songs and the playlist list are updated in place.
+
+**Permissions added later** (`spotify/consent.ts`, `components/auth/ConsentDialog.tsx`): sign-ins
+from before a feature's scope was requested don't have it. `ensureScopes()` checks with
+`hasScope()` before trying, and `isMissingScope()` recognises Spotify's 403 "Insufficient client
+scope"; both open the one "Sign in again" prompt instead of an error (signing in again grants
+every scope). Instant playlists, liking and adding all go through it; use it for any new scope.
+Statsify only ever appends to existing playlists: it never removes, reorders or renames anything
+in them, and never deletes a playlist.
 
 ### Settings and theming
 
@@ -409,8 +435,13 @@ The code works around these; don't "fix" code that looks odd without checking th
   top tracks, no other users' profiles or playlists. Every such field is nullable in
   `spotify/types.ts`, and the UI explains what's unavailable.
 - **Playlist shape changed:** `playlist.tracks` → `playlist.items`, `item.track` → `item.item`,
-  and `/playlists/{id}/items` replaces `/tracks` (with a fallback to the legacy path). Library
-  writes moved to `/me/library`. Normalisers accept both shapes.
+  and `/playlists/{id}/items` replaces `/tracks` (with a fallback to the legacy path). Normalisers
+  accept both shapes.
+- **Library writes:** one endpoint for every kind of item, by URI: `PUT` / `DELETE /me/library`
+  and `GET /me/library/contains` (one boolean per URI), with `uris` comma-separated in the query
+  string and at most 40 per request. The per-type writes (`PUT /me/tracks` and the like) are gone
+  for Development Mode apps (Statsify reads Liked Songs with `GET /me/tracks`). Saving needs
+  `user-library-modify`; checking, `user-library-read`.
 - **Smaller pages:** `/artists/{id}/albums` refuses `limit` above 10 (paged in tens, then fives);
   search returns at most 10 results per type.
 - **History limits:** no total-listening-time endpoint, and "recently played" returns only the
@@ -558,6 +589,9 @@ modules that need context are welcome.
   - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
     bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
     online).
+  - `library-actions.spec.ts`: liking from the player bar and from a song's menu, adding to an
+    existing playlist and to a new one, the duplicate question, missing permissions (before
+    trying and from Spotify's 403), and that list rows don't each ask Spotify; demo and fake.
   - `playlists.spec.ts`: instant playlists (demo, signed in, missing permission), per-song lyrics
     timing, dragging and keyboard-moving pins.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
@@ -615,8 +649,12 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   secret.
 - **PKCE only, no client secret.** Never add a server, proxy or secret to the sign-in.
 - **Least-privilege scopes:** `SCOPES` in `spotify/auth.ts` asks only for what a feature uses
-  (no email, no public playlists, `streaming` only in the browser build). Adding a scope needs a
-  feature that uses it; `e2e/security.spec.ts` checks the list.
+  (no email, `streaming` only in the browser build). `playlist-modify-private` saves instant
+  playlists and adds to private and collaborative playlists, `playlist-modify-public` only adds
+  songs to the user's own public playlists (Statsify never creates or publishes a public one),
+  and `user-library-modify` likes and unlikes songs. Adding a scope needs a feature that uses it
+  and the shared "sign in again" prompt for older sign-ins; `e2e/security.spec.ts` checks the
+  list.
 - **The user's data stays on their device.** No telemetry, analytics or crash reporting. Network
   traffic goes only to Spotify (API, accounts, CDNs, embeds) and, for lyrics, LRCLIB with song
   metadata only. Lyrics can be switched off. Don't add new hosts without updating both CSPs and

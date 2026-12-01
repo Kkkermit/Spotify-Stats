@@ -12,8 +12,10 @@ import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { ConsentDialog } from "../auth/ConsentDialog";
 import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { EntitySheet } from "../history/EntitySheet";
+import { AddToPlaylistDialog } from "../library/AddToPlaylistDialog";
 import { ScrollContext } from "../media/scroll";
 import { PlayerBar } from "../player/PlayerBar";
 import { PreviewDock } from "../player/PreviewDock";
@@ -160,6 +162,9 @@ export function AppShell() {
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 				<EntitySheet />
+				{/* In this order: a refused addition closes the playlist dialog before asking to sign in again. */}
+				<AddToPlaylistDialog />
+				<ConsentDialog />
 				{immersive ? (
 					<Suspense fallback={null}>
 						<Immersive />

@@ -1,7 +1,8 @@
-import { ChartNoAxesColumn, Copy, Disc3, ExternalLink, Headphones, Heart, HeartOff, ListPlus, Mic2 } from "lucide-react";
+import { ChartNoAxesColumn, CirclePlus, Copy, Disc3, ExternalLink, Headphones, Heart, HeartOff, ListPlus, Mic2 } from "lucide-react";
 import { copyText } from "../../lib/clipboard";
 import { useHistory } from "../../history/store";
 import { useNavigate } from "react-router";
+import { canAddToPlaylist, openAddToPlaylist } from "../../library/addToPlaylist";
 import { setLiked, useLiked } from "../../library/liked";
 import { openExternal } from "../../lib/platform";
 import { usePreview } from "../../player/preview";
@@ -34,6 +35,7 @@ export function useTrackMenuItems(track: Track, open: boolean): MenuItem[] {
 		{ label: "Play 30-second preview", icon: <Headphones />, onSelect: () => preview(track) },
 		{ label: "Add to queue", icon: <ListPlus />, onSelect: () => void addToQueue(track), disabled: !track.uri || track.isLocal },
 		...(like.likable ? [likeItem(like, track)] : []),
+		...(canAddToPlaylist(track) ? [{ label: "Add to playlist…", icon: <CirclePlus />, onSelect: () => openAddToPlaylist(track) }] : []),
 		...(track.artists[0]?.id && track.kind === "track"
 			? [{ label: "Go to artist", icon: <Mic2 />, onSelect: () => navigate(`/artist/${track.artists[0].id}`) }]
 			: []),

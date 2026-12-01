@@ -2,11 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
-/** Liking songs (Liked Songs): demo mode and the signed-in fake. */
+/** Liking songs (Liked Songs) and adding them to playlists: demo mode and the signed-in fake. */
 
 desktopOnlyUnlessAllSizes();
 
-const ALL_SCOPES = "user-library-read user-library-modify user-top-read";
+const ALL_SCOPES = "user-library-read user-library-modify playlist-modify-private playlist-modify-public user-top-read";
 
 const heartIn = (scope: Page | Locator) => scope.getByRole("button", { name: "Like", exact: true });
 const playerHeart = (page: Page) => heartIn(page.getByRole("region", { name: "Player" }));
@@ -60,6 +60,7 @@ test.describe("liking songs (demo)", () => {
 		const item = page.getByRole("menuitem", { name: /^(Save to|Remove from) Liked Songs$/ });
 		await expect(item).toBeEnabled();
 		const saving = (await item.innerText()).startsWith("Save");
+		await expect(page.getByRole("menuitem", { name: "Add to playlist…" })).toBeVisible();
 		await item.click();
 		await expect(page.getByText(saving ? "Saved to Liked Songs" : "Removed from Liked Songs")).toBeVisible();
 		await expect(more).toBeFocused();
@@ -91,6 +92,89 @@ test.describe("liking songs (demo)", () => {
 				.getByRole("button", { name: `More options for ${name}`, exact: true }),
 		).toHaveCount(0);
 		await expect(page.locator(":focus")).toHaveAttribute("aria-label", /^More options for /);
+	});
+});
+
+test.describe("adding to playlists (demo)", () => {
+	test("from Now Playing: only your playlists, a filter, then Open; a second add is caught", async ({ page }) => {
+		const errors = trackErrors(page);
+		await seedDemo(page);
+		await page.goto("/now-playing");
+		const song = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await expect(dialog).toBeVisible();
+		const list = dialog.getByRole("list", { name: "Your playlists" });
+		await expect(list.getByRole("button", { name: /^Focus Flow/ })).toBeVisible();
+		await noSeriousA11y(page, "add to playlist dialog");
+		// Your own playlists (collaborative ones too); not the ones others made.
+		await expect(list.getByRole("button", { name: /^Dance Floor Fillers.*Collaborative/ })).toBeVisible();
+		await expect(list.getByRole("button", { name: /^Deep Cuts/ })).toHaveCount(0);
+		await expect(list.getByRole("button", { name: /^Discover Mix/ })).toHaveCount(0);
+
+		await dialog.getByRole("searchbox", { name: "Filter your playlists" }).fill("focus");
+		await expect(list.getByRole("button")).toHaveCount(1);
+		await list.getByRole("button", { name: /^Focus Flow/ }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Added to “Focus Flow”")).toBeVisible();
+		await page.getByRole("button", { name: "Open", exact: true }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Focus Flow" })).toBeVisible();
+		await page.getByRole("searchbox", { name: "Search this playlist" }).fill(song);
+		await expect(
+			page
+				.getByRole("table")
+				.getByRole("button", { name: `More options for ${song}`, exact: true })
+				.last(),
+		).toBeVisible();
+
+		// The playlist's songs are loaded now, so adding the song again asks first.
+		await page.goBack();
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const again = list.getByRole("button", { name: /^Focus Flow.*Has this song$/ });
+		await again.click();
+		const question = dialog.getByRole("group", { name: /Already added/ });
+		await expect(question).toContainText(`“${song}” is already in “Focus Flow”`);
+		await noSeriousA11y(page, "duplicate question");
+		await expect(question.getByRole("button", { name: "Don't add" })).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(again).toBeFocused();
+		await again.click();
+		await question.getByRole("button", { name: "Add anyway" }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Added to “Focus Flow”")).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test("a new playlist needs a name, then starts with the song, private [all sizes]", async ({ page }) => {
+		await seedDemo(page);
+		await page.goto("/now-playing");
+		const song = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await dialog.getByRole("button", { name: "New playlist" }).click();
+		const name = dialog.getByRole("textbox", { name: "Name of the new playlist" });
+		await expect(name).toBeFocused();
+		await expect(name).toHaveValue(song.slice(0, 100));
+		await name.fill("   ");
+		await dialog.getByRole("button", { name: "Create" }).click();
+		await expect(dialog.getByText("Give the playlist a name.")).toBeVisible();
+		await expect(name).toHaveAttribute("aria-invalid", "true");
+		await expect(name).toHaveAccessibleDescription("Give the playlist a name.");
+		await expect(name).toBeFocused();
+		await noSeriousA11y(page, "new playlist form error");
+		// The dialog fits the screen, whatever its size.
+		const box = (await dialog.boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+		await name.fill("Road trip");
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Added to “Road trip”")).toBeVisible();
+		await page.getByRole("button", { name: "Open", exact: true }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Road trip" })).toBeVisible();
+		await expect(page.getByText("Private playlist")).toBeVisible();
+		await expect(page.getByRole("status").filter({ hasText: /tracks$/ })).toHaveText("1 tracks");
 	});
 });
 
@@ -150,7 +234,32 @@ test.describe("signed in", () => {
 		await expect(heart).toHaveAttribute("aria-pressed", "true");
 	});
 
-	test("a sign-in from before liking was possible asks to sign in again, and sends nothing", async ({ page }) => {
+	test("adding offers your own and collaborative playlists, and sends the song", async ({ page }) => {
+		const errors = trackErrors(page);
+		const log = await mockSpotify(page, { scope: ALL_SCOPES, sharedPlaylists: true });
+		await page.goto("/now-playing");
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		const list = dialog.getByRole("list", { name: "Your playlists" });
+		await expect(list.getByRole("button", { name: /^Shared Playlist.*Collaborative/ })).toBeVisible();
+		await expect(list.getByRole("button", { name: /^Their Playlist/ })).toHaveCount(0);
+		await expect(list.getByRole("button")).toHaveCount(5);
+		await list.getByRole("button", { name: /^Playlist 2/ }).click();
+		await expect(page.getByText("Added to “Playlist 2”")).toBeVisible();
+		expect(log.added).toEqual([{ playlist: "playlist1", uris: ["spotify:track:track0"] }]);
+
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		await dialog.getByRole("button", { name: "New playlist" }).click();
+		await dialog.getByRole("textbox", { name: "Name of the new playlist" }).fill("Saved for later");
+		await dialog.getByRole("button", { name: "Create" }).click();
+		await expect(page.getByText("Added to “Saved for later”")).toBeVisible();
+		expect(log.created).toEqual([
+			{ id: "made1", name: "Saved for later", description: "", public: false, uris: ["spotify:track:track0"] },
+		]);
+		expect(errors).toEqual([]);
+	});
+
+	test("a sign-in from before these features asks to sign in again, and sends nothing", async ({ page }) => {
 		const log = await mockSpotify(page, { scope: "user-library-read user-top-read playlist-modify-private" });
 		await page.goto("/now-playing");
 		const heart = heartIn(page.locator("#main"));
@@ -163,16 +272,33 @@ test.describe("signed in", () => {
 		await expect(like).toBeHidden();
 		await expect(heart).toBeFocused();
 		await expect(heart).toHaveAttribute("aria-pressed", "true");
+
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const add = page.getByRole("dialog", { name: "Allow Statsify to add to your playlists" });
+		await expect(add.getByRole("button", { name: "Sign in again" })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "Add to playlist" })).toBeHidden();
+		await add.getByRole("button", { name: "Not now" }).click();
 		expect(log.requests.filter((r) => r.method !== "GET")).toEqual([]);
 	});
 
 	test("when Spotify says the permission is missing, the same choice appears", async ({ page }) => {
-		await mockSpotify(page, { noLibraryScope: true });
+		await mockSpotify(page, { noLibraryScope: true, noPlaylistScope: true });
 		await page.goto("/now-playing");
 		const heart = heartIn(page.locator("#main"));
 		expect(await pressed(heart)).toBe(true);
 		await heart.click();
 		await expect(page.getByRole("dialog", { name: "Allow Statsify to like songs" })).toBeVisible();
 		await expect(heart).toHaveAttribute("aria-pressed", "true");
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		await page
+			.getByRole("dialog", { name: "Add to playlist" })
+			.getByRole("list", { name: "Your playlists" })
+			.getByRole("button")
+			.first()
+			.click();
+		await expect(page.getByRole("dialog", { name: "Allow Statsify to add to your playlists" })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "Add to playlist" })).toBeHidden();
 	});
 });

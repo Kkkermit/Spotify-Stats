@@ -1,7 +1,9 @@
-import { Heart } from "lucide-react";
+import { CirclePlus, Heart } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { canAddToPlaylist, openAddToPlaylist } from "../../library/addToPlaylist";
 import { useLiked } from "../../library/liked";
 import type { Track } from "../../spotify/types";
+import { Button } from "../ui/Button";
 
 /**
  * The heart: whether the song is in Liked Songs, and a click to change that. A toggle, so its name
@@ -37,5 +39,21 @@ export function LikeButton({
 		>
 			<Heart aria-hidden className={cn(size === "sm" ? "size-4" : "size-5", liked && "fill-current")} />
 		</button>
+	);
+}
+
+/** Opens the "Add to playlist" dialog for the song. */
+export function AddToPlaylistButton({ track }: { track: Track }) {
+	if (!canAddToPlaylist(track)) return null;
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			icon={<CirclePlus aria-hidden className="size-4" />}
+			aria-haspopup="dialog"
+			onClick={() => openAddToPlaylist(track)}
+		>
+			Add to playlist
+		</Button>
 	);
 }

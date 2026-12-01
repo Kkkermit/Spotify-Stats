@@ -4,7 +4,15 @@ import { enterDemo, signOut, useAuth } from "./auth";
 import { SpotifyError } from "./client";
 import { resetDemoPlayer } from "./demo/api";
 import { demoCatalog } from "./demo/data";
-import { getSavedTracks, libraryContains, removeFromLibrary, saveToLibrary } from "./endpoints";
+import {
+	addPlaylistItems,
+	getMe,
+	getMyPlaylists,
+	getSavedTracks,
+	libraryContains,
+	removeFromLibrary,
+	saveToLibrary,
+} from "./endpoints";
 
 const json = (body: unknown, status = 200) =>
 	new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -124,5 +132,20 @@ describe("the demo library", () => {
 			status: 400,
 		});
 		await expect(spotify("/me/library/contains")).rejects.toMatchObject({ status: 400 });
+	});
+
+	it("adds songs only to playlists you own or collaborate on", async () => {
+		const me = await getMe();
+		const playlists = await getMyPlaylists();
+		const others = playlists.find((p) => p.owner.id !== me.id && !p.collaborative);
+		const shared =
+			playlists.find((p) => p.owner.id !== me.id && p.collaborative) ?? playlists.find((p) => p.collaborative);
+		expect(others).toBeDefined();
+		expect(shared).toBeDefined();
+		await expect(addPlaylistItems(others!.id, uris(1))).rejects.toMatchObject({ status: 403 });
+		const song = (await getSavedTracks()).items[0].track.uri;
+		const count = shared!.trackCount ?? 0;
+		await addPlaylistItems(shared!.id, [song]);
+		expect((await getMyPlaylists()).find((p) => p.id === shared!.id)?.trackCount).toBe(count + 1);
 	});
 });

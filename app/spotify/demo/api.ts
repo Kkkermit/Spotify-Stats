@@ -386,6 +386,8 @@ function createDemoPlaylist(b: Raw): Raw {
 
 function addDemoItems(id: string, b: Raw): Raw {
 	const p = playlistById(id);
+	// As on Spotify: only your own playlists, and collaborative ones, take new songs.
+	if (p.meta.owner.id !== demoCatalog().user.id && !p.meta.collaborative) throw new SpotifyError("You cannot add items to a playlist you don't own.", 403, "forbidden");
 	const uris: unknown[] = Array.isArray(b.uris) ? b.uris : [];
 	const now = new Date().toISOString();
 	for (const uri of uris.slice(0, 100)) {

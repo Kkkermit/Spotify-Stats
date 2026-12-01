@@ -1,16 +1,16 @@
 /**
  * Asking for a permission the current sign-in doesn't have. Statsify asks Spotify only for what
- * its features use, so a feature added later (saving playlists, liking songs) finds older
- * sign-ins without its scope. Every such feature asks the same way: one dialog
- * (components/auth/ConsentDialog.tsx) that explains why and offers to sign in again, which grants
- * every scope Statsify uses today.
+ * its features use, so a feature added later (saving playlists, liking songs, adding to
+ * playlists) finds older sign-ins without its scope. Every such feature asks the same way: one
+ * dialog (components/auth/ConsentDialog.tsx) that explains why and offers to sign in again, which
+ * grants every scope Statsify uses today.
  */
 import { create } from "zustand";
 import { hasScope, useAuth } from "./auth";
 import { SpotifyError } from "./client";
 
 /** What the person was doing when a permission was missing; the dialog explains it in those words. */
-export type ConsentFeature = "playlists" | "like";
+export type ConsentFeature = "playlists" | "like" | "add";
 
 export const useConsent = create<{ feature: ConsentFeature | null }>(() => ({ feature: null }));
 

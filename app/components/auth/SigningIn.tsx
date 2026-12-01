@@ -1,16 +1,29 @@
 import { LoaderCircle } from "lucide-react";
+import { useNavigate } from "react-router";
 import { cn } from "../../lib/cn";
-import { cancelLogin, useAuth } from "../../spotify/auth";
+import { maskClientId } from "../../lib/env";
+import { cancelLogin, clientId, useAuth } from "../../spotify/auth";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 
-/** Desktop sign-in in progress: what to do next, with a copy-link fallback. */
-export function SigningIn({ className }: { className?: string }) {
+/**
+ * Desktop sign-in in progress: what to do next, with a copy-link fallback. A wrong Client ID or
+ * Redirect URI makes Spotify show its own error page and never call back, so the app would wait
+ * five minutes: "Wrong Client ID?" stops waiting and goes to the set-up screen at once.
+ */
+export function SigningIn({ className, onChangeClientId }: { className?: string; onChangeClientId?: () => void }) {
 	const manualUrl = useAuth((s) => s.manualUrl);
+	const navigate = useNavigate();
+	const id = clientId();
+	const changeClientId = () => {
+		cancelLogin();
+		if (onChangeClientId) onChangeClientId();
+		else navigate("/setup", { state: { editClientId: true } });
+	};
 	return (
 		<div role="status" className={cn("card w-full max-w-lg p-5 text-left", className)}>
 			<p className="flex items-center gap-2 font-bold">
-				<LoaderCircle aria-hidden className="size-5 animate-spin text-accent-text" />
+				<LoaderCircle aria-hidden className="size-5 shrink-0 animate-spin text-accent-text" />
 				Finish signing in with Spotify in your browser
 			</p>
 			<p className="mt-2 text-sm text-muted">
@@ -24,9 +37,17 @@ export function SigningIn({ className }: { className?: string }) {
 					<CopyButton value={manualUrl} label="Copy link" className="shrink-0 text-fg" />
 				</div>
 			) : null}
-			<Button variant="ghost" size="sm" className="mt-3" onClick={cancelLogin}>
-				Cancel
-			</Button>
+			<p className="mt-2 text-sm text-muted">
+				Spotify shows “INVALID_CLIENT” instead? The Client ID{id ? <> (<code className="text-fg">{maskClientId(id)}</code>)</> : null} or the Redirect URI doesn't match your Spotify app.
+			</p>
+			<div className="mt-3 flex flex-wrap gap-2">
+				<Button variant="outline" size="sm" onClick={changeClientId}>
+					Wrong Client ID?
+				</Button>
+				<Button variant="ghost" size="sm" onClick={cancelLogin}>
+					Cancel
+				</Button>
+			</div>
 		</div>
 	);
 }

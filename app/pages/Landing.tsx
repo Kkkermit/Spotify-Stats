@@ -1,14 +1,15 @@
 import { m } from "framer-motion";
 import { ChartColumn, FlaskConical, History, Library, Lock, Palette, Play, Sparkles, Upload } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Logo, Wordmark } from "../components/brand/Logo";
 import { Button } from "../components/ui/Button";
-import { Notice } from "../components/ui/Feedback";
 import { REPO_URL } from "../lib/env";
 import { useDocumentTitle } from "../lib/hooks";
 import { IS_DESKTOP, openExternal } from "../lib/platform";
 import { TitleBar } from "../components/layout/TitleBar";
 import { enterDemo, useAuth } from "../spotify/auth";
+import { ClientIdInUse, SignInProblem } from "../components/auth/ClientIdHelp";
 import { SigningIn } from "../components/auth/SigningIn";
 import { useSignIn } from "../spotify/useSignIn";
 
@@ -31,8 +32,14 @@ export default function Landing() {
 	useDocumentTitle("Welcome");
 	const navigate = useNavigate();
 	const status = useAuth((s) => s.status);
-	const error = useAuth((s) => s.error);
 	const signingIn = status === "signing-in";
+	const connectRef = useRef<HTMLButtonElement>(null);
+	const wasSigningIn = useRef(false);
+	// Cancelling removes the buttons that had focus: put it back on "Connect Spotify".
+	useEffect(() => {
+		if (wasSigningIn.current && !signingIn && (document.activeElement === document.body || !document.activeElement)) connectRef.current?.focus();
+		wasSigningIn.current = signingIn;
+	}, [signingIn]);
 
 	const connect = useSignIn();
 	const demo = () => {
@@ -87,7 +94,7 @@ export default function Landing() {
 								<SigningIn />
 							) : (
 								<>
-									<Button size="lg" onClick={connect} icon={<Sparkles aria-hidden className="size-5" />} className="w-full sm:w-auto">
+									<Button ref={connectRef} size="lg" onClick={connect} icon={<Sparkles aria-hidden className="size-5" />} className="w-full sm:w-auto">
 										Connect Spotify
 									</Button>
 									<Button size="lg" variant="outline" onClick={demo} icon={<FlaskConical aria-hidden className="size-5" />} className="w-full sm:w-auto">
@@ -96,11 +103,8 @@ export default function Landing() {
 								</>
 							)}
 						</m.div>
-						{error ? (
-							<Notice tone="warning" className="mt-6 max-w-lg text-left">
-								{error}
-							</Notice>
-						) : null}
+						{!signingIn ? <ClientIdInUse className="mt-5" /> : null}
+						<SignInProblem onRetry={connect} className="mt-6" />
 						<p className="mt-6 text-sm text-subtle">Free and open source · Works with any Spotify account · Playback control needs Premium</p>
 					</section>
 

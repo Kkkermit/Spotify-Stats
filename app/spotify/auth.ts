@@ -64,6 +64,11 @@ interface AuthStore {
 	status: AuthStatus;
 	tokens: Tokens | null;
 	error: string | null;
+	/**
+	 * `error` comes from a sign-in that failed (not from a session that ended), so a wrong Client ID
+	 * or Redirect URI may be the cause and the UI offers to check them.
+	 */
+	signInFailed: boolean;
 	/** Desktop: the consent URL, shown for copying if the browser couldn't be opened. */
 	manualUrl: string | null;
 	setError: (error: string | null) => void;
@@ -90,8 +95,9 @@ function initialState(): Pick<AuthStore, "status" | "tokens"> {
 export const useAuth = create<AuthStore>()((set) => ({
 	...initialState(),
 	error: null,
+	signInFailed: false,
 	manualUrl: null,
-	setError: (error) => set({ error }),
+	setError: (error) => set({ error, signInFailed: false }),
 }));
 
 /**
@@ -117,7 +123,7 @@ export function isDemo(): boolean {
 
 function saveTokens(tokens: Tokens) {
 	writeJSON(TOKENS_KEY, tokens);
-	useAuth.setState({ tokens, status: "signed-in", error: null });
+	useAuth.setState({ tokens, status: "signed-in", error: null, signInFailed: false });
 }
 
 export class AuthError extends Error {
@@ -161,7 +167,7 @@ export function beginLogin(): Promise<void> {
 }
 
 async function startLogin(): Promise<void> {
-	useAuth.setState({ error: null });
+	useAuth.setState({ error: null, signInFailed: false });
 	const id = clientId();
 	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
 	if (!IS_DESKTOP) {
@@ -184,7 +190,9 @@ async function startLogin(): Promise<void> {
 		// Cancelling (or failing) returns to where the user was: demo stays demo, a signed-in
 		// user switching accounts stays signed in.
 		const restore = previous === "demo" || (previous === "signed-in" && useAuth.getState().tokens) ? previous : "signed-out";
-		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err) });
+		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err), signInFailed: !cancelled });
+		// The listener has stopped, so this sign-in can't finish: don't report it as abandoned later.
+		removeKey(PENDING_KEY);
 		throw err;
 	} finally {
 		desktopCancel = null;
@@ -199,7 +207,7 @@ export function cancelLogin(): void {
 const OAUTH_ERRORS: Record<string, string> = {
 	access_denied: "Spotify sign-in was cancelled.",
 	invalid_scope: "Spotify rejected the requested permissions. Check your Spotify app settings.",
-	invalid_client: "Spotify didn't recognise the Client ID. Check it in Settings.",
+	invalid_client: "Spotify didn't recognise the Client ID. Check it and try again.",
 	unauthorized_client: "This Spotify app isn't allowed to sign in this way. Check your Spotify app settings.",
 	server_error: "Spotify had a problem signing you in. Please try again.",
 	temporarily_unavailable: "Spotify is temporarily unavailable. Please try again shortly.",
@@ -328,13 +336,28 @@ export function signOut(message: string | null = null): void {
 	removeKey(TOKENS_KEY);
 	removeKey(PENDING_KEY);
 	removeKey(DEMO_KEY);
-	useAuth.setState({ status: "signed-out", tokens: null, error: message });
+	useAuth.setState({ status: "signed-out", tokens: null, error: message, signInFailed: false });
 }
 
 export function enterDemo(): void {
 	newSession();
 	writeJSON(DEMO_KEY, true);
-	useAuth.setState({ status: "demo", error: null });
+	useAuth.setState({ status: "demo", error: null, signInFailed: false });
+}
+
+/**
+ * A browser sign-in that went to Spotify less than 10 minutes ago and never came back. Spotify
+ * shows a wrong Client ID or Redirect URI ("INVALID_CLIENT") on its own page and doesn't redirect,
+ * so returning to Statsify with this still pending is the only sign of it.
+ */
+export function hasAbandonedSignIn(): boolean {
+	const stored = readJSON<unknown>(PENDING_KEY, null);
+	return validPending(stored) && Date.now() - stored.createdAt < PENDING_TTL;
+}
+
+/** Forget a sign-in that never came back (the person dismissed the hint about it). */
+export function forgetAbandonedSignIn(): void {
+	removeKey(PENDING_KEY);
 }
 
 /** The scope that lets Statsify create (private) playlists. */

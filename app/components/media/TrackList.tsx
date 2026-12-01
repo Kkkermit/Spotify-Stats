@@ -45,8 +45,10 @@ function rowProps(props: TrackListProps, track: Track, index: number): TrackRowP
 function PlainRows(props: TrackListProps) {
 	return (
 		<>
+			{/* Keyed by position, like the virtual rows: when a song leaves the list (unliked from its
+			    menu), the row in focus stays and shows the next song, instead of focus being lost. */}
 			{props.tracks.map((track, index) => (
-				<TrackRow key={`${track.id}-${index}`} {...rowProps(props, track, index)} />
+				<TrackRow key={index} {...rowProps(props, track, index)} />
 			))}
 		</>
 	);

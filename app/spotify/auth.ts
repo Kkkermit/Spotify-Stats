@@ -26,6 +26,8 @@ const SCOPES = [
 	"playlist-read-collaborative",
 	// Saving instant playlists (Insights, Streams). Private only: Statsify never publishes.
 	"playlist-modify-private",
+	// Liking and unliking songs (Liked Songs).
+	"user-library-modify",
 	"user-follow-read",
 	"user-read-playback-state",
 	"user-modify-playback-state",
@@ -339,6 +341,16 @@ export function enterDemo(): void {
 
 /** The scope that lets Statsify create (private) playlists. */
 export const PLAYLIST_SCOPE = "playlist-modify-private";
+/** The scope that lets Statsify save songs to Liked Songs and remove them. */
+export const LIBRARY_SCOPE = "user-library-modify";
+
+/**
+ * The current session's number, bumped on every sign-in, sign-out and switch to the demo. Async
+ * work notes it when it starts and drops its result if it has changed since.
+ */
+export function currentSession(): number {
+	return sessionEpoch;
+}
 
 /**
  * Whether the current sign-in granted `scope`. People who signed in before Statsify asked for it

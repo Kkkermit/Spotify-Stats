@@ -75,13 +75,14 @@ test.describe("sign-in", () => {
 			"user-read-email",
 			"user-read-playback-position",
 			"playlist-modify-public",
-			"user-library-modify",
 			"user-follow-modify",
 			"ugc-image-upload",
 		])
 			expect(scopes).not.toContain(unused);
 		for (const used of [
 			"playlist-modify-private",
+			// Liking songs.
+			"user-library-modify",
 			"user-top-read",
 			"user-read-recently-played",
 			"user-modify-playback-state",

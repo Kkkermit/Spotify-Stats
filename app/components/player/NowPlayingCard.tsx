@@ -4,6 +4,7 @@ import { usePlayer } from "../../player/store";
 import type { Track } from "../../spotify/types";
 import { Artwork, Equalizer } from "../media/Artwork";
 import { ArtistLinks } from "../media/TrackRow";
+import { LikeButton } from "../library/LibraryActions";
 import { Button } from "../ui/Button";
 import { ProgressBar, TransportControls } from "./PlayerControls";
 
@@ -47,7 +48,10 @@ export function NowPlayingCard({ fallbackTracks }: { fallbackTracks?: Track[] })
 						{state?.isPlaying ? "Now playing" : "Paused"}
 						{state?.device ? <span className="font-medium tracking-normal normal-case">· on {state.device.name}</span> : null}
 					</p>
-					<h2 className="mt-2 truncate text-2xl font-extrabold tracking-tight sm:text-3xl">{track.name}</h2>
+					<div className="mt-2 flex min-w-0 items-center gap-2">
+						<h2 className="min-w-0 truncate text-2xl font-extrabold tracking-tight sm:text-3xl">{track.name}</h2>
+						<LikeButton track={track} size="md" />
+					</div>
 					<p className="mt-1 truncate text-muted">
 						<ArtistLinks track={track} /> · <span>{track.album.name}</span>
 					</p>

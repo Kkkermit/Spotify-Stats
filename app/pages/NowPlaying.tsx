@@ -1,6 +1,7 @@
 import { ArrowRight, Disc3, ExternalLink, Headphones, ListMusic, Maximize2, MicVocal, MonitorSpeaker, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { LikeButton } from "../components/library/LibraryActions";
 import { LyricsBadge, LyricsPanel } from "../components/lyrics/LyricsPanel";
 import { Artwork, Equalizer } from "../components/media/Artwork";
 import { ArtistLinks } from "../components/media/TrackRow";
@@ -124,6 +125,9 @@ export default function NowPlaying() {
 							{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
 						</Link>
 					) : null}
+					<div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+						<LikeButton track={track} size="md" />
+					</div>
 
 					<div className="mt-8 w-full max-w-xl space-y-4">
 						<ProgressBar />

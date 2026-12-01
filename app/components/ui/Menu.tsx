@@ -21,6 +21,7 @@ export function Menu({
 	className,
 	trigger,
 	plain,
+	onOpenChange,
 }: {
 	items: MenuItem[];
 	label: string;
@@ -28,6 +29,8 @@ export function Menu({
 	trigger?: ReactNode;
 	/** Leave the button's whole look (size, shape, colours) to `className`. */
 	plain?: boolean;
+	/** Told when the menu opens and closes, for items worked out only while it is open. */
+	onOpenChange?: (open: boolean) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const [pos, setPos] = useState<{ top: number; left: number; up: boolean }>({ top: 0, left: 0, up: false });
@@ -59,6 +62,10 @@ export function Menu({
 	useLayoutEffect(() => {
 		if (open) place();
 	}, [open, place]);
+
+	useEffect(() => {
+		onOpenChange?.(open);
+	}, [open, onOpenChange]);
 
 	useEffect(() => {
 		if (!open) return;

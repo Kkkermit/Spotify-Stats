@@ -11,6 +11,12 @@ const COPY: Record<ConsentFeature, { title: string; description: string; could: 
 			"Saving a playlist needs one more permission from Spotify: to create private playlists in your account.",
 		could: "save playlists",
 	},
+	like: {
+		title: "Allow Statsify to like songs",
+		description:
+			"Liking a song needs one more permission from Spotify: to add songs to your Liked Songs and remove them.",
+		could: "like songs",
+	},
 };
 
 /**

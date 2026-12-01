@@ -250,7 +250,7 @@ function Liked() {
 			</div>
 		);
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
-	if (!tracks.length) return <EmptyState icon={<Heart />} title="No liked songs">Tap the heart on songs in Spotify to save them.</EmptyState>;
+	if (!tracks.length) return <EmptyState icon={<Heart />} title="No liked songs">Tap the heart on a song, here or in Spotify, to save it.</EmptyState>;
 
 	return (
 		<>

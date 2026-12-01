@@ -105,6 +105,43 @@ export async function addPlaylistItems(id: string, uris: string[]): Promise<void
 	}
 }
 
+/** Spotify's limit on URIs per library request (save, remove, check). */
+export const LIBRARY_BATCH = 40;
+
+function batches<T>(items: T[], size: number): T[][] {
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+	return out;
+}
+
+/**
+ * Save songs (or albums, shows...) to the user's library by URI: a song goes to Liked Songs.
+ * Since February 2026 one endpoint takes every kind of item, as a comma-separated `uris` query
+ * parameter of at most 40; Development Mode apps no longer have `PUT /me/tracks`, and every app
+ * has the new one, so there is no fallback.
+ */
+export async function saveToLibrary(uris: string[]): Promise<void> {
+	for (const batch of batches(uris, LIBRARY_BATCH)) await spotify("/me/library", { method: "PUT", query: { uris: batch.join(",") } });
+}
+
+/** Remove items from the user's library by URI (the counterpart of `saveToLibrary`). */
+export async function removeFromLibrary(uris: string[]): Promise<void> {
+	for (const batch of batches(uris, LIBRARY_BATCH)) await spotify("/me/library", { method: "DELETE", query: { uris: batch.join(",") } });
+}
+
+/** Whether each URI is in the user's library (for a song: in Liked Songs), in the same order. */
+export async function libraryContains(uris: string[]): Promise<boolean[]> {
+	const out: boolean[] = [];
+	for (const batch of batches(uris, LIBRARY_BATCH)) {
+		const answer = await spotify<unknown>("/me/library/contains", { query: { uris: batch.join(",") } });
+		// One boolean per URI. Anything else is no answer at all: guessing "not saved" would offer
+		// to save a song that may already be there.
+		if (!Array.isArray(answer) || answer.length !== batch.length) throw new Error("Spotify sent an unexpected answer about your library.");
+		out.push(...answer.map((saved) => saved === true));
+	}
+	return out;
+}
+
 export async function getSavedTracks(
 	options: { max?: number; onProgress?: (loaded: number, total: number | null) => void } = {},
 ): Promise<{ items: SavedTrack[]; total: number | null }> {

@@ -269,6 +269,9 @@ DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery,
 
 `lyrics/useLyrics.ts` looks up the playing track (when lyrics are on), caches the answer in
 IndexedDB (found: 30 days, not found: 3 days) and lays it out on the track's timeline.
+`hasWords` / `useShowWords` say whether a view has words to lay out; the full-screen player's
+Lyrics and Both views show the cover with a `LyricsNotice` (why, and a way out) when it doesn't,
+keeping the last answer while the next song's lyrics load so the layout doesn't jump.
 `lrclib.ts` asks LRCLIB `/api/get` with title, artist, album and duration, then with a cleaned
 title, then `/api/search` picking the closest length; only song metadata is sent (no cookies, no
 Authorization header) and responses are size-capped and type-checked. `timeline.ts` and

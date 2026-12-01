@@ -125,6 +125,11 @@ flowing waves in the colours of the song that's playing. Pick a view at the top 
 - <kbd>L</kbd>: **Lyrics**, large and synced, with the controls underneath.
 - <kbd>B</kbd>: **Both**, the cover on the left and the lyrics on the right.
 
+When a song has no lyrics (none found, an instrumental, lyrics turned off, or the lookup
+failed), **Lyrics** and **Both** show the cover instead, with a short note saying why and, where
+it helps, a button: **Add them on LRCLIB**, **Turn on lyrics** or **Try again**. Your view stays
+chosen, so the next song with lyrics shows them again.
+
 It opens on the view you used last. <kbd>Esc</kbd> or <kbd>F</kbd> closes it. The window goes full
 screen with it; **Show the window frame** (top right) keeps the player but brings back the title
 bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.

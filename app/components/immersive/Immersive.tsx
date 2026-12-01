@@ -1,7 +1,7 @@
 import { Disc3, Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
-import { useLyrics } from "../../lyrics/useLyrics";
+import { useLyrics, useShowWords } from "../../lyrics/useLyrics";
 import { usePollingBoost } from "../../player/polling";
 import { usePlayer } from "../../player/store";
 import { useSettings } from "../../settings/store";
@@ -10,7 +10,7 @@ import { AlbumWaves } from "../../visuals/AlbumWaves";
 import { useAlbumColors, useWaveMotion } from "../../visuals/hooks";
 import { IS_DESKTOP } from "../../lib/platform";
 import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, type ImmersiveView } from "../../visuals/fullscreen";
-import { LyricsBadge, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
+import { LyricsBadge, LyricsNotice, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
 import { Artwork } from "../media/Artwork";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
 import { IconButton } from "../ui/Button";
@@ -85,7 +85,11 @@ export default function Immersive() {
 	const { colors, scheme } = useAlbumColors();
 	const motion = useWaveMotion(seeThrough);
 	const lyrics = useLyrics(track);
-	usePollingBoost(view !== "cover");
+	// Lyrics and Both show the cover instead while the song has no words to show, with a note
+	// saying why. The chosen view stays, so the next song with lyrics shows them again.
+	const showWords = useShowWords(lyrics);
+	const layout: ImmersiveView = view === "cover" || !showWords ? "cover" : view;
+	usePollingBoost(layout !== "cover");
 	// The desktop title bar stays usable above the player while the window has its frame.
 	const belowTitleBar = IS_DESKTOP && !windowFullscreen;
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -193,7 +197,7 @@ export default function Immersive() {
 						<p className="mt-2 text-muted">Start a song and it shows up here.</p>
 					</div>
 				</div>
-			) : view === "cover" ? (
+			) : layout === "cover" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 content-center-safe items-center gap-8 overflow-y-auto px-6 pt-4 pb-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-14 lg:px-12">
 					<Artwork
 						key={track.id}
@@ -205,6 +209,7 @@ export default function Immersive() {
 					/>
 					<div className="min-w-0 text-center md:text-left">
 						<TrackTitle track={track} playing={playing} />
+						{view !== "cover" ? <LyricsNotice state={lyrics} className="mt-6" /> : null}
 						<Controls idle={idle} className="mt-10 max-w-xl space-y-5 max-md:mx-auto">
 							<ProgressBar />
 							<TransportControls size="lg" />
@@ -214,7 +219,7 @@ export default function Immersive() {
 						</Controls>
 					</div>
 				</div>
-			) : view === "both" ? (
+			) : layout === "both" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-[120rem] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-x-12 gap-y-3 px-4 pt-3 pb-6 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1 md:pt-0 lg:px-12">
 					<section aria-label="Now playing" className="flex min-w-0 items-center gap-4 md:flex-col md:justify-center-safe md:gap-0 md:overflow-y-auto md:py-4">
 						<Artwork

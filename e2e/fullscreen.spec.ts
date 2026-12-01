@@ -124,6 +124,121 @@ test.describe("full-screen player", () => {
 	});
 });
 
+test.describe("full-screen lyrics for a song without lyrics", () => {
+	const dialog = (page: Page) => page.getByRole("dialog");
+	const note = (page: Page) => dialog(page).getByRole("status");
+	// The scrolling lyrics (Both also labels its whole column "Lyrics").
+	const lyricsShown = (page: Page) => dialog(page).getByRole("region", { name: "Lyrics" }).last();
+
+	/** F, once the player is open (it loads on demand), so the next key reaches it. */
+	async function openFullscreen(page: Page) {
+		await page.locator("body").press("f");
+		await expect(page.getByRole("dialog", { name: /^Full-screen/ })).toBeVisible();
+	}
+
+	/** Skip with the player's Next until `name` plays (the demo's queue is always the same). */
+	async function skipTo(page: Page, name: string) {
+		const title = dialog(page).getByRole("heading", { level: 2 });
+		for (let i = 0; i < 20 && (await title.textContent()) !== name; i++) {
+			const before = (await title.textContent()) ?? "";
+			await dialog(page).getByRole("button", { name: "Next", exact: true }).click();
+			await expect(title).not.toHaveText(before);
+		}
+		await expect(title).toHaveText(name);
+	}
+
+	test("Lyrics and Both show the cover with a note instead, and the lyrics again for the next song that has them", async ({ page }) => {
+		const errors = trackErrors(page);
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await openFullscreen(page);
+		await page.keyboard.press("l");
+		await expect(page.getByRole("dialog", { name: "Full-screen lyrics" }).getByText("Word-synced")).toBeVisible();
+
+		// No lyrics: the big cover, the song and the controls, and a note saying why.
+		await skipTo(page, "Chasing Forever");
+		await expect(note(page)).toHaveText("Lyrics aren't available for this song.");
+		await expect(dialog(page).getByRole("img", { name: /cover$/ })).toBeVisible();
+		await expect(dialog(page).getByRole("button", { name: /^(Play|Pause)$/ })).toBeVisible();
+		await expect(lyricsShown(page)).toHaveCount(0);
+		await expect(page.getByRole("status", { name: "Loading lyrics" })).toHaveCount(0);
+		// The chosen view stays Lyrics, and the switcher still works.
+		const switcher = dialog(page).getByRole("radiogroup", { name: "Full-screen view" });
+		await expect(switcher.getByRole("radio", { name: "Lyrics" })).toHaveAttribute("aria-checked", "true");
+		await noSeriousA11yIn(page, "no lyrics, Lyrics view");
+		await switcher.getByRole("radio", { name: "Both" }).click();
+		await expect(page.getByRole("dialog", { name: "Full-screen player and lyrics" })).toBeVisible();
+		await expect(note(page)).toHaveText("Lyrics aren't available for this song.");
+		await expect(lyricsShown(page)).toHaveCount(0);
+		// The plain cover view has nothing to explain.
+		await page.keyboard.press("c");
+		await expect(page.getByRole("dialog", { name: "Full-screen player" })).toBeVisible();
+		await expect(note(page)).toHaveCount(0);
+		await page.keyboard.press("l");
+		await expect(note(page)).toBeVisible();
+
+		// The next song has lyrics: they're back, in the view chosen.
+		await skipTo(page, "Burning Lights");
+		await expect(lyricsShown(page)).toBeVisible();
+		await expect(dialog(page).locator('.lyric-line[data-status="active"], .lyric-gap[data-status="active"]')).toHaveCount(1);
+		await expect(note(page)).toHaveCount(0);
+
+		// An instrumental says so.
+		await skipTo(page, "Seventeen");
+		await expect(note(page)).toHaveText("Instrumental: no lyrics in this one.");
+		await expect(lyricsShown(page)).toHaveCount(0);
+		await skipTo(page, "Kerosene");
+		await expect(lyricsShown(page)).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test("says when lyrics are turned off, and turns them on from there", async ({ page }) => {
+		await seedDemo(page, { lyrics: false });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await openFullscreen(page);
+		await page.keyboard.press("b");
+		await expect(note(page)).toHaveText("Lyrics are turned off.");
+		await expect(dialog(page).getByRole("img", { name: /cover$/ })).toBeVisible();
+		await expect(lyricsShown(page)).toHaveCount(0);
+		await dialog(page).getByRole("button", { name: "Turn on lyrics" }).click();
+		await expect(lyricsShown(page)).toBeVisible();
+		await expect(note(page)).toHaveCount(0);
+	});
+
+	test("says when the lyrics couldn't be looked up, and tries again", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "line", lyricsFailures: 1 });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await openFullscreen(page);
+		await page.keyboard.press("l");
+		await expect(note(page)).toContainText("Couldn't load the lyrics.");
+		await expect(lyricsShown(page)).toHaveCount(0);
+		await dialog(page).getByRole("button", { name: "Try again" }).click();
+		await expect(dialog(page).locator('.lyric-line[data-status="active"]')).toHaveText("Sing it from the top");
+		await expect(note(page)).toHaveCount(0);
+	});
+
+	test("offers to add missing lyrics on LRCLIB when signed in", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "missing" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await openFullscreen(page);
+		await page.keyboard.press("l");
+		await expect(note(page)).toHaveText("Lyrics aren't available for this song.");
+		await expect(dialog(page).getByRole("button", { name: "Add them on LRCLIB" })).toBeVisible();
+		await noSeriousA11yIn(page, "no lyrics, signed in");
+	});
+});
+
+/** No serious axe violations inside the full-screen player. */
+async function noSeriousA11yIn(page: Page, label: string) {
+	await settleAnimations(page);
+	const results = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(WCAG_TAGS).analyze();
+	expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+}
+
 test.describe("when WebGL can't help", () => {
 	test("uses CSS colours if WebGL draws nothing (some drivers)", async ({ page }) => {
 		await page.addInitScript(() => {

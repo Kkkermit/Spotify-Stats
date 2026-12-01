@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useSettings } from "../settings/store";
 import { useAuth } from "../spotify/auth";
 import type { Track } from "../spotify/types";
@@ -45,4 +45,24 @@ export function useLyrics(track: Track | null | undefined) {
 	const lyrics: Lyrics | null = useMemo(() => (query.isSuccess ? buildLyrics(query.data, durationMs) : null), [query.isSuccess, query.data, durationMs]);
 	const status: LyricsStatus = !enabled ? "off" : !usable ? "unsupported" : query.isError ? "error" : lyrics ? "ready" : "loading";
 	return { status, lyrics, error: query.error, retry: () => void query.refetch() };
+}
+
+export type LyricsState = ReturnType<typeof useLyrics>;
+
+/** Whether there are words to show, synced or not: not for missing or instrumental lyrics, lyrics turned off, podcasts, errors or while loading. */
+export function hasWords(state: Pick<LyricsState, "status" | "lyrics">): boolean {
+	return state.status === "ready" && (state.lyrics?.kind === "synced" || state.lyrics?.kind === "plain");
+}
+
+/**
+ * Whether a lyrics view should lay out the words (true) or show the cover instead (false). While a
+ * song's lyrics are loading it keeps the answer it last gave (words, to begin with), so the view
+ * doesn't swap to the cover and back, or the other way, every time the song changes.
+ */
+export function useShowWords(state: Pick<LyricsState, "status" | "lyrics">): boolean {
+	const words = hasWords(state);
+	const loading = state.status === "loading";
+	const [last, setLast] = useState(true);
+	if (!loading && last !== words) setLast(words);
+	return loading ? last : words;
 }

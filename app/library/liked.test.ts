@@ -146,6 +146,15 @@ describe("liking songs", () => {
 		requests[0].answer(fail(500, "Something broke"));
 		await vi.waitFor(() => expect(cached(track.uri)).toBe(true));
 		expect(toasts()).toEqual(["error: Couldn't remove from Liked Songs"]);
+
+		// The message names the change Spotify refused, even if the heart was pressed again since.
+		setLiked(track, false);
+		setLiked(track, true);
+		await flush();
+		requests[1].answer(fail(500, "Something broke"));
+		await vi.waitFor(() => expect(toasts()).toHaveLength(2));
+		expect(toasts()[1]).toBe("error: Couldn't remove from Liked Songs");
+		expect(cached(track.uri)).toBe(true);
 	});
 
 	it("asks to sign in again instead of trying without the permission", async () => {

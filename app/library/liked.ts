@@ -57,9 +57,11 @@ async function run(sync: Sync): Promise<void> {
 	const stale = () => currentSession() !== sync.session;
 	sync.running = true;
 	let sent = false;
+	/** The change being sent: a refusal is reported in its words, whatever was clicked since. */
+	let target = sync.desired;
 	try {
 		while (sync.desired !== sync.confirmed) {
-			const target = sync.desired;
+			target = sync.desired;
 			await (target ? api.saveToLibrary([uri]) : api.removeFromLibrary([uri]));
 			if (stale()) return;
 			sent = true;
@@ -79,7 +81,7 @@ async function run(sync: Sync): Promise<void> {
 		if (isMissingScope(err)) askConsent("like");
 		else {
 			const { title, detail } = errorMessage(err);
-			toast(sync.desired ? "Couldn't save to Liked Songs" : "Couldn't remove from Liked Songs", {
+			toast(target ? "Couldn't save to Liked Songs" : "Couldn't remove from Liked Songs", {
 				tone: "error",
 				description: `${name}: ${title}. ${detail}`,
 			});

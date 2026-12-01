@@ -7,6 +7,7 @@ import { openEntity } from "../components/history/sheetStore";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
+import { TiltCover } from "../components/media/TiltCover";
 import { CardGrid, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button, ButtonLink } from "../components/ui/Button";
@@ -61,7 +62,13 @@ export default function Artist() {
 	return (
 		<Page title={a?.name ?? "Artist"}>
 			<header className="relative mb-10 flex flex-col items-center gap-6 text-center sm:flex-row sm:items-end sm:text-left">
-				{a ? <Artwork images={a.images} size={224} round priority alt={a.name} className="size-44 shadow-pop sm:size-56" /> : <Skeleton className="size-44 rounded-full sm:size-56" />}
+				{a ? (
+					<TiltCover className="w-fit shrink-0 rounded-full">
+						<Artwork images={a.images} size={224} round priority alt={a.name} className="size-44 shadow-pop sm:size-56" />
+					</TiltCover>
+				) : (
+					<Skeleton className="size-44 rounded-full sm:size-56" />
+				)}
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">Artist</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-4xl font-extrabold tracking-tight text-balance outline-none sm:text-6xl">

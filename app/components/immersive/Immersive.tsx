@@ -12,6 +12,7 @@ import { IS_DESKTOP } from "../../lib/platform";
 import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, type ImmersiveView } from "../../visuals/fullscreen";
 import { LyricsBadge, LyricsNotice, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
 import { Artwork } from "../media/Artwork";
+import { TiltCover } from "../media/TiltCover";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
 import { IconButton } from "../ui/Button";
 import { Segmented } from "../ui/Controls";
@@ -199,14 +200,16 @@ export default function Immersive() {
 				</div>
 			) : layout === "cover" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 content-center-safe items-center gap-8 overflow-y-auto px-6 pt-4 pb-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-14 lg:px-12">
-					<Artwork
-						key={track.id}
-						images={track.album.images}
-						size={640}
-						priority
-						alt={`${track.album.name} cover`}
-						className="mx-auto aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)]"
-					/>
+					<TiltCover className="mx-auto rounded-2xl">
+						<Artwork
+							key={track.id}
+							images={track.album.images}
+							size={640}
+							priority
+							alt={`${track.album.name} cover`}
+							className="aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)]"
+						/>
+					</TiltCover>
 					<div className="min-w-0 text-center md:text-left">
 						<TrackTitle track={track} playing={playing} />
 						{view !== "cover" ? <LyricsNotice state={lyrics} className="mt-6" /> : null}
@@ -222,14 +225,16 @@ export default function Immersive() {
 			) : layout === "both" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-[120rem] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-x-12 gap-y-3 px-4 pt-3 pb-6 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1 md:pt-0 lg:px-12">
 					<section aria-label="Now playing" className="flex min-w-0 items-center gap-4 md:flex-col md:justify-center-safe md:gap-0 md:overflow-y-auto md:py-4">
-						<Artwork
-							key={track.id}
-							images={track.album.images}
-							size={640}
-							priority
-							alt={`${track.album.name} cover`}
-							className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
-						/>
+						<TiltCover className="shrink-0 rounded-xl md:rounded-2xl">
+							<Artwork
+								key={track.id}
+								images={track.album.images}
+								size={640}
+								priority
+								alt={`${track.album.name} cover`}
+								className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
+							/>
+						</TiltCover>
 						<div className="min-w-0 md:mt-8 md:w-[min(30vw,44vh)] md:min-w-72">
 							<TrackTitle track={track} playing={playing} compact />
 							<Controls idle={idle} className="mt-8 space-y-4 max-md:hidden">

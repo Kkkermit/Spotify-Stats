@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LyricsBadge, LyricsPanel } from "../components/lyrics/LyricsPanel";
 import { Artwork, Equalizer } from "../components/media/Artwork";
+import { TiltCover } from "../components/media/TiltCover";
 import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
 import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
@@ -105,7 +106,9 @@ export default function NowPlaying() {
 				<section aria-label="Now playing" className="flex flex-col items-center text-center">
 					<div className="relative w-full max-w-md">
 						<div aria-hidden className="absolute -inset-x-4 -inset-y-10 -z-10 opacity-70 sm:-inset-10" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
-						<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
+						<TiltCover className="rounded-2xl">
+							<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
+						</TiltCover>
 					</div>
 					<p className="eyebrow mt-8 flex items-center gap-2">
 						{state?.isPlaying ? <Equalizer /> : null}

@@ -299,6 +299,17 @@ neutral without them (the tint fades in and out). `fullscreen.ts` handles window
 full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
 lyrics or both), a modal that keeps focus inside.
 
+**Covers that lean toward the pointer** (`components/media/tilt.ts`, `TiltCover.tsx`): the main
+covers (Now Playing page and card, the full-screen Cover and Both views, album, playlist and
+artist headers) turn a few degrees to face a mouse or pen, slide a few pixels toward it and catch
+a sheen (`--tilt-sheen`); cards in grids lean less, listening on the whole card because its link
+covers the artwork. `usePointerTilt` writes `--tilt-*` variables at most once per animation frame
+(no React render, no pointer capture), measured against a box that doesn't move; the `tilt:`
+variant in `styles/index.css` applies the transform only while the pointer is there, for a
+hover-capable fine pointer, without reduced motion (system or app) or performance mode. At rest
+there's no transform at all, so grids cost no extra compositing layers. Wrap new covers in
+`TiltCover` (its class carries the artwork's rounding, which the sheen follows).
+
 ### Artwork, library shelf
 
 `media/art.ts` fills in covers and artist photos for history items: Development Mode has no batch
@@ -561,6 +572,8 @@ modules that need context are welcome.
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
     details.
+  - `covers.spec.ts`: covers leaning toward the pointer, still with reduced motion and in
+    performance mode, links under them still working, no sideways scroll.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.

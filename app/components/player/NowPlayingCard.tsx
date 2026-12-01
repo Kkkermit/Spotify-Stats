@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { usePlayer } from "../../player/store";
 import type { Track } from "../../spotify/types";
 import { Artwork, Equalizer } from "../media/Artwork";
+import { TiltCover } from "../media/TiltCover";
 import { ArtistLinks } from "../media/TrackRow";
 import { Button } from "../ui/Button";
 import { ProgressBar, TransportControls } from "./PlayerControls";
@@ -39,7 +40,9 @@ export function NowPlayingCard({ fallbackTracks }: { fallbackTracks?: Track[] })
 			<div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 opacity-50" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 			<div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
 				<Link to="/now-playing" aria-label="Open now playing" className="shrink-0 self-center transition-transform duration-300 hover:scale-[1.03] sm:self-auto">
-					<Artwork images={track.album.images} size={144} priority className="size-36 shadow-pop" />
+					<TiltCover className="rounded-xl">
+						<Artwork images={track.album.images} size={144} priority className="size-36 shadow-pop" />
+					</TiltCover>
 				</Link>
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow flex items-center gap-2">

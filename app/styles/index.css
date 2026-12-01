@@ -13,6 +13,21 @@
 /* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
+/*
+ * `tilt:` styles a cover while it leans toward the pointer (usePointerTilt in
+ * components/media/tilt.ts sets data-tilt and the --tilt-* variables on the element under the
+ * pointer). Only for a mouse or pen that can hover: never on touch screens, with reduced motion
+ * (the system's or the app's) or in performance mode, whatever the script did. --tilt-sheen (per
+ * theme, below) is the light that follows the pointer, a touch stronger on Light's pale surfaces.
+ */
+@custom-variant tilt {
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		:root:not([data-motion="reduced"], [data-perf="true"]) [data-tilt] & {
+			@slot;
+		}
+	}
+}
+
 @theme inline {
 	--font-sans: "Figtree Variable", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 
@@ -139,6 +154,7 @@
 	--heat-4: #58b23f;
 	--heat-5: #7ed957;
 	--scrim: 7 7 7;
+	--tilt-sheen: rgb(255 255 255 / 0.2);
 	color-scheme: dark;
 }
 
@@ -190,6 +206,7 @@
 	--heat-4: #3f9a2a;
 	--heat-5: #276c18;
 	--scrim: 243 245 241;
+	--tilt-sheen: rgb(255 255 255 / 0.32);
 	color-scheme: light;
 }
 

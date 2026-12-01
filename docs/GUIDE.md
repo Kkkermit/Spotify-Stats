@@ -153,6 +153,10 @@ nothing behind it to see.
   **Album colours when see-through** on, the song that's playing tints the glass softly in its
   cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
   neutral.
+- **Covers that follow your mouse:** album covers (Now Playing, the full-screen player, album,
+  playlist and artist pages, and a little in the cover grids) lean toward the pointer with a soft
+  sheen. They stay still with **Motion & performance → Animations: Reduced** (or your system's
+  reduce-motion setting), in **Performance mode** and on touch screens.
 - **Window material** (desktop): **Clear** shows the apps behind the window, **Acrylic** frosts
   them, **Mica** tints with your wallpaper. Windows only draws Acrylic for the active window, so
   when you click into another app Statsify switches to a plain blur until you come back, rather

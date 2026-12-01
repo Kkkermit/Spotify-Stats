@@ -1,6 +1,7 @@
 import { Disc3, ExternalLink, Play } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Artwork } from "../components/media/Artwork";
+import { TiltCover } from "../components/media/TiltCover";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
@@ -21,7 +22,13 @@ export default function Album() {
 	return (
 		<Page title={al?.name ?? "Album"}>
 			<header className="mb-8 flex flex-col gap-6 sm:flex-row sm:items-end">
-				{al ? <Artwork images={al.images} size={224} priority className="size-44 shadow-pop sm:size-56" alt={`Cover of ${al.name}`} /> : <Skeleton className="size-44 rounded-xl sm:size-56" />}
+				{al ? (
+					<TiltCover className="w-fit shrink-0 rounded-xl">
+						<Artwork images={al.images} size={224} priority className="size-44 shadow-pop sm:size-56" alt={`Cover of ${al.name}`} />
+					</TiltCover>
+				) : (
+					<Skeleton className="size-44 rounded-xl sm:size-56" />
+				)}
 				<div className="min-w-0">
 					<p className="eyebrow">{al?.albumType === "single" ? "Single" : al?.albumType === "compilation" ? "Compilation" : "Album"}</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">

@@ -14,6 +14,19 @@ const activeLine = (page: Page) => page.locator('.lyric-line[data-status="active
 /** Word states on the current line: 0 not yet, 1 being sung, 2 sung. */
 const wordStates = (page: Page) => activeLine(page).locator("[data-w]").evaluateAll((els) => els.map((e) => e.getAttribute("data-s") ?? "0").join(""));
 
+/** The Lyrics page covers the whole scrolling area, top to bottom, and that area doesn't scroll. */
+async function expectFillsMain(page: Page) {
+	const fit = await page.evaluate(() => {
+		const main = document.getElementById("main")!;
+		const view = main.firstElementChild!.getBoundingClientRect();
+		const area = main.getBoundingClientRect();
+		return { top: view.top - area.top, bottom: area.bottom - view.bottom, overflow: main.scrollHeight - main.clientHeight };
+	});
+	expect(Math.abs(fit.top), "space above the page").toBeLessThanOrEqual(1);
+	expect(Math.abs(fit.bottom), "space between the page and the player bar").toBeLessThanOrEqual(1);
+	expect(fit.overflow, "the page scrolls").toBeLessThanOrEqual(1);
+}
+
 test.describe("lyrics", () => {
 	test("word-synced lyrics light up the exact word being sung", async ({ page }) => {
 		const errors = trackErrors(page);
@@ -264,6 +277,24 @@ test.describe("lyrics", () => {
 		await expect(page).toHaveURL(/\/lyrics$/);
 		await page.locator("body").press("l");
 		await expect(page).toHaveURL(/\/$/);
+	});
+
+	test("the page's background reaches the player bar, and the page itself doesn't scroll [all sizes]", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "missing" });
+		await page.goto("/lyrics");
+		await expect(page.getByRole("heading", { name: "No lyrics for this song yet" })).toBeVisible();
+		await expectFillsMain(page);
+	});
+
+	test("synced lyrics scroll inside the page, under its header, in a page that fills the space [all sizes]", async ({ page }) => {
+		await mockSpotify(page, { lyrics: "line" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+		await expectFillsMain(page);
+		await expect(activeLine(page)).toBeInViewport();
+		await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+		const scroller = page.locator(".lyrics-scroller");
+		expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 	});
 
 	test("Now Playing shows the current lines and links to full lyrics [all sizes]", async ({ page }) => {

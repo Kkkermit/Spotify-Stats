@@ -46,8 +46,9 @@ export default function Lyrics() {
 	const synced = lyrics.status === "ready" && lyrics.lyrics?.kind === "synced";
 
 	return (
-		// Fills the space under the top bar; the lyrics scroll inside it, under a fixed header.
-		<div className="relative isolate flex h-[calc(100%-4rem)] min-h-[24rem] flex-col overflow-hidden">
+		// Fills the whole scrolling area (the top bar sits above it, the player bar below), so the
+		// artwork background reaches the player; the lyrics scroll inside it, under a fixed header.
+		<div className="relative isolate flex h-full min-h-[24rem] flex-col overflow-hidden">
 			{art && !perf ? <img src={art} alt="" aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-[90px] saturate-150" /> : null}
 			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "linear-gradient(to bottom, rgb(var(--scrim) / 0.3), rgb(var(--scrim) / 0.7))" }} />
 

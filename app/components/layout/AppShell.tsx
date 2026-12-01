@@ -8,6 +8,7 @@ import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
 import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
+import { preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
@@ -113,6 +114,8 @@ function useDesktopIntegration() {
 export function AppShell() {
 	const scrollRef = useRef<HTMLElement>(null);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
+	// Once the page on screen is ready and the app is idle, fetch the code of the likely next ones.
+	useEffect(() => preloadLikelyPages(window.location.pathname), []);
 	usePlaybackPolling();
 	useHistorySync();
 	useDesktopIntegration();

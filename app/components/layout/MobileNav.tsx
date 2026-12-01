@@ -3,6 +3,7 @@ import { LogIn, LogOut, MoreHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
+import { prefetchOnIntent } from "../../routes";
 import { signOut, useAuth } from "../../spotify/auth";
 import { useSignIn } from "../../spotify/useSignIn";
 import { MOBILE_TABS, NAV } from "./nav";
@@ -66,6 +67,7 @@ export function MobileNav() {
 							<NavLink
 								to={to}
 								end={end}
+								{...prefetchOnIntent(to)}
 								className={({ isActive }) =>
 									cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", isActive ? "text-fg" : "text-subtle")
 								}
@@ -132,6 +134,7 @@ export function MobileNav() {
 									<li key={to}>
 										<NavLink
 											to={to}
+											{...prefetchOnIntent(to)}
 											onClick={() => setOpenOn(null)}
 											className={({ isActive }) => cn("flex h-12 items-center gap-3 rounded-xl px-3 font-semibold", isActive ? "bg-surface-2 text-fg" : "text-muted")}
 										>

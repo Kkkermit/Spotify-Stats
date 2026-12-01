@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "../../lib/cn";
 import { DESKTOP_REDIRECT_URI, envClientId, IS_DESKTOP, maskClientId, webRedirectUri } from "../../lib/env";
+import { prefetchOnIntent } from "../../routes";
 import { useSettings } from "../../settings/store";
 import { forgetAbandonedSignIn, hasAbandonedSignIn, useAuth } from "../../spotify/auth";
 import { Button, IconButton } from "../ui/Button";
@@ -28,6 +29,7 @@ export function ClientIdInUse({ className }: { className?: string }) {
 			<Link
 				to={EDIT_CLIENT_ID.pathname}
 				state={EDIT_CLIENT_ID.state}
+				{...prefetchOnIntent(EDIT_CLIENT_ID.pathname)}
 				aria-label="Change Client ID"
 				className="inline-flex min-h-6 items-center font-semibold text-accent-text underline underline-offset-2 hover:no-underline"
 			>

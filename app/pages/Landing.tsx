@@ -4,9 +4,11 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Logo, Wordmark } from "../components/brand/Logo";
 import { Button } from "../components/ui/Button";
-import { REPO_URL } from "../lib/env";
+import { envClientId, REPO_URL } from "../lib/env";
 import { useDocumentTitle } from "../lib/hooks";
 import { IS_DESKTOP, openExternal } from "../lib/platform";
+import { prefetchOnIntent } from "../routes";
+import { useSettings } from "../settings/store";
 import { TitleBar } from "../components/layout/TitleBar";
 import { enterDemo, useAuth } from "../spotify/auth";
 import { ClientIdInUse, SignInProblem } from "../components/auth/ClientIdHelp";
@@ -46,6 +48,11 @@ export default function Landing() {
 		enterDemo();
 		navigate("/");
 	};
+	// Where each button leads, fetched while the pointer or focus is on it: the set-up guide (when
+	// there's no Client ID yet, Connect goes there) and the overview.
+	const hasClientId = Boolean(useSettings((s) => s.clientId.trim()) || envClientId());
+	const connectIntent = hasClientId ? {} : prefetchOnIntent("/setup");
+	const demoIntent = prefetchOnIntent("/");
 
 	return (
 		<div className="flex h-dvh flex-col">
@@ -57,7 +64,7 @@ export default function Landing() {
 
 				<header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
 					<Wordmark />
-					<Button variant="ghost" size="sm" onClick={demo}>
+					<Button variant="ghost" size="sm" onClick={demo} {...demoIntent}>
 						Try the demo
 					</Button>
 				</header>
@@ -94,10 +101,10 @@ export default function Landing() {
 								<SigningIn />
 							) : (
 								<>
-									<Button ref={connectRef} size="lg" onClick={connect} icon={<Sparkles aria-hidden className="size-5" />} className="w-full sm:w-auto">
+									<Button ref={connectRef} size="lg" onClick={connect} {...connectIntent} icon={<Sparkles aria-hidden className="size-5" />} className="w-full sm:w-auto">
 										Connect Spotify
 									</Button>
-									<Button size="lg" variant="outline" onClick={demo} icon={<FlaskConical aria-hidden className="size-5" />} className="w-full sm:w-auto">
+									<Button size="lg" variant="outline" onClick={demo} {...demoIntent} icon={<FlaskConical aria-hidden className="size-5" />} className="w-full sm:w-auto">
 										Explore the demo
 									</Button>
 								</>
@@ -147,7 +154,7 @@ export default function Landing() {
 						</ol>
 						{!signingIn ? (
 							<div className="mt-10 flex justify-center">
-								<Button variant="outline" onClick={connect} icon={<Upload aria-hidden className="size-4 rotate-90" />}>
+								<Button variant="outline" onClick={connect} {...connectIntent} icon={<Upload aria-hidden className="size-4 rotate-90" />}>
 									Get started
 								</Button>
 							</div>

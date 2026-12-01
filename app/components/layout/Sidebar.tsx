@@ -4,6 +4,7 @@ import { NavLink } from "react-router";
 import { cn } from "../../lib/cn";
 import { useMediaQuery, useScrollMore } from "../../lib/hooks";
 import { useShelf } from "../../library/shelf";
+import { prefetchOnIntent } from "../../routes";
 import { useSettings } from "../../settings/store";
 import { signOut, useAuth } from "../../spotify/auth";
 import { useSignIn } from "../../spotify/useSignIn";
@@ -76,6 +77,7 @@ export function Sidebar() {
 										<NavLink
 											to={to}
 											end={end}
+											{...prefetchOnIntent(to)}
 											data-tip={iconOnly || shortcutWorks(sequence) ? label : undefined}
 											data-tip-keys={sequence ?? ""}
 											data-tip-side="right"

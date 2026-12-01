@@ -12,6 +12,7 @@ import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { ConsentDialog } from "../auth/ConsentDialog";
 import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { EntitySheet } from "../history/EntitySheet";
 import { ScrollContext } from "../media/scroll";
@@ -160,6 +161,7 @@ export function AppShell() {
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 				<EntitySheet />
+				<ConsentDialog />
 				{immersive ? (
 					<Suspense fallback={null}>
 						<Immersive />

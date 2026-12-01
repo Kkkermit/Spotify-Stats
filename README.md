@@ -100,6 +100,13 @@ free one. The app walks you through it:
 4. Paste the **Client ID** into the app. It's a public identifier; there is **no client secret**
    (the app uses the PKCE flow).
 
+**Wrong Client ID?** Spotify answers a Client ID it doesn't know with *INVALID_CLIENT: Invalid
+client* on its own page (and a Redirect URI your app doesn't list with *Invalid redirect URI*). The
+welcome page shows the ID in use (first and last four characters) with **Change**, which opens the
+setup screen with it filled in to correct or clear. While the desktop app waits for the browser,
+**Wrong Client ID?** stops waiting and goes there too, and a failed sign-in offers **Check your
+Client ID**. Once signed in, it's under **Settings → Account**.
+
 To get lifetime stats, request your data at
 [spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose _Extended streaming
 history_), then drop the zip onto the app's **Import history** page.

@@ -181,6 +181,25 @@ goes to it. Statsify only ever creates private playlists and never changes exist
 If you signed in before Statsify could save playlists, Spotify hasn't given it that permission
 yet: you'll be asked to **Sign in again** once and approve it. Nothing else changes.
 
+## Changing your Client ID
+
+Pasted the wrong Client ID, or made a new Spotify app? You can fix it before you're signed in:
+
+- **Welcome page:** under the sign-in buttons it shows the Client ID in use, shortened to its first
+  and last four characters (`1a2b…9f0e`), so you can compare it with the Spotify dashboard.
+  **Change** opens the set-up screen with the saved ID filled in and selected: paste the right one
+  and choose **Save and sign in**, or **Clear saved ID** and **Back**.
+- **While signing in** (desktop app): if the browser shows Spotify's **INVALID_CLIENT** error
+  instead of asking you to approve, Spotify will never come back to Statsify. Choose
+  **Wrong Client ID?** to stop waiting and fix it, or **Cancel**.
+- **After a failed sign-in:** the message offers **Check your Client ID** and **Try again**, with
+  the Redirect URI your Spotify app must list. In a browser, coming back from Spotify's error page
+  shows the same help.
+
+Spotify says *INVALID_CLIENT: Invalid client* for a Client ID it doesn't know, and *Invalid
+redirect URI* when your Spotify app's **Redirect URIs** don't include the address the set-up
+screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**.
+
 ## Other things you can do
 
 - **Streams:** how much you listened in the last 24 hours, week, month, 6 months, year or any dates.
@@ -197,6 +216,11 @@ yet: you'll be asked to **Sign in again** once and approve it. Nothing else chan
   set things off by accident, turn off **Settings → Keyboard → Single-key shortcuts**: Space,
   letters, <kbd>/</kbd>, <kbd>?</kbd> and <kbd>[</kbd> then do nothing, while <kbd>Shift</kbd>
   <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working.
-- **Tooltips and messages:** a tooltip stays while you move the pointer onto it, and
-  <kbd>Esc</kbd> closes it. Messages in the corner wait while the pointer is over them or one of
-  their buttons has keyboard focus.
+- **Tooltips:** rest the pointer on a button (or reach it with <kbd>Tab</kbd>) to see what it
+  does, its state (**Repeat: all**, **Lyrics: on**) and its keyboard shortcut as keys:
+  <kbd>Shift</kbd> <kbd>→</kbd> on Next, <kbd>G</kbd> then <kbd>I</kbd> on Insights in the sidebar.
+  With single-key shortcuts turned off, tooltips only show the ones that still work. A tooltip
+  stays while you move the pointer onto it, and <kbd>Esc</kbd> closes it. Touch screens don't show
+  them.
+- **Messages:** messages in the corner wait while the pointer is over them or one of their buttons
+  has keyboard focus.

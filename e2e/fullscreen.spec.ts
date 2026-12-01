@@ -167,7 +167,7 @@ test.describe("album colour background", () => {
 		await expect.poll(() => isFullscreen(page)).toBe(true);
 		await expect(backdrop(page)).toBeVisible();
 		await expect(page.locator("html")).toHaveAttribute("data-backdrop", "album");
-		await page.getByRole("button", { name: "Exit full screen" }).click();
+		await page.getByRole("button", { name: "Full screen", exact: true, pressed: true }).click();
 		await expect(backdrop(page)).toHaveCount(0);
 		await expect(page.locator("html")).toHaveAttribute("data-backdrop", "plain");
 	});

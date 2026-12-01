@@ -152,6 +152,7 @@ export function Rankings({
 						<button
 							type="button"
 							aria-label="Clear filter"
+							data-tip="Clear filter"
 							onClick={() => setQuery("")}
 							className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg"
 						>

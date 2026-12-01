@@ -48,6 +48,7 @@ export function MediaCard({
 					<button
 						type="button"
 						aria-label={`Play ${title}`}
+						data-tip="Play"
 						onClick={(e) => {
 							e.preventDefault();
 							onPlay();

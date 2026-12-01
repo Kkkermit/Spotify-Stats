@@ -35,6 +35,12 @@
 	--color-chart: var(--chart-1);
 	--color-chart-muted: var(--chart-muted);
 	--color-grid: var(--chart-grid);
+	--color-tip: var(--tip-bg);
+	--color-tip-fg: var(--tip-fg);
+	--color-tip-muted: var(--tip-muted);
+	--color-tip-line: var(--tip-line);
+	--color-tip-key: var(--tip-key);
+	--color-tip-key-line: var(--tip-key-line);
 
 	--radius-card: 1rem;
 
@@ -91,10 +97,11 @@
 		transform: scaleY(0.78);
 	}
 }
+/* --tip-from: a small offset towards the element the tip points at (set per side). */
 @keyframes tip-in {
 	from {
 		opacity: 0;
-		transform: scale(0.96) translateY(2px);
+		transform: translate(var(--tip-from, 0, 2px)) scale(0.97);
 	}
 }
 
@@ -208,6 +215,33 @@
 	--chart-grid: #444444;
 	--track: #8a8a8a;
 	--scrim: 0 0 0;
+}
+
+/* Tooltips are opaque in every theme and at every transparency level, so their text keeps its
+ * contrast over anything. Dark themes lift them a step above the panels (muted text >= 7:1 there
+ * too); Light inverts them, as a pale tip on pale panels barely stands apart; High contrast
+ * outlines them in white. */
+:root {
+	--tip-bg: var(--surface-3);
+	--tip-fg: var(--text);
+	--tip-muted: var(--text-muted);
+	--tip-line: var(--border-strong);
+	--tip-key: var(--surface-2);
+	--tip-key-line: var(--border-strong);
+}
+[data-theme="light"] {
+	--tip-bg: #1d211c;
+	--tip-fg: #ffffff;
+	--tip-muted: #c8cec5;
+	--tip-line: #1d211c;
+	--tip-key: rgb(255 255 255 / 0.12);
+	--tip-key-line: rgb(255 255 255 / 0.32);
+}
+[data-theme="contrast"] {
+	--tip-bg: #000000;
+	--tip-line: #ffffff;
+	--tip-key: #000000;
+	--tip-key-line: #ffffff;
 }
 
 /* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any

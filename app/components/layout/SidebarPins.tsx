@@ -69,6 +69,9 @@ function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: strin
 		<NavLink
 			to={`/playlist/${id}`}
 			data-tip={collapsed ? name : undefined}
+			// Alt + arrow chips next to a playlist's name would read like a way to open it.
+			data-tip-keys=""
+			data-tip-side="right"
 			aria-describedby={reorderable ? "pin-reorder-hint" : undefined}
 			aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 			className={({ isActive }) =>
@@ -110,6 +113,8 @@ function FolderRow({
 				<Link
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
 					data-tip={collapsed ? folder.name : undefined}
+					data-tip-keys=""
+					data-tip-side="right"
 					aria-current={active ? "page" : undefined}
 					aria-describedby="pin-reorder-hint"
 					aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -126,6 +131,7 @@ function FolderRow({
 						aria-expanded={open}
 						aria-controls={listId}
 						aria-label={`${open ? "Hide" : "Show"} playlists in ${folder.name}`}
+						data-tip={open ? "Hide playlists" : "Show playlists"}
 						onClick={onToggle}
 						className={cn("absolute top-1/2 right-9 hidden size-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg", !collapsed && "lg:grid")}
 					>

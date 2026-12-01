@@ -122,7 +122,7 @@ export function MobileNav() {
 						>
 							<div className="mb-3 flex items-center justify-between">
 								<p className="text-lg font-bold">More</p>
-								<button type="button" aria-label="Close" onClick={dismiss} className="grid size-10 place-items-center rounded-full text-muted hover:bg-surface-2">
+								<button type="button" aria-label="Close" data-tip="Close" aria-keyshortcuts="Escape" onClick={dismiss} className="grid size-10 place-items-center rounded-full text-muted hover:bg-surface-2">
 									<X aria-hidden className="size-5" />
 								</button>
 							</div>

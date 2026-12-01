@@ -10,6 +10,7 @@ import { useSignIn } from "../../spotify/useSignIn";
 import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
+import { isSingleKey, useKeyShortcuts } from "../ui/tips";
 import { NAV, sideLinkTone } from "./nav";
 import { SidebarPins } from "./SidebarPins";
 
@@ -21,8 +22,12 @@ export function Sidebar() {
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
 	const signIn = useSignIn();
+	const keys = useKeyShortcuts();
+	const singleKeys = useSettings((s) => s.singleKeyShortcuts);
 	// Below the lg breakpoint the sidebar shows icons only, whatever the setting, so links need tooltips.
 	const iconOnly = !useMediaQuery("(min-width: 64rem)") || collapsedSetting;
+	// With their labels showing, links only get a tip that adds their shortcut.
+	const shortcutWorks = (sequence?: string) => Boolean(sequence && (singleKeys || !sequence.split(" ").some(isSingleKey)));
 	// Its scrollbar is hidden, so a fade at the bottom says the pins below are there to scroll to.
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const pins = useShelf().pins.length;
@@ -52,7 +57,7 @@ export function Sidebar() {
 				onClick={() => set("sidebarCollapsed", !collapsedSetting)}
 				aria-label={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
 				aria-expanded={!collapsedSetting}
-				aria-keyshortcuts="["
+				aria-keyshortcuts={keys("[")}
 				data-tip={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
 				data-tip-side="bottom"
 				className="absolute top-5 -right-3.5 z-30 hidden size-7 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
@@ -66,12 +71,14 @@ export function Sidebar() {
 						<div className="mt-4 first:mt-1">
 							<p className={cn("eyebrow mb-1.5 hidden px-3", !collapsedSetting && "lg:block")}>{group}</p>
 							<ul className="space-y-0.5">
-								{NAV.filter((n) => n.group === group).map(({ to, label, icon: Icon, end }) => (
+								{NAV.filter((n) => n.group === group).map(({ to, label, icon: Icon, end, keys: sequence }) => (
 									<li key={to}>
 										<NavLink
 											to={to}
 											end={end}
-											data-tip={iconOnly ? label : undefined}
+											data-tip={iconOnly || shortcutWorks(sequence) ? label : undefined}
+											data-tip-keys={sequence ?? ""}
+											data-tip-side="right"
 											className={({ isActive }) =>
 												cn(
 													"group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors duration-150",
@@ -120,7 +127,8 @@ export function Sidebar() {
 					<button
 						type="button"
 						onClick={signIn}
-						data-tip="Sign in with Spotify"
+						data-tip={iconOnly ? "Use my Spotify" : undefined}
+						data-tip-side="right"
 						className={cn(
 							"flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-bold text-accent-ink transition-colors hover:bg-accent-hover",
 						)}

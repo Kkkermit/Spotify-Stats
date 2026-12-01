@@ -7,6 +7,7 @@ import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { IconButton } from "../ui/Button";
+import { useKeyShortcuts } from "../ui/tips";
 import { IS_DESKTOP } from "../../lib/platform";
 import { toggleWindowFullscreen, useFullscreen } from "../../visuals/fullscreen";
 import { Menu } from "../ui/Menu";
@@ -18,6 +19,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 	const status = useAuth((s) => s.status);
 	const { data: me } = useMe();
 	const signIn = useSignIn();
+	const keys = useKeyShortcuts();
 	const [q, setQ] = useState("");
 	const onSearchPage = location.pathname.startsWith("/search");
 
@@ -50,7 +52,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 							onChange={(e) => setQ(e.target.value)}
 							placeholder="Search songs, artists, playlists"
 							className="min-w-0 flex-1 bg-transparent text-sm text-fg placeholder:text-subtle focus:outline-none"
-							aria-keyshortcuts="/ Control+K"
+							aria-keyshortcuts={keys("/ Control+K")}
 						/>
 					</label>
 				</form>
@@ -59,8 +61,10 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 			)}
 
 			<div className="ml-auto flex items-center gap-1">
+				{/* A toggle keeps its name and says it's on with aria-pressed; the tip says what a press does. */}
 				<IconButton
-					label={fullscreen ? "Exit full screen" : "Full screen"}
+					label="Full screen"
+					data-tip={fullscreen ? "Exit full screen" : "Full screen"}
 					size="sm"
 					onClick={() => void toggleWindowFullscreen()}
 					aria-pressed={fullscreen}
@@ -69,7 +73,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 				>
 					{fullscreen ? <Shrink aria-hidden className="size-4" /> : <Expand aria-hidden className="size-4" />}
 				</IconButton>
-				<IconButton label="Keyboard shortcuts" size="sm" onClick={onShortcuts} className="max-sm:hidden">
+				<IconButton label="Keyboard shortcuts" size="sm" onClick={onShortcuts} aria-keyshortcuts={keys("?")} className="max-sm:hidden">
 					<Keyboard aria-hidden className="size-4" />
 				</IconButton>
 				{status === "demo" ? (

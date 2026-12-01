@@ -283,10 +283,16 @@ Timing = the default for all songs (`lyricsOffsetMs` in settings) + the song's o
 
 `visuals/palette.ts` draws the artwork into a tiny canvas, bins the pixels and picks prominent
 distinct colours, toned for readable text (dark behind light text, pale behind dark).
-`AlbumWaves.tsx` renders a domain-warped, lit wave field in WebGL at a fraction of the resolution,
-at most 24 fps, paused when hidden, still for reduced motion or performance mode, with a CSS
-gradient fallback. `AlbumBackdrop.tsx` puts the colours behind the app (full screen, always, or
-never; a slow tint in see-through mode; never in High contrast). `fullscreen.ts` handles window
+`useArtworkPalette` is null while the artwork gives no colours (nothing playing, a first cover
+still being read, one that can't be read) and keeps the previous cover's colours while the next
+loads; `usePalette` / `useAlbumColors` put the logo greens in that gap, for the views where colour
+is the point (full-screen player, opaque waves). `AlbumWaves.tsx` renders a domain-warped, lit
+wave field in WebGL at a fraction of the resolution, at most 24 fps, paused when hidden, still for
+reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop.tsx` puts the
+colours behind the app (full screen, always, or never; never in High contrast). See-through, it
+is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
+(`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
+neutral without them (the tint fades in and out). `fullscreen.ts` handles window
 full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
 lyrics or both), a modal that keeps focus inside.
 

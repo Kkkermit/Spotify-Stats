@@ -143,6 +143,11 @@ nothing behind it to see.
   green and blue values. Buttons, highlights, the logo, charts and heatmaps all follow it. Text in
   your colour is made a little lighter or darker where needed so it stays easy to read on every
   theme (Settings says when).
+- **Transparent background:** the window (or, on the web, the page) turns see-through, as much
+  as the **Transparency** slider says; panels stay more solid so text is easy to read. With
+  **Album colours when see-through** on, the song that's playing tints the glass softly in its
+  cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
+  neutral.
 - **Window material** (desktop): **Clear** shows the apps behind the window, **Acrylic** frosts
   them, **Mica** tints with your wallpaper. Windows only draws Acrylic for the active window, so
   when you click into another app Statsify switches to a plain blur until you come back, rather

@@ -191,11 +191,35 @@ test.describe("album colour background", () => {
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await expect(backdrop(page)).toHaveCSS("opacity", "0.3");
-		await expect(backdrop(page).locator("[data-renderer]")).toHaveAttribute("data-motion", "drift");
+		// A soft tint in the cover's own colours over the theme's neutral canvas, never the stand-in greens.
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "album");
+		const tint = backdrop(page).locator("[data-renderer]");
+		await expect(tint).toHaveAttribute("data-motion", "drift");
+		await expect.poll(async () => (await tint.getAttribute("data-palette")) ?? "").not.toMatch(/^#1[0-9a-f]{5},/);
 		// The page itself stays see-through so the desktop shows behind the colour.
 		await expect(page.locator("body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await page.locator("body").press("f");
 		await expect(page.getByRole("dialog").locator("[data-renderer]")).toHaveAttribute("data-motion", "drift");
+	});
+
+	test("in transparent mode it stays neutral glass with nothing playing", async ({ page }) => {
+		await mockSpotify(page, { empty: true, settings: { transparency: true, transparencyLevel: 40, ambient: true } });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect(backdrop(page)).toHaveCSS("opacity", "0.6");
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "none");
+		await expect(backdrop(page).locator("[data-renderer]")).toHaveCount(0);
+	});
+
+	test("in transparent mode a cover whose colours can't be read leaves the glass neutral", async ({ page }) => {
+		// The fake image host doesn't allow cross-origin reads, as a misbehaving CDN might not.
+		await mockSpotify(page, { settings: { transparency: true, transparencyLevel: 40, ambient: true } });
+		await page.goto("/now-playing");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect(page.locator("#main").getByRole("img", { name: /cover/ })).toBeVisible();
+		await page.waitForTimeout(500);
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "none");
+		await expect(backdrop(page).locator("[data-renderer]")).toHaveCount(0);
 	});
 
 	test("is never used with High contrast", async ({ page }) => {

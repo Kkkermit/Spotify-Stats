@@ -69,7 +69,7 @@ export function MobileNav() {
 								end={end}
 								{...prefetchOnIntent(to)}
 								className={({ isActive }) =>
-									cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", isActive ? "text-fg" : "text-subtle")
+									cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors short:h-12 short:gap-0.5", isActive ? "text-fg" : "text-subtle")
 								}
 							>
 								{({ isActive }) => (
@@ -88,7 +88,7 @@ export function MobileNav() {
 							aria-expanded={open}
 							aria-controls="more-sheet"
 							onClick={() => setOpenOn(open ? null : location.pathname)}
-							className={cn("flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold", moreActive || open ? "text-fg" : "text-subtle")}
+							className={cn("flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold short:h-12 short:gap-0.5", moreActive || open ? "text-fg" : "text-subtle")}
 						>
 							<MoreHorizontal aria-hidden className={cn("size-5", moreActive && "text-accent-text")} />
 							More
@@ -120,48 +120,53 @@ export function MobileNav() {
 							animate={{ y: 0 }}
 							exit={{ y: "100%" }}
 							transition={{ type: "spring", damping: 32, stiffness: 340 }}
-							className="fixed inset-x-0 bottom-0 z-50 rounded-t-3xl border-t border-line-strong bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:hidden"
+							// Never taller than the screen (a phone on its side is 320 px high): the list
+							// scrolls under a header that keeps Close in reach.
+							className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-1rem)] flex-col rounded-t-3xl border-t border-line-strong bg-surface pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:hidden"
 						>
-							<div className="mb-3 flex items-center justify-between">
+							<div className="mb-2 flex shrink-0 items-center justify-between px-4">
 								<p className="text-lg font-bold">More</p>
 								<button type="button" aria-label="Close" data-tip="Close" aria-keyshortcuts="Escape" onClick={dismiss} className="grid size-10 place-items-center rounded-full text-muted hover:bg-surface-2">
 									<X aria-hidden className="size-5" />
 								</button>
 							</div>
-							<MobilePins onNavigate={() => setOpenOn(null)} />
-							<ul className="space-y-1">
-								{more.map(({ to, label, icon: Icon }) => (
-									<li key={to}>
-										<NavLink
-											to={to}
-											{...prefetchOnIntent(to)}
-											onClick={() => setOpenOn(null)}
-											className={({ isActive }) => cn("flex h-12 items-center gap-3 rounded-xl px-3 font-semibold", isActive ? "bg-surface-2 text-fg" : "text-muted")}
-										>
-											<Icon aria-hidden className="size-5" />
-											{label}
-										</NavLink>
+							{/* Room above and below the first and last links for their focus rings. */}
+							<div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-1">
+								<MobilePins onNavigate={() => setOpenOn(null)} />
+								<ul className="space-y-1">
+									{more.map(({ to, label, icon: Icon }) => (
+										<li key={to}>
+											<NavLink
+												to={to}
+												{...prefetchOnIntent(to)}
+												onClick={() => setOpenOn(null)}
+												className={({ isActive }) => cn("flex h-12 items-center gap-3 rounded-xl px-3 font-semibold", isActive ? "bg-surface-2 text-fg" : "text-muted")}
+											>
+												<Icon aria-hidden className="size-5" />
+												{label}
+											</NavLink>
+										</li>
+									))}
+									<li>
+										{status === "signed-in" ? (
+											<button type="button" onClick={() => signOut()} className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-muted">
+												<LogOut aria-hidden className="size-5" /> Sign out
+											</button>
+										) : (
+											<button
+												type="button"
+												onClick={() => {
+													setOpenOn(null);
+													signIn();
+												}}
+												className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-accent-text"
+											>
+												<LogIn aria-hidden className="size-5" /> Use my Spotify account
+											</button>
+										)}
 									</li>
-								))}
-								<li>
-									{status === "signed-in" ? (
-										<button type="button" onClick={() => signOut()} className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-muted">
-											<LogOut aria-hidden className="size-5" /> Sign out
-										</button>
-									) : (
-										<button
-											type="button"
-											onClick={() => {
-												setOpenOn(null);
-												signIn();
-											}}
-											className="flex h-12 w-full items-center gap-3 rounded-xl px-3 font-semibold text-accent-text"
-										>
-											<LogIn aria-hidden className="size-5" /> Use my Spotify account
-										</button>
-									)}
-								</li>
-							</ul>
+								</ul>
+							</div>
 						</m.div>
 					</>
 				) : null}

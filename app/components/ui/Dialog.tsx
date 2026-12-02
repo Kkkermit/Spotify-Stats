@@ -5,6 +5,15 @@ import { IconButton } from "./Button";
 import { dialogOpened } from "./openDialogs";
 
 /**
+ * A dialog's buttons, at its end, the main action last. They wrap onto another line rather than
+ * run out of a narrow dialog (two buttons don't fit side by side on a 320 px phone). 24 px below
+ * the dialog's content, or below its title and description when there is nothing else.
+ */
+export function DialogActions({ children }: { children: ReactNode }) {
+	return <div className="mt-6 flex flex-wrap justify-end gap-2 [*:first-child+&]:mt-2">{children}</div>;
+}
+
+/**
  * Native <dialog>: focus trapping, Esc to close and inert background come from the browser.
  */
 export function Dialog({
@@ -32,7 +41,13 @@ export function Dialog({
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;
-		if (open && !el.open) el.showModal();
+		if (open && !el.open) {
+			el.showModal();
+			// Opening focuses the dialog's first control, its Close button. React's autoFocus can't
+			// help: it runs before the dialog opens, while nothing in it can take focus. A control
+			// marked data-autofocus (a name field) takes focus instead.
+			el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+		}
 		if (!open && el.open) el.close();
 	}, [open]);
 	// Listed as open (openDialogs.ts) until it closes or unmounts.
@@ -64,6 +79,7 @@ export function Dialog({
 			)}
 		>
 			{open ? (
+				// Its header is the first child: DialogActions sits closer to it than to body content.
 				<div className="p-6">
 					<div className="mb-4 flex items-start justify-between gap-4">
 						{header ? (

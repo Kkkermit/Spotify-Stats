@@ -1,7 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
 import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
-import { backgroundFrames, clearBackgroundFrames, contrastBehind, paintedAlpha, recordBackground } from "./pixels";
+import {
+	backgroundFrames,
+	clearBackgroundFrames,
+	contrastBehind,
+	paintedAlpha,
+	recordBackground,
+	type BackgroundFrame,
+} from "./pixels";
 
 /**
  * The page's background in every window state: in a window, maximised, full screen (F11), the
@@ -232,6 +239,12 @@ test("going in and out of full screen with another window active never shows a f
 	const errors = trackErrors(page);
 	const desktop = await fakeDesktop(page);
 	await recordBackground(page);
+	// Chunks are named after their module plus a hash: /assets/Immersive-a1b2c3d4.js.
+	const fetched: string[] = [];
+	page.on("request", (request) => {
+		const chunk = /\/assets\/([\w.-]+?)-[\w-]{8}\.js$/.exec(request.url())?.[1];
+		if (chunk) fetched.push(chunk);
+	});
 	await seedDemo(page, {
 		transparency: true,
 		transparencyLevel: 40,
@@ -257,6 +270,9 @@ test("going in and out of full screen with another window active never shows a f
 	for (let i = 0; i < 10; i++) await desktop.emit(i % 2 ? "tauri://focus" : "tauri://blur", null);
 	await fullScreen(false);
 	for (let i = 0; i < 10; i++) await desktop.emit("tauri://resize", { width: 1200 + i * 10, height: 700 });
+	// The player's code is here before the first F (fetched while idle): otherwise the window turns
+	// solid for full screen before the player can draw anything.
+	await expect.poll(() => fetched, { timeout: 15_000 }).toContain("Immersive");
 	await page.locator("body").press("f");
 	await expect(player(page)).toBeVisible();
 	await page.waitForTimeout(250);
@@ -265,11 +281,14 @@ test("going in and out of full screen with another window active never shows a f
 	await desktop.emit("tauri://focus", null);
 	await page.waitForTimeout(250);
 	await expectGlass(page, 40, "back in a window");
-	// Every frame painted either the glass (60 % covered) or, full screen, a solid window: no glass
-	// on glass, and no frame of nothing at all.
+	// Every frame painted either the glass (60 % covered) or, full screen, a solid window in the
+	// album colours ("In full screen"; the player's own waves while it's open): no glass on glass,
+	// no frame of nothing at all, and no bare canvas, near black in Midnight, in between.
 	const frames = await backgroundFrames(page);
+	const playerWaves = (f: BackgroundFrame) => f.sig.endsWith(",1.00");
+	const colours = (f: BackgroundFrame) => f.sig.includes("backdrop=album") || playerWaves(f);
 	expect(
-		frames.filter((f) => f.coverage !== 0.6 && f.coverage !== 1),
+		frames.filter((f) => f.coverage !== 0.6 && !(f.coverage === 1 && colours(f))),
 		frames.map((f) => `${f.coverage} ${f.sig}`).join("\n"),
 	).toEqual([]);
 	expect(errors).toEqual([]);

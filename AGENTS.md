@@ -159,8 +159,10 @@ and the idle preload share one load per page (loaded code is never fetched again
 tried again next time). Links in the sidebar, its pins, the phone tabs and the More sheet spread
 `prefetchOnIntent(to)`: 60 ms of hover, or keyboard focus, starts loading that page. Two seconds
 after the page on screen has its code and the window has loaded, the next idle moment fetches
-`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, never with
-Save-Data or on 2G. Nothing of this runs before the first paint.
+`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, and the
+full-screen player's code (`AppShell`: fetched on the first F instead, the window would turn
+solid for full screen before the player could draw), never with Save-Data or on 2G. Nothing of
+this runs before the first paint.
 
 ### Sign-in (OAuth Authorization Code + PKCE)
 
@@ -327,7 +329,8 @@ reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop
 colours behind the app (full screen, always, or never; never in High contrast). Whether it shows is
 `backdropShown` (`backdrop.ts`): see-through, "Album colours when see-through" decides; otherwise
 the opaque choice does, whatever the transparency setting, so a full-screen desktop window (never
-see-through, `useSeeThrough`) gets the user's album background rather than a bare theme canvas.
+see-through, `useSeeThrough`) gets the user's album background rather than a bare theme canvas,
+from the frame the page turns solid, before the window grows (`enteringFullscreen` counts).
 See-through, it
 is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays

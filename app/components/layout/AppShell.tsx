@@ -8,7 +8,7 @@ import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
 import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
-import { preloadLikelyPages } from "../../routes";
+import { LIKELY_NEXT, once, prefetchPage, preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
@@ -29,7 +29,19 @@ import { TopBar } from "./TopBar";
 import { useRouteFocus } from "./useRouteFocus";
 import { useShortcuts } from "./useShortcuts";
 
-const Immersive = lazy(() => import("../immersive/Immersive"));
+/** The full-screen player's code: one load, shared by the component and the idle preload. */
+const loadImmersive = once(() => import("../immersive/Immersive"));
+const Immersive = lazy(loadImmersive);
+/** Stands for the full-screen player among the likely next pages (no page path looks like it). */
+const PLAYER = "full-screen player";
+
+/**
+ * Once the page on screen is ready and the app is idle, fetch the code of the pages people usually
+ * open next, and the full-screen player's. Fetched on the first F instead, the window would turn
+ * solid for full screen before the player could draw anything: a frame or more of bare canvas.
+ */
+const preloadNext = () =>
+	preloadLikelyPages(window.location.pathname, [...LIKELY_NEXT, PLAYER], (path) => (path === PLAYER ? loadImmersive().then(() => undefined, () => undefined) : prefetchPage(path)));
 
 /** Polls playback gently: 5 s while visible (3 s while lyrics are playing), 30 s in the background. */
 function usePlaybackPolling() {
@@ -116,8 +128,7 @@ function useDesktopIntegration() {
 export function AppShell() {
 	const scrollRef = useRef<HTMLElement>(null);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
-	// Once the page on screen is ready and the app is idle, fetch the code of the likely next ones.
-	useEffect(() => preloadLikelyPages(window.location.pathname), []);
+	useEffect(preloadNext, []);
 	usePlaybackPolling();
 	useHistorySync();
 	useDesktopIntegration();

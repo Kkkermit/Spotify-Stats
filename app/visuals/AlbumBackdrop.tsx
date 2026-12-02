@@ -22,7 +22,9 @@ import type { RGB } from "./palette";
 export function AlbumBackdrop() {
 	const s = useSettings();
 	const prefersLight = useMediaQuery("(prefers-color-scheme: light)");
-	const windowFullscreen = useFullscreen((f) => f.windowFullscreen);
+	// About to be full screen counts: the page turns solid just before the window grows (see
+	// useSeeThrough), and "In full screen" has to be there in that frame, not a bare canvas.
+	const windowFullscreen = useFullscreen((f) => f.windowFullscreen || f.enteringFullscreen);
 	const immersive = useFullscreen((f) => f.view !== null);
 	const seeThrough = useSeeThrough(s.transparency);
 	const contrast = resolveTheme(s.theme, prefersLight) === "contrast";

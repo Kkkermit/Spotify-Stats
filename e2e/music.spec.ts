@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo } from "./helpers";
+import { desktopOnlyUnlessAllSizes, enterDemo, seedDemo } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
@@ -80,6 +80,27 @@ test("songs and covers arrive where their loading shapes were", async ({ page })
 	});
 	expect(Math.abs(card.width - loadingCard!.width)).toBeLessThanOrEqual(1);
 	expect(Math.abs(card.x - loadingCard!.x)).toBeLessThanOrEqual(1);
+});
+
+test("Now Playing shows the song's name and heart without scrolling on a laptop screen", async ({ page }) => {
+	await seedDemo(page, { motion: "reduced" });
+	await page.goto("/now-playing");
+	const main = page.locator("#main");
+	const heading = page.getByRole("heading", { level: 1 });
+	const heart = main.getByRole("button", { name: "Like" });
+	await expect(heart).toBeVisible();
+	const pane = (await main.boundingBox())!;
+	const heartBox = (await heart.boundingBox())!;
+	expect(heartBox.y + heartBox.height).toBeLessThanOrEqual(pane.y + pane.height);
+
+	// A short window still shows the name the focus lands on.
+	await page.setViewportSize({ width: 1280, height: 600 });
+	const shortPane = (await main.boundingBox())!;
+	const headingBox = (await heading.boundingBox())!;
+	expect(headingBox.y + headingBox.height).toBeLessThanOrEqual(shortPane.y + shortPane.height);
+	// A tall one keeps the cover at its full size.
+	await page.setViewportSize({ width: 1920, height: 1080 });
+	await expect.poll(async () => (await main.getByRole("img", { name: /cover$/ }).boundingBox())?.width).toBe(448);
 });
 
 test("on a phone a section's button goes under its title instead of squeezing it", async ({ page }) => {
@@ -166,4 +187,20 @@ test("a name that is one very long word never pushes past the screen", async ({ 
 	await expect(title).toBeVisible();
 	const box = (await title.boundingBox())!;
 	expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("on a phone the Overview's Now Playing card centres the song under its centred cover", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await enterDemo(page, "/");
+	const cover = page.locator("#main").getByRole("link", { name: "Open now playing" });
+	await expect(cover).toBeVisible();
+	const centres = await cover.evaluate((link) => {
+		const card = link.parentElement!;
+		const c = link.getBoundingClientRect();
+		// The song's name and its heart, as one line.
+		const name = card.querySelector("h2")!.getBoundingClientRect();
+		const heart = card.querySelector("h2")!.nextElementSibling!.getBoundingClientRect();
+		return { cover: c.x + c.width / 2, line: (name.left + heart.right) / 2 };
+	});
+	expect(Math.abs(centres.line - centres.cover)).toBeLessThanOrEqual(4);
 });

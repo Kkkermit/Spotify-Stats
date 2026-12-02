@@ -35,8 +35,6 @@ export function MediaCard({
 	/** A menu button (top right of the artwork), shown on hover and keyboard focus. */
 	menu?: ReactNode;
 }) {
-	// The cover leans a little toward the pointer anywhere over the card (the title link covers the
-	// cover, so the card listens), measured against the cover's own box.
 	const cardRef = useRef<HTMLDivElement>(null);
 	const coverRef = useRef<HTMLDivElement>(null);
 	usePointerTilt(cardRef, TILT_LIMITS.gentle, coverRef);

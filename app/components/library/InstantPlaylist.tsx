@@ -11,7 +11,7 @@ import * as api from "../../spotify/endpoints";
 import { queryClient } from "../../spotify/queries";
 import { Button } from "../ui/Button";
 
-/** Spotify adds at most this many in one playlist save here (and plays at most 100 at once). */
+/** As many songs as Spotify plays at once, so a saved list matches a played one. */
 const INSTANT_PLAYLIST_MAX = 100;
 
 const isTrackUri = (uri: string | null | undefined): uri is string => typeof uri === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(uri);

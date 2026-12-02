@@ -84,9 +84,8 @@ export default function Immersive() {
 	const loaded = usePlayer((s) => s.loaded);
 	const track = state?.item ?? null;
 	const transparency = useSettings((s) => s.transparency);
-	// See-through, the player has no background of its own: it sits on the window's glass, the
-	// same as the app (AlbumBackdrop, tinted only by real artwork colours when that's on), never on
-	// the stand-in greens or a full-strength sheet of colour.
+	// See-through, the player has no background of its own: it sits on the window's glass like the
+	// app (tinted by AlbumBackdrop with real artwork colours only), never on the stand-in greens.
 	const seeThrough = useSeeThrough(transparency);
 	const keys = useKeyShortcuts();
 	// While the cover's colours are first being read there are no waves (the app's canvas shows),

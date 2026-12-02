@@ -35,7 +35,7 @@ export function Dialog({
 		if (open && !el.open) el.showModal();
 		if (!open && el.open) el.close();
 	}, [open]);
-	// Closed, or gone with its component while open, it is noted closed.
+	// Listed as open (openDialogs.ts) until it closes or unmounts.
 	useEffect(() => (open && ref.current ? dialogOpened(ref.current) : undefined), [open]);
 
 	return (

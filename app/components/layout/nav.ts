@@ -6,7 +6,7 @@ interface NavItem {
 	icon: LucideIcon;
 	end?: boolean;
 	group: "Stats" | "Music" | "App";
-	/** Its keyboard shortcut, as tooltip key chips (`data-tip-keys`): the "g" sequences in useShortcuts.ts. */
+	/** Its keyboard shortcut (handled in useShortcuts.ts), as tooltip key chips (`data-tip-keys`). */
 	keys?: string;
 }
 
@@ -26,5 +26,5 @@ export const NAV: NavItem[] = [
 /** Colours of a sidebar link (pages and pins): the current page stands out. */
 export const sideLinkTone = (active: boolean): string => (active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg");
 
-/** Five destinations for the phone tab bar; everything else lives under "More". */
+/** The phone tab bar's destinations, beside "More", which holds everything else. */
 export const MOBILE_TABS = ["/", "/top", "/search", "/library"];

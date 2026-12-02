@@ -137,7 +137,7 @@ export function TooltipLayer() {
 			const from = tipTarget(e.target);
 			if (from && !from.contains(to)) {
 				window.clearTimeout(timer.current);
-				// Nor may a tip still waiting for its dialog to settle show up after the pointer left.
+				// A tip still waiting for its dialog to settle mustn't show after the pointer left either.
 				if (from !== shown.current) generation.current++;
 				if (from === dismissed.current) dismissed.current = null;
 			}
@@ -212,7 +212,6 @@ export function TooltipLayer() {
 		return () => window.clearInterval(timerId);
 	}, [tip]);
 
-	// A tip that adds to the name describes its element while it shows.
 	useLayoutEffect(() => {
 		if (!tip || tip.hidden) return;
 		const el = tip.el;
@@ -220,7 +219,6 @@ export function TooltipLayer() {
 		return () => removeToken(el, "aria-describedby", id);
 	}, [tip, id]);
 
-	// Measure, then place: on its side of the element if there's room, kept on screen.
 	useLayoutEffect(() => {
 		const box = boxRef.current;
 		if (!tip || !box) return;

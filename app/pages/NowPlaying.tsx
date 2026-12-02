@@ -60,7 +60,6 @@ export default function NowPlaying() {
 	const topTracks = top.data;
 	const upcoming = queue.data?.upcoming ?? [];
 
-	// Keep the queue in step with the current track.
 	const refetchQueue = queue.refetch;
 	useEffect(() => {
 		if (track?.uri) void refetchQueue();

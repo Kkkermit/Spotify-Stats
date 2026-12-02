@@ -72,6 +72,18 @@ describe("accent colours", () => {
 		}
 	});
 
+	it("keeps every heatmap step apart from the next, even for a dark, red or blue accent on Light", () => {
+		// The deep steps used to stop at the accent's own lightness, so two in a row came out the same.
+		for (const theme of ["midnight", "oled", "forest", "light", "contrast"] as const) {
+			for (const hex of ["#4dabf7", "#1a1a1a", "#000000", "#e00000", "#0050ff", "#ffff66", "#ff00ff"]) {
+				const t = accentTokens(hex, theme);
+				const steps = [1, 2, 3, 4, 5].map((i) => hexToRgb(t[`--heat-${i}`]));
+				for (let i = 1; i < steps.length; i++)
+					expect(contrast(steps[i], steps[i - 1]), `${theme} ${hex} heat ${i} → ${i + 1}`).toBeGreaterThan(1.15);
+			}
+		}
+	});
+
 	it("settings keep a valid accent and colour, and fold Mint into Teal", () => {
 		expect(sanitizeSettings({ accent: "mint" }).accent).toBe("emerald");
 		expect(sanitizeSettings({ accent: "custom", accentColor: "#F0A" })).toMatchObject({ accent: "custom", accentColor: "#ff00aa" });

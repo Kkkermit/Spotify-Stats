@@ -204,7 +204,11 @@ function Picker({ track }: { track: Track }) {
 						onChange={setFilter}
 						label="Filter your playlists"
 						placeholder="Filter your playlists"
-						className="sm:w-full"
+						className="sm:!w-full"
+						// Opening the dialog puts the cursor here, ready to type a name (when the list is
+						// long enough to have the filter). React's autoFocus would run before the dialog
+						// opens, and opening focuses Close.
+						focusOnOpen
 					/>
 				</div>
 			) : null}
@@ -341,7 +345,9 @@ function Duplicate({
 				again?
 			</p>
 			<div className="mt-5 flex flex-wrap justify-end gap-2">
-				<Button variant="ghost" onClick={onCancel} autoFocus>
+				{/* Shown inside the open dialog, so autoFocus works; data-autofocus too, should it ever be
+				    what the dialog opens on. */}
+				<Button variant="ghost" onClick={onCancel} autoFocus data-autofocus>
 					Don't add
 				</Button>
 				<Button
@@ -394,8 +400,10 @@ function NewPlaylistForm({
 			<input
 				ref={inputRef}
 				id={`${id}-name`}
-				// The form only exists while it is shown, so this focuses it on opening.
+				// The form only exists while it is shown, inside the open dialog: autoFocus focuses it
+				// as it appears, and data-autofocus would if the dialog ever opened on it.
 				autoFocus
+				data-autofocus
 				value={name}
 				maxLength={100}
 				onChange={(e) => setName(e.target.value)}

@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
 import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { colourAt, contrastBehind } from "./pixels";
 
 /**
  * Where the backgrounds go: a see-through window is the same glass everywhere (pages outside the
@@ -19,91 +20,15 @@ async function bodyAlpha(page: Page): Promise<number> {
 	return m ? Number(m[1]) : colour.startsWith("rgb(") || colour.startsWith("color(") ? 1 : 0;
 }
 
-/** What's behind the window: plain white, so how much of it shows can be measured. */
-async function whiteBehindTheWindow(page: Page): Promise<void> {
-	await page.addInitScript(() => {
+/** What's behind the window: plain white by default, so how much of it shows can be measured. */
+async function behindTheWindow(page: Page, colour = "#ffffff"): Promise<void> {
+	await page.addInitScript((c) => {
 		document.addEventListener("DOMContentLoaded", () => {
 			const style = document.createElement("style");
-			style.textContent = "html { background: #ffffff !important; }";
+			style.textContent = `html { background: ${c} !important; }`;
 			document.head.appendChild(style);
 		});
-	});
-}
-
-/** The average colour of a small square of the screen. */
-async function colourAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
-	const png = await page.screenshot({ clip: { x, y, width: 8, height: 8 } });
-	const blank = await page.context().newPage();
-	try {
-		return await blank.evaluate(async (b64) => {
-			const img = new Image();
-			img.src = `data:image/png;base64,${b64}`;
-			await img.decode();
-			const canvas = document.createElement("canvas");
-			canvas.width = img.width;
-			canvas.height = img.height;
-			const ctx = canvas.getContext("2d")!;
-			ctx.drawImage(img, 0, 0);
-			const d = ctx.getImageData(0, 0, img.width, img.height).data;
-			const sum = [0, 0, 0];
-			for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += d[i + c];
-			return sum.map((v) => Math.round(v / (d.length / 4))) as [number, number, number];
-		}, png.toString("base64"));
-	} finally {
-		await blank.close();
-	}
-}
-
-/**
- * The contrast of `text` against the real pixels behind it (the text hidden for the screenshot):
- * the 10th percentile over its box, so the brightest crests of the waves count, not the average.
- */
-async function contrastBehind(page: Page, text: Locator): Promise<number> {
-	await expect(text).toBeVisible();
-	const { colour, box } = await text.evaluate((el) => {
-		const r = el.getBoundingClientRect();
-		return { colour: getComputedStyle(el).color, box: { x: r.left, y: r.top, width: r.width, height: r.height } };
-	});
-	const hide = await page.addStyleTag({ content: "* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }" });
-	const png = await page.screenshot({ clip: box });
-	await hide.evaluate((el) => (el as HTMLStyleElement).remove());
-	const blank = await page.context().newPage();
-	try {
-		return await blank.evaluate(
-			async ([b64, css]) => {
-				const probe = document.createElement("span");
-				probe.style.color = css;
-				document.body.append(probe);
-				const m = /(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)(?:\s*[,/]\s*([\d.]+))?/.exec(getComputedStyle(probe).color)!;
-				const srgb = getComputedStyle(probe).color.startsWith("color(");
-				const fg = [1, 2, 3].map((i) => Number(m[i]) * (srgb ? 255 : 1));
-				const alpha = m[4] === undefined ? 1 : Number(m[4]);
-				const img = new Image();
-				img.src = `data:image/png;base64,${b64}`;
-				await img.decode();
-				const canvas = document.createElement("canvas");
-				canvas.width = img.width;
-				canvas.height = img.height;
-				const ctx = canvas.getContext("2d")!;
-				ctx.drawImage(img, 0, 0);
-				const d = ctx.getImageData(0, 0, img.width, img.height).data;
-				const lin = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-				const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-				const ratios: number[] = [];
-				for (let i = 0; i < d.length; i += 16) {
-					const bg = [d[i], d[i + 1], d[i + 2]];
-					const text = fg.map((v, k) => v * alpha + bg[k] * (1 - alpha));
-					const [hi, lo] = [lum(text), lum(bg)].sort((a, b) => b - a);
-					ratios.push((hi + 0.05) / (lo + 0.05));
-				}
-				ratios.sort((a, b) => a - b);
-				return ratios[Math.floor(ratios.length / 10)];
-			},
-			[png.toString("base64"), colour] as const,
-		);
-	} finally {
-		await blank.close();
-	}
+	}, colour);
 }
 
 test.describe("text over the album colours", () => {
@@ -174,7 +99,7 @@ test.describe("see-through window", () => {
 	});
 
 	test("the full-screen player with nothing playing is neutral glass, never the stand-in greens", async ({ page }) => {
-		await whiteBehindTheWindow(page);
+		await behindTheWindow(page);
 		await mockSpotify(page, { empty: true, settings: { motion: "full", transparency: true, transparencyLevel: 40, ambient: true } });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -194,7 +119,7 @@ test.describe("see-through window", () => {
 	});
 
 	test("the full-screen player without album colours is the plain glass, as see-through as the app", async ({ page }) => {
-		await whiteBehindTheWindow(page);
+		await behindTheWindow(page);
 		await seedDemo(page, { transparency: true, transparencyLevel: 50, ambient: false });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

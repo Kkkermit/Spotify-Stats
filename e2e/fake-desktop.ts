@@ -66,6 +66,8 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			let nextCallback = 1;
 			// The window is full screen (set_fullscreen), as is_fullscreen reports it.
 			let fullscreen = false;
+			// The window is maximised (the title bar's button or a double-click), as is_maximized reports it.
+			let maximized = false;
 			let nextEventId = 1;
 			w.__tauriCalls = calls;
 			w.__tauriUnknown = unknown;
@@ -148,7 +150,13 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 						return null;
 					}
 					if (name === "is_fullscreen") return fullscreen;
-					if (name === "is_maximized") return false;
+					if (name === "is_maximized") return maximized;
+					if (["maximize", "unmaximize", "toggle_maximize", "internal_toggle_maximize"].includes(name)) {
+						maximized = name === "maximize" || (name !== "unmaximize" && !maximized);
+						// The real window reports its new size afterwards.
+						setTimeout(() => emit("tauri://resize", { width: innerWidth, height: innerHeight }));
+						return null;
+					}
 					return null;
 				}
 				unknown.push(cmd);

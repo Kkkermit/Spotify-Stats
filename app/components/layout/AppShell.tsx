@@ -135,7 +135,7 @@ export function AppShell() {
 					Skip to content
 				</a>
 				<AlbumBackdrop />
-				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
+				<div aria-hidden data-testid="app-canvas" className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
 				<TitleBar />
 				{/* Hidden and inert under the full-screen player, so it can't show through a see-through window. */}
 				<div data-shell className={cn("contents", immersive && "invisible")} inert={immersive}>

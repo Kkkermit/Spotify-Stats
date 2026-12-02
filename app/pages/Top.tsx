@@ -189,6 +189,16 @@ function TopGenres({ range }: { range: TimeRange }) {
 
 	if (artists.isPending || tracks.isPending) return <SkeletonRows rows={8} />;
 	if (artists.isError) return <ErrorState error={artists.error} onRetry={() => void artists.refetch()} />;
+	if (tracks.isError) return <ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />;
+	// Nothing in either list: one explanation, not a page of zeros ("0 artists in 0 tracks").
+	if (!artists.data?.length && !tracks.data?.length) {
+		return (
+			<EmptyState icon={<Tags />} title="Not enough listening yet">
+				Genres and eras come from your top artists and tracks, which Spotify builds from a few days of listening. Try a
+				longer range.
+			</EmptyState>
+		);
+	}
 
 	return (
 		<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -206,15 +216,15 @@ function TopGenres({ range }: { range: TimeRange }) {
 				)}
 			</ChartFrame>
 			<div className="grid grid-cols-1 content-start gap-6">
-				<ChartFrame title="Release decades" description="When your top tracks were released" table={{ columns: ["Decade", "Tracks"], rows: eras.map((d) => [d.label, d.count]) }}>
+				<ChartFrame title="Release decades" description="When your top tracks were released" table={eras.length ? { columns: ["Decade", "Tracks"], rows: eras.map((d) => [d.label, d.count]) } : undefined}>
 					{eras.length ? (
 						<ColumnChart label="Top tracks by release decade" formatValue={(v) => `${v} tracks`} columns={eras.map((d) => ({ key: d.label, label: d.label, value: d.count, tooltip: d.label }))} />
 					) : (
 						<p className="text-sm text-muted">No release dates available.</p>
 					)}
 				</ChartFrame>
-				{stats ? (
-					<div className="grid gap-4 sm:grid-cols-2">
+				{stats?.count ? (
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<StatTile label="Average release year" value={stats.avgReleaseYear ?? "–"} />
 						<StatTile label="Average track length" value={formatDuration(stats.avgDurationMs)} />
 						<div className="card p-5 sm:col-span-2">

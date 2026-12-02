@@ -1,8 +1,7 @@
-import { CircleCheck, CircleMinus, Download, ExternalLink, FileArchive, LoaderCircle, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { CircleCheck, CircleMinus, Download, ExternalLink, FileArchive, LoaderCircle, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
-import { Link } from "react-router";
 import { SaveStatus } from "../components/history/SaveStatus";
-import { Button } from "../components/ui/Button";
+import { Button, ButtonLink } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
 import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
@@ -25,8 +24,8 @@ export default function Import() {
 	const dataset = useHistory((s) => s.dataset);
 	const clear = useHistory((s) => s.clear);
 	const status = useAuth((s) => s.status);
-	const { data: me } = useMe();
-	const owner = status === "demo" ? "demo" : me?.id;
+	const me = useMe();
+	const owner = status === "demo" ? "demo" : me.data?.id;
 	const [dragging, setDragging] = useState(false);
 	const [progress, setProgress] = useState<ImportProgress | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -124,9 +123,29 @@ export default function Import() {
 									<p className="text-lg font-bold">Drop your Spotify data here</p>
 									<p className="mt-1 text-sm text-muted">The .zip from Spotify, or the StreamingHistory / Streaming_History_Audio .json files</p>
 								</div>
-								<Button icon={<Upload aria-hidden className="size-4" />} onClick={() => inputRef.current?.click()} disabled={!owner}>
+								<Button
+									icon={<Upload aria-hidden className="size-4" />}
+									onClick={() => inputRef.current?.click()}
+									disabled={!owner}
+									aria-describedby={owner ? undefined : "import-waiting"}
+								>
 									Choose files
 								</Button>
+								{/* A history is kept per account: until Spotify says which one this is, say why the
+								    button waits instead of leaving it dimmed without a word. */}
+								{owner ? null : me.isError && !me.isFetching ? (
+									<div id="import-waiting" role="alert" className="flex max-w-sm flex-col items-center gap-2 text-sm text-muted">
+										<p>Statsify can't reach Spotify to check which account you're signed in to, so it can't import yet.</p>
+										<Button variant="outline" size="sm" icon={<RefreshCw aria-hidden className="size-4" />} onClick={() => void me.refetch()}>
+											Try again
+										</Button>
+									</div>
+								) : (
+									<p id="import-waiting" role="status" className="inline-flex items-center gap-2 text-sm text-muted">
+										<LoaderCircle aria-hidden className="size-4 animate-spin" />
+										Checking which Spotify account you're signed in to…
+									</p>
+								)}
 								<input
 									ref={inputRef}
 									type="file"
@@ -148,7 +167,11 @@ export default function Import() {
 						</p>
 					</div>
 
-					{error ? <Notice tone="warning">{error}</Notice> : null}
+					{error ? (
+						<div role="alert">
+							<Notice tone="warning">{error}</Notice>
+						</div>
+					) : null}
 
 					{results ? (
 						<div className="card p-5 sm:p-6">
@@ -157,6 +180,7 @@ export default function Import() {
 							</h2>
 							<div className="mt-4 overflow-x-auto">
 								<table className="w-full text-left text-sm">
+									<caption className="sr-only">What was imported from each file</caption>
 									<thead className="text-muted">
 										<tr>
 											<th scope="col" className="py-2 pr-4 font-semibold">File</th>
@@ -183,9 +207,7 @@ export default function Import() {
 								</table>
 							</div>
 							<div className="mt-5 flex flex-wrap gap-2">
-								<Link to="/insights" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover">
-									See your insights
-								</Link>
+								<ButtonLink to="/insights">See your insights</ButtonLink>
 							</div>
 						</div>
 					) : null}
@@ -204,9 +226,11 @@ export default function Import() {
 									["Albums", formatNumber(contents.albums)],
 									["Podcasts & audiobooks", dataset.podcastMs ? formatListening(dataset.podcastMs) : "–"],
 								].map(([k, v]) => (
-									<div key={k}>
+									// Values sit at the bottom of each cell, so a row's figures line up when a label
+									// ("Podcasts & audiobooks") takes two lines.
+									<div key={k} className="flex flex-col">
 										<dt className="text-xs text-muted">{k}</dt>
-										<dd className="mt-1 font-bold">{v}</dd>
+										<dd className="mt-auto pt-1 font-bold">{v}</dd>
 									</div>
 								))}
 							</dl>
@@ -220,7 +244,7 @@ export default function Import() {
 								))}
 							</ul>
 							<h3 className="mt-6 text-sm font-bold">What your history includes</h3>
-							<ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">
+							<ul className="mt-2 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
 								{contents.checks.map((c) => (
 									<li key={c.label} className="flex items-start gap-2">
 										{c.ok ? <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-text" /> : <CircleMinus aria-hidden className="mt-0.5 size-4 shrink-0 text-subtle" />}

@@ -6,6 +6,7 @@ import { TasteInsights } from "../components/insights/TasteInsights";
 import { Segmented } from "../components/ui/Controls";
 import { Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
+import { useHistoryPhase } from "../components/history/useHistoryPhase";
 import { hasImportedHistory, hasListening } from "../history/dataset";
 import { useHistory } from "../history/store";
 
@@ -13,8 +14,10 @@ type Tab = "history" | "taste";
 
 export default function Insights() {
 	const dataset = useHistory((s) => s.dataset);
-	const status = useHistory((s) => s.status);
+	const history = useHistoryPhase();
 	const has = hasListening(dataset);
+	// Until the history has opened, nothing says there isn't one: no "import your history" yet.
+	const missing = history.phase === "ready" && !has;
 	const [tab, setTab] = useState<Tab>("history");
 	const active: Tab = has ? tab : "taste";
 
@@ -24,9 +27,9 @@ export default function Insights() {
 				eyebrow="Analytics"
 				title="Insights"
 				description={
-					has
-						? "Deep stats from your listening history and Spotify's top lists."
-						: "Stats from Spotify's top lists. Import your history for lifetime minutes and much more."
+					missing
+						? "Stats from Spotify's top lists. Import your history for lifetime minutes and much more."
+						: "Deep stats from your listening history and Spotify's top lists."
 				}
 				actions={
 					has ? (
@@ -42,7 +45,7 @@ export default function Insights() {
 					) : null
 				}
 			/>
-			{status === "loading" ? (
+			{history.phase === "loading" ? (
 				<div className="grid h-60 place-items-center">
 					<Spinner label="Loading your history" />
 				</div>
@@ -59,7 +62,7 @@ export default function Insights() {
 				</>
 			) : (
 				<>
-					{!has ? (
+					{missing ? (
 						<ImportPrompt icon={<Upload />} className="mb-8">
 							<strong className="text-fg">Unlock the full picture.</strong> Your Spotify data export adds lifetime
 							listening time, a listening heatmap, streaks, skips, devices, countries, discovery and year-by-year

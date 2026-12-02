@@ -357,6 +357,12 @@
 		user-select: none;
 	}
 
+	/* Page titles are often names from Spotify, and a name can be one long word (a URL, a run of
+	   letters): at heading size on a phone it would run off the screen, part of it out of reach. */
+	[data-page-heading] {
+		overflow-wrap: anywhere;
+	}
+
 	* {
 		scrollbar-width: thin;
 		scrollbar-color: var(--surface-3) transparent;

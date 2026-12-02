@@ -214,6 +214,36 @@ test.describe("hostile data", () => {
 		expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 		expect(errors).toEqual([]);
 	});
+
+	test("on a 320 px phone, names that are one long word wrap instead of running off the screen", async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+		const page = await context.newPage();
+		const errors = trackErrors(page);
+		await mockSpotify(page, { hostile: true });
+		const sideways = () =>
+			page.evaluate(() => {
+				const main = document.getElementById("main")!;
+				return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth);
+			});
+		// Each page's title is a name from Spotify; `onerror="window.__xss=1">` has no break in it.
+		for (const path of ["/playlist/playlist0", "/artist/artist0", "/album/album0", "/now-playing"]) {
+			await page.goto(path);
+			await expect(page.getByRole("heading", { level: 1, name: /onerror/ })).toBeVisible();
+			await page.waitForLoadState("networkidle");
+			expect(await sideways(), path).toBeLessThanOrEqual(1);
+		}
+		// A toast quoting a long name the person typed stays inside the screen.
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await dialog.getByRole("button", { name: "New playlist" }).click();
+		await dialog.getByRole("textbox", { name: "Name of the new playlist" }).fill("W".repeat(100));
+		await dialog.getByRole("button", { name: "Create" }).click();
+		const toast = page.getByText(`Added to “${"W".repeat(100)}”`);
+		await expect(toast).toBeVisible();
+		expect(await toast.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+		expect(errors).toEqual([]);
+		await context.close();
+	});
 });
 
 test.describe("sign-in callback", () => {

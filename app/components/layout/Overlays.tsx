@@ -75,7 +75,8 @@ export function Toasts() {
 								<Info className="size-5 text-muted" />
 							)}
 						</span>
-						<div className="min-w-0 flex-1">
+						{/* Toasts quote names from Spotify, which can be one long word. */}
+						<div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
 							<p className="text-sm font-semibold text-fg">
 								{t.tone === "error" ? <span className="sr-only">Error: </span> : null}
 								{t.title}

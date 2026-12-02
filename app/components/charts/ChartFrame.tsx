@@ -90,11 +90,14 @@ function DataTable({ table, caption }: { table: TableData; caption: string }) {
 	);
 }
 
-/** Tooltip: the value leads (strong), the label follows. Text uses text tokens only. */
+/**
+ * Tooltip: the value leads (strong), the label follows. Text uses text tokens only. Drawn for the
+ * eye only; the chart reads the same out through its `ChartStatus`.
+ */
 export function ChartTooltip({ x, y, label, value, align = "center" }: { x: number | string; y: number; label: ReactNode; value: ReactNode; align?: "center" | "left" | "right" }) {
 	return (
 		<div
-			role="status"
+			aria-hidden
 			className="pointer-events-none absolute z-20 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs shadow-pop"
 			style={{
 				left: x,
@@ -105,5 +108,18 @@ export function ChartTooltip({ x, y, label, value, align = "center" }: { x: numb
 			<div className="font-bold whitespace-nowrap text-fg tabular-nums">{value}</div>
 			<div className="whitespace-nowrap text-muted">{label}</div>
 		</div>
+	);
+}
+
+/**
+ * What the arrow keys (or the pointer) have picked in a chart, for screen readers. Always in the
+ * page, outside the chart's image, so each change is read out: a live region that appears with
+ * its first text, or sits inside an image, is often never announced.
+ */
+export function ChartStatus({ children }: { children: ReactNode }) {
+	return (
+		<span role="status" className="sr-only">
+			{children}
+		</span>
 	);
 }

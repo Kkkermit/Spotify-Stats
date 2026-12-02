@@ -2,8 +2,8 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import { formatCompact } from "../../lib/format";
-import { ChartTooltip } from "./ChartFrame";
-import { niceTicks } from "./scale";
+import { ChartStatus, ChartTooltip } from "./ChartFrame";
+import { COLUMN_GAP, LABEL_CHAR_PX, labelStep, niceTicks } from "./scale";
 
 export function StatTile({
 	label,
@@ -54,16 +54,20 @@ interface BarItem {
 	leading?: ReactNode;
 }
 
-/** Ranked horizontal bars in one hue, the value at the end of each row. */
-export function BarList({ items, max, label }: { items: BarItem[]; max?: number; label: string }) {
-	const top = max ?? Math.max(1, ...items.map((i) => i.value));
+/**
+ * Ranked horizontal bars in one hue, the value at the end of each row. Bars are measured against
+ * the longest one (or `max`), so shares as small as 0.08 still read apart. `ranked={false}` drops
+ * the position numbers for lists in another order (years, oldest last).
+ */
+export function BarList({ items, max, label, ranked = true }: { items: BarItem[]; max?: number; label: string; ranked?: boolean }) {
+	const top = max ?? (Math.max(0, ...items.map((i) => i.value)) || 1);
 	return (
 		<ol aria-label={label} className="space-y-1">
 			{items.map((item, idx) => {
 				const pct = Math.max(1.5, (item.value / top) * 100);
 				const content = (
 					<>
-						<span className="w-5 shrink-0 text-right text-xs text-subtle tabular-nums">{idx + 1}</span>
+						{ranked ? <span className="w-5 shrink-0 text-right text-xs text-subtle tabular-nums">{idx + 1}</span> : null}
 						{item.leading}
 						<span className="min-w-0 flex-1">
 							<span className="flex items-baseline justify-between gap-3">
@@ -197,48 +201,52 @@ export function AreaChart({
 	const peak = points.reduce((best, p) => (p.v > best.v ? p : best), points[0] ?? { t: 0, v: 0 });
 
 	return (
-		<div
-			ref={ref}
-			className="relative w-full touch-pan-y select-none focus-visible:outline-offset-4"
-			tabIndex={0}
-			role="img"
-			aria-label={`${label}. ${points.length} points. Peak ${formatValue(peak.v)} on ${formatX(peak.t)}. Latest ${last ? formatValue(last.v) : "none"}. Use left and right arrow keys to explore.`}
-			onPointerMove={(e) => onMove(e.clientX)}
-			onPointerLeave={() => setActive(null)}
-			onBlur={() => setActive(null)}
-			onKeyDown={onKey}
-		>
-			<svg width="100%" height={height} aria-hidden className="block overflow-visible">
-				<defs>
-					<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0" stopColor="var(--chart-1)" stopOpacity="0.22" />
-						<stop offset="1" stopColor="var(--chart-1)" stopOpacity="0.02" />
-					</linearGradient>
-				</defs>
-				{ticks.map((t) => (
-					<g key={t}>
-						<line x1={PAD.left} x2={PAD.left + innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth="1" />
-						<text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-subtle text-[11px] tabular-nums">
-							{formatValue(t)}
+		// The tooltip is the chart's live region, so it sits beside the image: an image's contents
+		// are hidden from screen readers, and what changes there is never read out.
+		<div className="relative w-full">
+			<div
+				ref={ref}
+				className="w-full touch-pan-y select-none focus-visible:outline-offset-4"
+				tabIndex={0}
+				role="img"
+				aria-label={`${label}. ${points.length} points. Peak ${formatValue(peak.v)} on ${formatX(peak.t)}. Latest ${last ? formatValue(last.v) : "none"}. Use left and right arrow keys to explore.`}
+				onPointerMove={(e) => onMove(e.clientX)}
+				onPointerLeave={() => setActive(null)}
+				onBlur={() => setActive(null)}
+				onKeyDown={onKey}
+			>
+				<svg width="100%" height={height} aria-hidden className="block overflow-visible">
+					<defs>
+						<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="var(--chart-1)" stopOpacity="0.22" />
+							<stop offset="1" stopColor="var(--chart-1)" stopOpacity="0.02" />
+						</linearGradient>
+					</defs>
+					{ticks.map((t) => (
+						<g key={t}>
+							<line x1={PAD.left} x2={PAD.left + innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth="1" />
+							<text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-subtle text-[11px] tabular-nums">
+								{formatValue(t)}
+							</text>
+						</g>
+					))}
+					{xTicks.map((i) => (
+						<text key={i} x={x(i)} y={height - 8} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className="fill-subtle text-[11px]">
+							{(formatTick ?? formatX)(points[i].t)}
 						</text>
-					</g>
-				))}
-				{xTicks.map((i) => (
-					<text key={i} x={x(i)} y={height - 8} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className="fill-subtle text-[11px]">
-						{(formatTick ?? formatX)(points[i].t)}
-					</text>
-				))}
-				<path d={area} fill={`url(#${gradientId})`} />
-				<path d={line} fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-				{active !== null && points[active] ? (
-					<g>
-						<line x1={x(active)} x2={x(active)} y1={PAD.top} y2={PAD.top + innerH} stroke="var(--border-strong)" strokeWidth="1" />
-						<circle cx={x(active)} cy={y(points[active].v)} r="5" fill="var(--chart-1)" stroke="var(--surface-1)" strokeWidth="2" />
-					</g>
-				) : last ? (
-					<circle cx={x(points.length - 1)} cy={y(last.v)} r="4" fill="var(--chart-1)" stroke="var(--surface-1)" strokeWidth="2" />
-				) : null}
-			</svg>
+					))}
+					<path d={area} fill={`url(#${gradientId})`} />
+					<path d={line} fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+					{active !== null && points[active] ? (
+						<g>
+							<line x1={x(active)} x2={x(active)} y1={PAD.top} y2={PAD.top + innerH} stroke="var(--border-strong)" strokeWidth="1" />
+							<circle cx={x(active)} cy={y(points[active].v)} r="5" fill="var(--chart-1)" stroke="var(--surface-1)" strokeWidth="2" />
+						</g>
+					) : last ? (
+						<circle cx={x(points.length - 1)} cy={y(last.v)} r="4" fill="var(--chart-1)" stroke="var(--surface-1)" strokeWidth="2" />
+					) : null}
+				</svg>
+			</div>
 			{active !== null && points[active] ? (
 				<ChartTooltip
 					x={x(active)}
@@ -248,6 +256,7 @@ export function AreaChart({
 					label={formatX(points[active].t)}
 				/>
 			) : null}
+			<ChartStatus>{active !== null && points[active] ? `${formatX(points[active].t)}: ${formatValue(points[active].v)}` : ""}</ChartStatus>
 		</div>
 	);
 }
@@ -260,7 +269,10 @@ export interface Column {
 	highlight?: boolean;
 }
 
-/** Ordered categories as columns (hours, weekdays, decades); hover shows each one's value. */
+/**
+ * Ordered categories as columns (hours, weekdays, decades, days of a period). Hover, or focus and
+ * the arrow keys, show each one's value.
+ */
 export function ColumnChart({
 	columns,
 	label,
@@ -274,42 +286,93 @@ export function ColumnChart({
 	height?: number;
 	labelEvery?: number;
 }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const width = useWidth(ref, 0);
 	const [active, setActive] = useState<number | null>(null);
 	const max = Math.max(1, ...columns.map((c) => c.value));
 	const peak = columns.reduce((b, c, i) => (c.value > columns[b].value ? i : b), 0);
 	const plotH = height - 24;
 	// The data can change under a hovered column (fewer columns): show no tooltip then.
 	const hovered = active !== null ? columns[active] : undefined;
+	const step = labelStep(
+		columns.map((c) => c.label),
+		width,
+		labelEvery,
+	);
+	const columnWidth = columns.length ? (width - COLUMN_GAP * (columns.length - 1)) / columns.length : 0;
+
+	const onKey = (e: KeyboardEvent) => {
+		if (!columns.length) return;
+		const last = columns.length - 1;
+		const next =
+			e.key === "ArrowRight"
+				? Math.min(last, (active ?? peak - 1) + 1)
+				: e.key === "ArrowLeft"
+					? Math.max(0, (active ?? peak + 1) - 1)
+					: e.key === "Home"
+						? 0
+						: e.key === "End"
+							? last
+							: null;
+		if (next === null) return;
+		e.preventDefault();
+		setActive(next);
+	};
+
 	return (
-		<div
-			role="img"
-			aria-label={`${label}. Highest: ${columns[peak]?.label} with ${formatValue(columns[peak]?.value ?? 0)}.`}
-			className="relative"
-			onPointerLeave={() => setActive(null)}
-		>
-			<div className="flex items-end gap-[2px] border-b border-line" style={{ height: plotH }}>
-				{columns.map((c, i) => (
-					<div
-						key={c.key}
-						className="group relative flex h-full flex-1 items-end justify-center"
-						onPointerEnter={() => setActive(i)}
-					>
+		// As in AreaChart, the tooltip (a live region) sits beside the image, not inside it.
+		<div className="relative" onPointerLeave={() => setActive(null)}>
+			<div
+				ref={ref}
+				role="img"
+				tabIndex={0}
+				aria-label={`${label}. Highest: ${columns[peak]?.label} with ${formatValue(columns[peak]?.value ?? 0)}. Use left and right arrow keys to explore.`}
+				className="rounded-sm focus-visible:outline-offset-4"
+				onBlur={() => setActive(null)}
+				onKeyDown={onKey}
+			>
+				<div className="flex items-end gap-[2px] border-b border-line" style={{ height: plotH }}>
+					{columns.map((c, i) => (
 						<div
-							className={cn(
-								"w-full max-w-6 rounded-t-[4px] transition-[height,background-color] duration-500",
-								c.highlight || active === i ? "bg-accent" : "bg-chart",
-							)}
-							style={{ height: `${Math.max(c.value > 0 ? 2 : 0, (c.value / max) * 100)}%`, opacity: active === null || active === i ? 1 : 0.55 }}
-						/>
-					</div>
-				))}
-			</div>
-			<div aria-hidden className="mt-2 flex gap-[2px]">
-				{columns.map((c, i) => (
-					<div key={c.key} className="flex-1 text-center text-[11px] text-subtle">
-						{i % labelEvery === 0 ? c.label : ""}
-					</div>
-				))}
+							key={c.key}
+							className="group relative flex h-full flex-1 items-end justify-center"
+							onPointerEnter={() => setActive(i)}
+						>
+							<div
+								className={cn(
+									"w-full max-w-6 rounded-t-[4px] transition-[height,background-color] duration-500",
+									c.highlight || active === i ? "bg-accent" : "bg-chart",
+								)}
+								style={{ height: `${Math.max(c.value > 0 ? 2 : 0, (c.value / max) * 100)}%`, opacity: active === null || active === i ? 1 : 0.55 }}
+							/>
+						</div>
+					))}
+				</div>
+				{/* One line of labels, each centred under its column but kept inside the chart: a label
+				    may be wider than its column, never wider than the gap to the next label. */}
+				<div aria-hidden className="relative mt-2 h-4 text-[11px] whitespace-nowrap text-subtle">
+					{columns.map((c, i) => {
+						if (i % step !== 0) return null;
+						const centre = i * (columnWidth + COLUMN_GAP) + columnWidth / 2;
+						const half = (c.label.length * LABEL_CHAR_PX) / 2;
+						const edge = width > 0 && centre - half < 0 ? "start" : width > 0 && centre + half > width ? "end" : "centre";
+						return (
+							<span
+								key={c.key}
+								className="absolute top-0"
+								style={
+									edge === "start"
+										? { left: 0 }
+										: edge === "end"
+											? { right: 0 }
+											: { left: width > 0 ? centre : `${((i + 0.5) / columns.length) * 100}%`, transform: "translateX(-50%)" }
+								}
+							>
+								{c.label}
+							</span>
+						);
+					})}
+				</div>
 			</div>
 			{active !== null && hovered ? (
 				<ChartTooltip
@@ -320,6 +383,7 @@ export function ColumnChart({
 					align={active < 2 ? "left" : active > columns.length - 3 ? "right" : "center"}
 				/>
 			) : null}
+			<ChartStatus>{hovered ? `${hovered.tooltip}: ${formatValue(hovered.value)}` : ""}</ChartStatus>
 		</div>
 	);
 }

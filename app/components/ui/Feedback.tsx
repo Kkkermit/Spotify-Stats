@@ -34,9 +34,10 @@ export function SkeletonRows({ rows = 6 }: { rows?: number }) {
 	);
 }
 
+/** Placeholder cards laid out exactly like `CardGrid` (same columns and gaps), so nothing jumps when the cards arrive. */
 export function SkeletonGrid({ count = 10, round }: { count?: number; round?: boolean }) {
 	return (
-		<div role="status" aria-label="Loading" className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-4 sm:gap-6">
+		<div role="status" aria-label="Loading" className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-3">
 			{Array.from({ length: count }, (_, i) => (
 				<div key={i} className="space-y-3 p-3">
 					<Skeleton className={cn("aspect-square w-full", round ? "rounded-full" : "rounded-xl")} />

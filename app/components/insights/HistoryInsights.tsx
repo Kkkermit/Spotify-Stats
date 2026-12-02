@@ -46,9 +46,17 @@ export function HistoryInsights({ ds }: { ds: Dataset }) {
 		return (
 			<>
 				<RangeRow presets={presets} value={presetId} onChange={setPresetId} />
-				<EmptyState icon={<CalendarDays />} title="No plays in this period">
-					Pick a different time range.
-				</EmptyState>
+				{data.podcasts ? (
+					// No songs, but podcasts or audiobooks: those are worth showing on their own.
+					<div aria-busy={stale} className={cn("transition-opacity duration-200", stale && "opacity-60")}>
+						<p className="mb-2 text-sm text-muted">No songs played in this period, only podcasts and audiobooks.</p>
+						<PodcastsSection podcasts={data.podcasts} periodLabel={preset.label} />
+					</div>
+				) : (
+					<EmptyState icon={<CalendarDays />} title="No plays in this period">
+						Pick a different time range.
+					</EmptyState>
+				)}
 			</>
 		);
 	}

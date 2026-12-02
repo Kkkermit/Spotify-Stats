@@ -4,7 +4,7 @@
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 
 const TRAY_ID: &str = "main";
 
@@ -60,11 +60,45 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Longest tooltip, in UTF-16 code units.
+const MAX_TOOLTIP: usize = 120;
+
+/// `text` cut to MAX_TOOLTIP UTF-16 code units, between characters (never half a surrogate pair).
+/// Windows holds a tray tooltip in 128 units, ending NUL included, so counting characters isn't
+/// enough: a name full of emoji (two units each) would overflow it.
+fn clip_tooltip(text: &str) -> String {
+    let mut units = 0;
+    text.chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= MAX_TOOLTIP
+        })
+        .collect()
+}
+
 /// Show the current track in the tray tooltip.
 #[tauri::command]
-pub fn set_tray_tooltip(app: AppHandle, text: String) {
+pub fn set_tray_tooltip<R: Runtime>(app: AppHandle<R>, text: String) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let trimmed: String = text.chars().take(120).collect();
-        let _ = tray.set_tooltip(Some(trimmed));
+        let _ = tray.set_tooltip(Some(clip_tooltip(&text)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tooltips_fit_windows_with_room_for_the_terminating_nul() {
+        assert_eq!(clip_tooltip("Song · Artist"), "Song · Artist");
+        let plain = "a".repeat(300);
+        assert_eq!(clip_tooltip(&plain).encode_utf16().count(), MAX_TOOLTIP);
+        // 🎵 is two UTF-16 units: 100 of them are 200 units, far past Windows' 128.
+        let emoji = clip_tooltip(&"🎵".repeat(100));
+        assert_eq!(emoji.encode_utf16().count(), MAX_TOOLTIP);
+        assert_eq!(emoji.chars().count(), MAX_TOOLTIP / 2);
+        // Never half a pair: one unit short of a whole emoji leaves it out.
+        let odd = clip_tooltip(&format!("a{}", "🎵".repeat(100)));
+        assert_eq!(odd.encode_utf16().count(), MAX_TOOLTIP - 1);
     }
 }

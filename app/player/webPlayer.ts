@@ -4,7 +4,8 @@
  * DRM: Chrome/Edge/Firefox have it, but desktop WebViews (WebView2/WebKitGTK) usually don't,
  * so the desktop app normally controls the Spotify app instead.
  */
-import { getAccessToken } from "../spotify/auth";
+import { getAccessToken, WEB_PLAYER_SCOPES } from "../spotify/auth";
+import { ensureScopes } from "../spotify/consent";
 import { transferPlayback } from "../spotify/endpoints";
 import { usePlayer } from "./store";
 
@@ -35,6 +36,9 @@ function loadSdk(): Promise<void> {
 }
 
 export async function startWebPlayer(): Promise<void> {
+	// A sign-in from before Statsify asked for these gets "Sign in again", not the SDK's
+	// "authentication_error", which would only say the session was rejected.
+	if (!ensureScopes(WEB_PLAYER_SCOPES, "browser")) return;
 	const store = usePlayer.getState();
 	if (store.webPlayerStatus === "ready" && store.webDeviceId) {
 		await store.transfer(store.webDeviceId, true);

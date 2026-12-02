@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { fakeDesktop } from "./fake-desktop";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
 import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y, trackErrors } from "./helpers";
 
@@ -121,6 +122,83 @@ test.describe("signed in", () => {
 		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
 	});
 
+	test("changing the Client ID in Settings asks first, then signs out cleanly", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page);
+		await page.goto("/settings");
+		const field = page.getByRole("textbox", { name: "Spotify Client ID" });
+		const form = page.locator("form").filter({ has: field });
+		const fresh = "f".repeat(32);
+		await field.fill(fresh);
+		await form.getByRole("button", { name: "Save" }).click();
+		const dialog = page.getByRole("dialog", { name: "Change the Client ID?" });
+		await dialog.getByRole("button", { name: "Keep the current ID" }).click();
+		await expect(dialog).toBeHidden();
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).not.toBeNull();
+
+		await form.getByRole("button", { name: "Save" }).click();
+		await dialog.getByRole("button", { name: "Change and sign out" }).click();
+		// Signed out with the reason, rather than a confusing "session expired" at the next refresh.
+		await expect(page.getByText("Client ID changed. Sign in again to use the new one.")).toBeVisible();
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
+		expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ss.settings") ?? "{}").state?.clientId)).toBe(fresh);
+		expect(errors).toEqual([]);
+	});
+
+	test("erasing local data erases it before signing out, and says so when it can't", async ({ page }) => {
+		let meDown = true;
+		await mockSpotify(page);
+		// Spotify can't say who is signed in (offline, an outage), so no history is loaded yet.
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			meDown ? route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }) : route.fallback(),
+		);
+		await page.goto("/settings");
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		const dialog = page.getByRole("dialog", { name: "Sign out and erase local data?" });
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(dialog.getByRole("alert")).toContainText("Couldn't erase it, so you're still signed in.");
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).not.toBeNull();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+
+		// Once Spotify answers, the plays saved meanwhile are what goes.
+		meDown = false;
+		await page.reload();
+		await page.getByRole("navigation").getByRole("link", { name: "Import history" }).first().click();
+		await expect(page.getByText("Your saved history")).toBeVisible();
+		await page.getByRole("navigation").getByRole("link", { name: "Settings" }).first().click();
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(page.getByText("You're signed out, and this account's listening history was removed from this device.")).toBeVisible();
+		const left = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const req = indexedDB.open("spotify-stats");
+					req.onsuccess = () => {
+						const count = req.result.transaction("datasets").objectStore("datasets").count();
+						count.onsuccess = () => resolve(count.result);
+					};
+				}),
+		);
+		expect(left).toBe(0);
+	});
+
+	test("a history dropped before Spotify says who you are is refused with a reason", async ({ page }) => {
+		await mockSpotify(page);
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }),
+		);
+		await page.goto("/import");
+		await expect(page.getByRole("button", { name: "Choose files" })).toBeDisabled();
+		const files = await page.evaluateHandle(() => {
+			const data = new DataTransfer();
+			const record = { ts: "2025-05-01T10:00:00Z", ms_played: 200_000, master_metadata_track_name: "Song", master_metadata_album_artist_name: "Band" };
+			data.items.add(new File([JSON.stringify([record])], "Streaming_History_Audio_2025.json", { type: "application/json" }));
+			return data;
+		});
+		await page.getByText("Drop your Spotify data here").dispatchEvent("drop", { dataTransfer: files });
+		await expect(page.getByText("Statsify can't tell yet which account to add this to")).toBeVisible();
+	});
+
 	test("playback without Premium explains why", async ({ page }) => {
 		await mockSpotify(page, { premium: false });
 		await page.goto("/now-playing");
@@ -190,6 +268,36 @@ test.describe("hostile data", () => {
 		expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 		expect(errors).toEqual([]);
 	});
+
+	test("on a 320 px phone, names that are one long word wrap instead of running off the screen", async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+		const page = await context.newPage();
+		const errors = trackErrors(page);
+		await mockSpotify(page, { hostile: true });
+		const sideways = () =>
+			page.evaluate(() => {
+				const main = document.getElementById("main")!;
+				return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth);
+			});
+		// Each page's title is a name from Spotify; `onerror="window.__xss=1">` has no break in it.
+		for (const path of ["/playlist/playlist0", "/artist/artist0", "/album/album0", "/now-playing"]) {
+			await page.goto(path);
+			await expect(page.getByRole("heading", { level: 1, name: /onerror/ })).toBeVisible();
+			await page.waitForLoadState("networkidle");
+			expect(await sideways(), path).toBeLessThanOrEqual(1);
+		}
+		// A toast quoting a long name the person typed stays inside the screen.
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await dialog.getByRole("button", { name: "New playlist" }).click();
+		await dialog.getByRole("textbox", { name: "Name of the new playlist" }).fill("W".repeat(100));
+		await dialog.getByRole("button", { name: "Create" }).click();
+		const toast = page.getByText(`Added to “${"W".repeat(100)}”`);
+		await expect(toast).toBeVisible();
+		expect(await toast.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+		expect(errors).toEqual([]);
+		await context.close();
+	});
 });
 
 test.describe("sign-in callback", () => {
@@ -230,6 +338,113 @@ test.describe("sign-in callback", () => {
 		// Refreshing the callback URL can't replay the code.
 		await page.goto("/callback?code=the-code&state=good-state");
 		await expect(page.getByText(/invalid or has expired/i)).toBeVisible();
+	});
+});
+
+test.describe("a wrong Client ID", () => {
+	const RIGHT_ID = "fedcba9876543210fedcba9876543210";
+	// By role and exact name: "Change Client ID" on the landing page is a label match too.
+	const clientIdField = (page: Page) => page.getByRole("textbox", { name: "Client ID", exact: true });
+
+	/** Signed out with the (wrong) mock Client ID saved, and Spotify's sign-in pages faked. */
+	async function signedOutWithWrongId(page: Page) {
+		await page.route(/^https:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+		const authorized: URL[] = [];
+		// What Spotify does with a Client ID it doesn't know: an error page of its own, no redirect.
+		await page.route("https://accounts.spotify.com/authorize**", (route) => {
+			authorized.push(new URL(route.request().url()));
+			return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Error</title><p>INVALID_CLIENT: Invalid client</p>" });
+		});
+		await page.addInitScript((clientId) => {
+			if (sessionStorage.getItem("seeded")) return;
+			sessionStorage.setItem("seeded", "1");
+			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced" }, version: 2 }));
+		}, CLIENT_ID);
+		return authorized;
+	}
+
+	test("back from Spotify's error page, the landing page leads to the saved ID, and the new one is used", async ({ page }) => {
+		const authorized = await signedOutWithWrongId(page);
+		await page.goto("/");
+		await expect(page.getByText("0123…cdef")).toBeVisible();
+		await page.getByRole("button", { name: "Connect Spotify" }).click();
+		await expect(page.getByText("INVALID_CLIENT: Invalid client")).toBeVisible();
+		expect(authorized[0].searchParams.get("client_id")).toBe(CLIENT_ID);
+
+		await page.goBack();
+		const hint = page.getByRole("status").filter({ hasText: "Sign-in didn't finish" });
+		await expect(hint).toBeVisible();
+		await expect(hint).toContainText("Invalid redirect URI");
+		await noSeriousA11y(page, "landing after a failed sign-in");
+		await hint.getByRole("button", { name: "Check your Client ID" }).click();
+		await expect(page).toHaveURL(/\/setup$/);
+		const field = clientIdField(page);
+		await expect(field).toHaveValue(CLIENT_ID);
+		await expect(field).toBeFocused();
+		// Selected, so pasting the right one replaces it.
+		await page.keyboard.insertText(RIGHT_ID);
+		await expect(field).toHaveValue(RIGHT_ID);
+		await page.getByRole("button", { name: "Save and sign in" }).click();
+		await expect.poll(() => authorized.length).toBe(2);
+		expect(authorized[1].searchParams.get("client_id")).toBe(RIGHT_ID);
+	});
+
+	test("the landing page's Change link edits the ID; Clear and Back leave none saved", async ({ page }) => {
+		await signedOutWithWrongId(page);
+		await page.goto("/");
+		await page.getByRole("link", { name: "Change Client ID" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: "Connect to Spotify" })).toBeVisible();
+		await expect(clientIdField(page)).toHaveValue(CLIENT_ID);
+		await page.getByRole("button", { name: "Clear saved ID" }).click();
+		await expect(clientIdField(page)).toHaveValue("");
+		await expect(clientIdField(page)).toBeFocused();
+		await page.getByRole("link", { name: "Back" }).click();
+		await expect(page.getByRole("heading", { level: 1, name: /by the numbers/i })).toBeVisible();
+		await expect(page.getByRole("link", { name: "Change Client ID" })).toHaveCount(0);
+		// With no ID, Connect leads to the set-up guide.
+		await page.getByRole("button", { name: "Connect Spotify" }).click();
+		await expect(page).toHaveURL(/\/setup$/);
+	});
+
+	test("desktop: waiting for the browser, Wrong Client ID? stops waiting; a failed sign-in offers to check it", async ({ page }) => {
+		const desktop = await fakeDesktop(page);
+		await signedOutWithWrongId(page);
+		const opened = async () =>
+			(await desktop.calls()).filter((c) => c.cmd === "plugin:opener|open_url").map((c) => new URL((c.args as { url: string }).url));
+		await page.goto("/");
+		await page.getByRole("button", { name: "Connect Spotify" }).click();
+		const waiting = page.getByRole("status").filter({ hasText: "Finish signing in" });
+		await expect(waiting).toContainText("0123…cdef");
+		await waiting.getByRole("button", { name: "Wrong Client ID?" }).click();
+		await expect(page).toHaveURL(/\/setup$/);
+		await expect(clientIdField(page)).toBeFocused();
+		expect((await desktop.calls()).map((c) => c.cmd)).toContain("oauth_cancel");
+
+		await page.keyboard.insertText(RIGHT_ID);
+		await page.getByRole("button", { name: "Save and sign in" }).click();
+		await expect.poll(async () => (await opened()).length).toBe(2);
+		const second = (await opened())[1];
+		expect(second.searchParams.get("client_id")).toBe(RIGHT_ID);
+		// Spotify sends people back with an error (here: they cancelled at its consent screen).
+		await desktop.emit("oauth-callback", { url: `http://127.0.0.1:43821/callback?error=access_denied&state=${second.searchParams.get("state")}` });
+		const alert = page.getByRole("alert").filter({ hasText: "sign-in was cancelled" });
+		await expect(alert).toContainText("http://127.0.0.1:43821/callback");
+		await alert.getByRole("button", { name: "Check your Client ID" }).click();
+		await expect(clientIdField(page)).toBeFocused();
+		await expect(clientIdField(page)).toHaveValue(RIGHT_ID);
+		expect(await desktop.unknown()).toEqual([]);
+	});
+
+	test("desktop: Cancel stops waiting quietly and puts focus back on Connect Spotify", async ({ page }) => {
+		const desktop = await fakeDesktop(page);
+		await signedOutWithWrongId(page);
+		await page.goto("/");
+		await page.getByRole("button", { name: "Connect Spotify" }).click();
+		await page.getByRole("button", { name: "Cancel" }).click();
+		await expect(page.getByRole("button", { name: "Connect Spotify" }).first()).toBeFocused();
+		await expect(page.getByRole("alert")).toHaveCount(0);
+		await expect(page.getByText("Sign-in didn't finish")).toHaveCount(0);
+		expect((await desktop.calls()).map((c) => c.cmd)).toContain("oauth_cancel");
 	});
 });
 

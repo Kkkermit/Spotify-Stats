@@ -50,6 +50,10 @@ export interface Scenario {
 	scope?: string;
 	/** Creating a playlist is refused for lack of the playlist-modify scope. */
 	noPlaylistScope?: boolean;
+	/** Liking and unliking are refused for lack of the user-library-modify scope. */
+	noLibraryScope?: boolean;
+	/** Two more playlists: one someone else owns, and one they share as a collaborative playlist. */
+	sharedPlaylists?: boolean;
 }
 
 export interface MockLog {
@@ -59,6 +63,10 @@ export interface MockLog {
 	lyricsRequests: { path: string; params: Record<string, string>; client: string | null; auth: string | null; cookie: string | null }[];
 	/** Playlists the app created, with the songs it added. */
 	created: { id: string; name: string; description: string; public: unknown; uris: string[] }[];
+	/** Songs added to playlists that already existed. */
+	added: { playlist: string; uris: string[] }[];
+	/** Library writes (PUT saves, DELETE removes), with the URIs of each. */
+	library: { method: string; uris: string[] }[];
 	/** The fake player's position right now (ms). */
 	position: () => number;
 }
@@ -185,6 +193,27 @@ function makeCatalog(s: Scenario) {
 		},
 		trackIds: Array.from({ length: size }, (_, k) => (k * 13 + i * 101) % tracks.length),
 	}));
+	if (s.sharedPlaylists) {
+		for (const [id, title, collaborative] of [["theirs", "Their Playlist", false], ["shared", "Shared Playlist", true]] as const) {
+			playlists.push({
+				meta: {
+					id,
+					type: "playlist",
+					name: title,
+					description: "",
+					collaborative,
+					public: !collaborative,
+					uri: `spotify:playlist:${id}`,
+					snapshot_id: "snap",
+					images: img(id),
+					owner: { id: "friend", display_name: "A Friend" },
+					items: { total: 5 },
+					external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
+				},
+				trackIds: [200, 201, 202, 203, 204],
+			});
+		}
+	}
 	return { artists, tracks, playlists };
 }
 
@@ -208,7 +237,13 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<MockLog> {
 	const s: Scenario = { premium: true, refresh: "ok", ...scenario };
 	const cat = makeCatalog(s);
-	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [], lyricsRequests: [], created: [], position: () => position() };
+	const log: MockLog = { requests: [], tokenRequests: [], playBodies: [], lyricsRequests: [], created: [], added: [], library: [], position: () => position() };
+	/** Liked Songs, newest first: the first 120 songs of the catalogue to begin with. */
+	let liked = s.empty ? [] : Array.from({ length: 120 }, (_, i) => ({ uri: cat.tracks[i].uri, added_at: new Date(Date.UTC(2024, 0, 1) - i * 3_600_000).toISOString() }));
+	const trackByUri = (uri: string) => {
+		const m = /^spotify:track:track(\d+)$/.exec(uri);
+		return m ? cat.tracks[Number(m[1])] : undefined;
+	};
 	const remaining429 = new Map(Object.entries(s.rateLimit ?? {}));
 	let tokenCounter = 1;
 	const player = { playing: false, progress: 30_000, at: Date.now(), index: 0, shuffle: false, repeat: "off", volume: 50, device: "d1", uris: cat.playlists[0]?.trackIds.map((i) => cat.tracks[i].uri) ?? [] };
@@ -319,9 +354,11 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 				const items = p.trackIds.map((i, k) => ({ added_at: new Date(Date.UTC(2020, 0, 1) + k * 86_400_000).toISOString(), [seg[2] === "items" ? "item" : "track"]: track(i) }));
 				return json(route, paged(items, url, `/playlists/${seg[1]}/${seg[2]}`, 100));
 			}
-			if (path === "/me/tracks") {
-				const n = empty ? 0 : 120;
-				return json(route, paged(Array.from({ length: n }, (_, i) => ({ added_at: new Date(Date.UTC(2024, 0, 1) - i * 3_600_000).toISOString(), track: track(i) })), url, "/me/tracks"));
+			if (path === "/me/tracks") return json(route, paged(liked.map((l) => ({ added_at: l.added_at, track: trackByUri(l.uri) })), url, "/me/tracks"));
+			if (path === "/me/library/contains") {
+				const uris = (url.searchParams.get("uris") ?? "").split(",").filter(Boolean);
+				if (!uris.length || uris.length > 40) return json(route, { error: { status: 400, message: "Too many ids requested" } }, 400);
+				return json(route, uris.map((u) => liked.some((l) => l.uri === u)));
 			}
 			if (path === "/me/albums") return json(route, paged(empty ? [] : cat.tracks.slice(0, 12).map((t) => ({ added_at: "2024-01-01T00:00:00Z", album: t.album })), url, "/me/albums"));
 			if (path === "/me/following") return json(route, { artists: { items: empty ? [] : cat.artists.slice(0, 10), next: null, cursors: {} } });
@@ -369,7 +406,18 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 			return json(route, { error: { status: 404, message: "Service not found" } }, 404);
 		}
 
-		// Instant playlists
+		// Liked Songs (the February 2026 library endpoint: URIs in the query string, 40 at most)
+		if (path === "/me/library" && (method === "PUT" || method === "DELETE")) {
+			if (s.noLibraryScope) return json(route, { error: { status: 403, message: "Insufficient client scope" } }, 403);
+			const uris = (url.searchParams.get("uris") ?? "").split(",").filter(Boolean);
+			if (!uris.length || uris.length > 40) return json(route, { error: { status: 400, message: "Too many ids requested" } }, 400);
+			log.library.push({ method, uris });
+			liked = liked.filter((l) => !uris.includes(l.uri));
+			if (method === "PUT") liked.unshift(...uris.filter((u) => trackByUri(u)).map((uri) => ({ uri, added_at: new Date().toISOString() })));
+			return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" } });
+		}
+
+		// New playlists, and songs added to playlists
 		if (method === "POST" && path === "/me/playlists") {
 			if (s.noPlaylistScope) return json(route, { error: { status: 403, message: "Insufficient client scope" } }, 403);
 			const body = req.postDataJSON();
@@ -383,10 +431,23 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 		}
 		const addTo = /^\/playlists\/([^/]+)\/items$/.exec(path);
 		if (method === "POST" && addTo) {
+			if (s.noPlaylistScope) return json(route, { error: { status: 403, message: "Insufficient client scope" } }, 403);
+			const uris: string[] = req.postDataJSON().uris;
 			const made = log.created.find((c) => c.id === addTo[1]);
-			if (!made) return json(route, { error: { status: 404, message: "Not found" } }, 404);
-			made.uris.push(...req.postDataJSON().uris);
-			return json(route, { snapshot_id: "s2" }, 201);
+			if (made) {
+				made.uris.push(...uris);
+				return json(route, { snapshot_id: "s2" }, 201);
+			}
+			const p = cat.playlists.find((x) => x.meta.id === addTo[1]);
+			if (!p) return json(route, { error: { status: 404, message: "Not found" } }, 404);
+			if (p.meta.owner.id !== "me" && !p.meta.collaborative) return json(route, { error: { status: 403, message: "You cannot add items to a playlist you don't own." } }, 403);
+			log.added.push({ playlist: p.meta.id, uris });
+			for (const uri of uris) {
+				const t = trackByUri(uri);
+				if (t) p.trackIds.push(cat.tracks.indexOf(t));
+			}
+			p.meta.items = { total: p.trackIds.length };
+			return json(route, { snapshot_id: "s3" }, 201);
 		}
 
 		// Player mutations

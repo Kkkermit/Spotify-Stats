@@ -5,6 +5,7 @@ import { decades, trackStats } from "../analytics/topLists";
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, ColumnChart, Meter, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
+import { TiltCover } from "../components/media/TiltCover";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Badge, Select } from "../components/ui/Controls";
@@ -100,14 +101,20 @@ function PlaylistView({ id }: { id: string | undefined }) {
 	return (
 		<Page title={p?.name ?? "Playlist"}>
 			<header className="mb-8 flex flex-col gap-6 sm:flex-row sm:items-end">
-				{p ? <Artwork images={p.images} size={224} priority className="size-44 shadow-pop sm:size-56" alt={`Cover of ${p.name}`} /> : <Skeleton className="size-44 rounded-xl sm:size-56" />}
+				{p ? (
+					<TiltCover className="w-fit shrink-0 rounded-xl">
+						<Artwork images={p.images} size={224} priority className="size-44 shadow-pop sm:size-56" alt={`Cover of ${p.name}`} />
+					</TiltCover>
+				) : (
+					<Skeleton className="size-44 rounded-xl sm:size-56" />
+				)}
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">{p?.collaborative ? "Collaborative playlist" : p?.public === false ? "Private playlist" : "Playlist"}</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">
 						{p?.name ?? <Skeleton className="h-10 w-2/3" />}
 					</h1>
-					{p?.description ? <p className="mt-3 line-clamp-2 max-w-3xl text-muted">{p.description}</p> : null}
-					<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+					{p?.description ? <p className="mt-3 line-clamp-2 max-w-3xl text-muted [overflow-wrap:anywhere]">{p.description}</p> : null}
+					<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted [overflow-wrap:anywhere]">
 						{p ? (
 							<>
 								<span className="font-semibold text-fg">{p.owner.name}</span>

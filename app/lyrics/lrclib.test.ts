@@ -142,6 +142,24 @@ describe("fetchLyrics", () => {
 		await expect(pending).rejects.not.toBeInstanceOf(LyricsError);
 	});
 
+	it("sends nothing once the lookup was cancelled, before it began or between its requests", async () => {
+		// Cancelled before the first request (the song changed while the cache was being read).
+		let calls = mockFetch(() => ({ status: 404, body: {} }));
+		const before = new AbortController();
+		before.abort();
+		await expect(fetchLyrics(query, before.signal)).rejects.not.toBeInstanceOf(LyricsError);
+		expect(calls).toHaveLength(0);
+
+		// Cancelled while the first answer (no match) was coming back: no second try, no search.
+		const between = new AbortController();
+		calls = mockFetch(() => {
+			between.abort();
+			return { status: 404, body: {} };
+		});
+		await expect(fetchLyrics(query, between.signal)).rejects.not.toBeInstanceOf(LyricsError);
+		expect(calls).toHaveLength(1);
+	});
+
 	it("never sends a request for an empty title", async () => {
 		const calls = mockFetch(() => ({ status: 200, body: synced }));
 		expect(await fetchLyrics({ ...query, track: "  " })).toBeNull();

@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { useScrollMore } from "../../lib/hooks";
 
@@ -44,6 +44,8 @@ interface SegmentOption<T extends string> {
 	value: T;
 	label: ReactNode;
 	ariaLabel?: string;
+	/** A keyboard shortcut that picks this option (`aria-keyshortcuts`); its tooltip shows the key. */
+	shortcut?: string;
 }
 
 /** Single-choice control (radio group semantics, arrow-key navigation). */
@@ -90,6 +92,9 @@ export function Segmented<T extends string>({
 						role="radio"
 						aria-checked={selected}
 						aria-label={opt.ariaLabel}
+						aria-keyshortcuts={opt.shortcut}
+						// The tip exists only to show the key: the visible label already names the option.
+						data-tip={opt.shortcut ? (opt.ariaLabel ?? (typeof opt.label === "string" ? opt.label : undefined)) : undefined}
 						tabIndex={selected ? 0 : -1}
 						onClick={() => onChange(opt.value)}
 						onKeyDown={(e) => onKey(e, i)}
@@ -187,8 +192,34 @@ export function Slider({
 	showThumb?: boolean;
 }) {
 	const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+	const ref = useRef<HTMLInputElement>(null);
+	// Changed since the last commit (each change is committed once), and a value key held down.
+	const moved = useRef(false);
+	const keyHeld = useRef(false);
+	const commitRef = useRef(onCommit);
+	useEffect(() => {
+		commitRef.current = onCommit;
+	});
+	const commit = useCallback(() => {
+		if (!moved.current || !ref.current) return;
+		moved.current = false;
+		commitRef.current?.(Number(ref.current.value));
+	}, []);
+	// The browser's own "change" ends a gesture however it was made: a drag let go anywhere (outside
+	// the slider no pointerup arrives) or a screen reader setting the value (no pointer or key events
+	// at all). It also fires on every repeat of a held key, so then it waits for the key to come up.
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const onNativeChange = () => {
+			if (!keyHeld.current) commit();
+		};
+		el.addEventListener("change", onNativeChange);
+		return () => el.removeEventListener("change", onNativeChange);
+	}, [commit]);
 	return (
 		<input
+			ref={ref}
 			type="range"
 			className={cn("range w-full", className)}
 			style={{ ["--fill" as string]: `${pct}%` }}
@@ -200,10 +231,23 @@ export function Slider({
 			aria-label={label}
 			aria-valuetext={valueText}
 			data-always-thumb={showThumb ? "true" : undefined}
-			onChange={(e) => onChange(Number(e.target.value))}
-			onPointerUp={(e) => onCommit?.(Number(e.currentTarget.value))}
+			onChange={(e) => {
+				moved.current = true;
+				onChange(Number(e.target.value));
+			}}
+			onPointerUp={commit}
+			onPointerCancel={commit}
+			onKeyDown={(e) => {
+				if (COMMIT_KEYS.has(e.key)) keyHeld.current = true;
+			}}
 			onKeyUp={(e) => {
-				if (COMMIT_KEYS.has(e.key)) onCommit?.(Number(e.currentTarget.value));
+				if (!COMMIT_KEYS.has(e.key)) return;
+				keyHeld.current = false;
+				commit();
+			}}
+			onBlur={() => {
+				keyHeld.current = false;
+				commit();
 			}}
 		/>
 	);

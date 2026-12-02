@@ -182,6 +182,7 @@ function demoGet(url: URL, path: string, seg: string[]): unknown {
 		return page(items, url, "/me/albums");
 	}
 	if (path === "/me/following") return { artists: { items: cat.followed.map(artistById), next: null, cursors: {} } };
+	if (path === "/me/library/contains") return libraryUris(url).map(inLibrary);
 	if (seg[0] === "tracks" && seg.length === 2) return trackById(seg[1]) ?? notFound();
 	if (seg[0] === "artists" && seg.length === 2) return artistById(seg[1]) ?? notFound();
 	if (seg[0] === "artists" && seg[2] === "albums") {
@@ -320,7 +321,48 @@ function demoCommand(url: URL, path: string, b: Raw): void {
 	}
 }
 
-/** Instant playlists: a new private playlist owned by the demo listener, first in the library. */
+/** The `uris` of a library request, held to Spotify's limit of 40. */
+function libraryUris(url: URL): string[] {
+	const uris = (url.searchParams.get("uris") ?? "").split(",").filter(Boolean);
+	if (!uris.length) throw new SpotifyError("Missing required field: uris", 400, "server");
+	if (uris.length > 40) throw new SpotifyError("Too many ids requested", 400, "server");
+	return uris;
+}
+
+/** A library URI as [kind, id] when it names a song or album of the catalogue. */
+function libraryItem(uri: string): ["track" | "album", string] | null {
+	const m = /^spotify:(track|album):([A-Za-z0-9]+)$/.exec(uri);
+	if (!m) return null;
+	const [, kind, id] = m;
+	if (kind === "track") return trackById(id) ? ["track", id] : null;
+	return demoCatalog().albums.some((a) => a.id === id) ? ["album", id] : null;
+}
+
+function inLibrary(uri: string): boolean {
+	const cat = demoCatalog();
+	const item = libraryItem(uri);
+	if (!item) return false;
+	return item[0] === "track" ? cat.saved.some((s) => s.trackId === item[1]) : cat.savedAlbums.includes(item[1]);
+}
+
+/** Liked Songs and saved albums, kept until the page reloads: newest first, as Spotify lists them. */
+function libraryWrite(url: URL, save: boolean): void {
+	const cat = demoCatalog();
+	for (const uri of libraryUris(url)) {
+		const item = libraryItem(uri);
+		if (!item) continue;
+		const [kind, id] = item;
+		if (kind === "track") {
+			cat.saved = cat.saved.filter((s) => s.trackId !== id);
+			if (save) cat.saved.unshift({ trackId: id, addedAt: new Date().toISOString() });
+		} else {
+			cat.savedAlbums = cat.savedAlbums.filter((a) => a !== id);
+			if (save) cat.savedAlbums.unshift(id);
+		}
+	}
+}
+
+/** A new private playlist owned by the demo listener, first in the library. */
 function createDemoPlaylist(b: Raw): Raw {
 	const cat = demoCatalog();
 	const id = `demo${randomString(10, "0123456789abcdefghijklmnopqrstuvwxyz")}`;
@@ -344,6 +386,8 @@ function createDemoPlaylist(b: Raw): Raw {
 
 function addDemoItems(id: string, b: Raw): Raw {
 	const p = playlistById(id);
+	// As on Spotify: only your own playlists, and collaborative ones, take new songs.
+	if (p.meta.owner.id !== demoCatalog().user.id && !p.meta.collaborative) throw new SpotifyError("You cannot add items to a playlist you don't own.", 403, "forbidden");
 	const uris: unknown[] = Array.isArray(b.uris) ? b.uris : [];
 	const now = new Date().toISOString();
 	for (const uri of uris.slice(0, 100)) {
@@ -367,6 +411,7 @@ export async function demoRequest<T>(fullPath: string, method: string, body?: un
 	const b: Raw = body ?? {};
 	if (method === "POST" && path === "/me/playlists") return createDemoPlaylist(b) as T;
 	if (method === "POST" && seg[0] === "playlists" && seg.length === 3 && (seg[2] === "items" || seg[2] === "tracks")) return addDemoItems(seg[1], b) as T;
+	if ((method === "PUT" || method === "DELETE") && path === "/me/library") return libraryWrite(url, method === "PUT") as T;
 	demoCommand(url, path, b);
 	return undefined as T;
 }

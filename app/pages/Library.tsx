@@ -51,9 +51,13 @@ export default function Library() {
 	);
 }
 
-/** Your folders, as a row of tiles above the playlists. */
-function FolderTiles({ folders, onNew }: { folders: Folder[]; onNew: () => void }) {
+/**
+ * Your folders, as a row of tiles above the playlists. Each counts its playlists still in your
+ * library (as the folder itself shows), not ones since deleted or unfollowed in Spotify.
+ */
+function FolderTiles({ folders, library, onNew }: { folders: Folder[]; library: Playlist[]; onNew: () => void }) {
 	const shelf = useShelf();
+	const ids = useMemo(() => new Set(library.map((p) => p.id)), [library]);
 	return (
 		<section aria-label="Folders" className="mb-6">
 			<ul className="flex flex-wrap gap-2">
@@ -65,7 +69,7 @@ function FolderTiles({ folders, onNew }: { folders: Folder[]; onNew: () => void 
 						>
 							<FolderIcon aria-hidden className="size-4 text-accent-text" />
 							<span className="max-w-48 truncate">{f.name}</span>
-							<span className="text-xs font-medium text-subtle tabular-nums">{f.playlists.length}</span>
+							<span className="text-xs font-medium text-subtle tabular-nums">{f.playlists.filter((id) => ids.has(id)).length}</span>
 							{shelf.isPinned({ kind: "folder", id: f.id }) ? <Pin aria-label="Pinned" className="size-3.5 text-muted" /> : null}
 						</Link>
 					</li>
@@ -163,7 +167,7 @@ function Playlists() {
 			{folder ? (
 				<FolderHeader folder={folder} count={inFolder} onRename={() => setNaming("rename")} onDelete={() => setDeleting(true)} />
 			) : (
-				<FolderTiles folders={shelf.folders} onNew={() => setNaming("new")} />
+				<FolderTiles folders={shelf.folders} library={data} onNew={() => setNaming("new")} />
 			)}
 			<div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
 				<FilterInput value={q} onChange={setQ} label="Filter playlists" placeholder={folder ? `Search ${inFolder} playlists in ${folder.name}` : `Search ${data.length} playlists`} />
@@ -250,7 +254,7 @@ function Liked() {
 			</div>
 		);
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
-	if (!tracks.length) return <EmptyState icon={<Heart />} title="No liked songs">Tap the heart on songs in Spotify to save them.</EmptyState>;
+	if (!tracks.length) return <EmptyState icon={<Heart />} title="No liked songs">Tap the heart on a song, here or in Spotify, to save it.</EmptyState>;
 
 	return (
 		<>

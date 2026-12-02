@@ -23,6 +23,15 @@ export function isValidClientId(id: string): boolean {
 	return /^[a-f0-9]{32}$/i.test(id.trim());
 }
 
+/**
+ * A Client ID shortened to its first and last four characters ("1a2b…9f0e"): enough to tell
+ * which one is in use, or that a paste went wrong, without filling the screen.
+ */
+export function maskClientId(id: string): string {
+	const trimmed = id.trim();
+	return trimmed.length > 12 ? `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}` : trimmed;
+}
+
 /** Redirect URI for the browser build. Overridable for hosted deployments. */
 export function webRedirectUri(): string {
 	const override = import.meta.env.VITE_SPOTIFY_REDIRECT_URI;

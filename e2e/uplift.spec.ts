@@ -12,8 +12,11 @@ test("tooltips are themed, follow the pointer and keyboard, and hide on Escape",
 	await enterDemo(page);
 	const button = page.getByRole("button", { name: "Keyboard shortcuts" });
 	await button.hover();
-	const tip = page.getByRole("tooltip");
+	// Hidden from screen readers: it repeats the button's name.
+	const tip = page.getByRole("tooltip", { includeHidden: true });
 	await expect(tip).toHaveText(/Keyboard shortcuts/);
+	// With the shortcut that opens it, and an arrow pointing at the button.
+	await expect(tip.locator("kbd")).toHaveText(["?"]);
 	// Styled like the app, not the browser's plain tooltip.
 	const style = await tip.evaluate((el) => ({ radius: getComputedStyle(el).borderRadius, position: getComputedStyle(el).position }));
 	expect(style.position).toBe("fixed");

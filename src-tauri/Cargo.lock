@@ -3495,6 +3495,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tiny_http",
+ "window-vibrancy",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

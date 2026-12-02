@@ -9,7 +9,11 @@ import { useEffect, useState } from "react";
 
 export type RGB = [number, number, number];
 
-/** A green family from the logo, used before any artwork loads or if it can't be read. */
+/**
+ * A green family from the logo, for the views where a colourful default is intended (the
+ * full-screen player, the opaque waves) before any artwork loads or if it can't be read. The
+ * see-through tint never uses it: there, no artwork colours means no tint (see useArtworkPalette).
+ */
 export const FALLBACK_PALETTE: RGB[] = [
 	[43, 110, 20],
 	[126, 217, 87],
@@ -55,8 +59,8 @@ function fromHsl([h, s, l]: [number, number, number]): RGB {
 
 const distance = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** The most prominent distinct colours in RGBA pixel data, colourful ones first. */
-export function paletteFromPixels(data: Uint8ClampedArray, count = 4): RGB[] {
+/** The most prominent distinct colours in RGBA pixel data, colourful ones first; null if no pixel is opaque. */
+function pickColours(data: Uint8ClampedArray, count: number): RGB[] | null {
 	const weight = new Float64Array(4096);
 	const sums = new Float64Array(4096 * 3);
 	for (let i = 0; i + 3 < data.length; i += 4) {
@@ -84,13 +88,18 @@ export function paletteFromPixels(data: Uint8ClampedArray, count = 4): RGB[] {
 		if (picked.every((p) => distance(p, c) > 56)) picked.push(c);
 		if (picked.length === count) break;
 	}
-	if (!picked.length) return FALLBACK_PALETTE.slice(0, count);
+	if (!picked.length) return null;
 	// Too few distinct colours (e.g. a flat cover): add neighbours of the main one.
 	for (let k = 1; picked.length < count; k++) {
 		const [h, s, l] = toHsl(picked[0]);
 		picked.push(fromHsl([(h + k * 0.07) % 1, Math.min(1, s * 0.9 + 0.05), Math.min(0.85, Math.max(0.15, l + (k % 2 ? -0.12 : 0.1)))]));
 	}
 	return picked;
+}
+
+/** The most prominent distinct colours in RGBA pixel data, colourful ones first (the logo greens if there are none). */
+export function paletteFromPixels(data: Uint8ClampedArray, count = 4): RGB[] {
+	return pickColours(data, count) ?? FALLBACK_PALETTE.slice(0, count);
 }
 
 /**
@@ -117,13 +126,25 @@ export function toneForBackground(colors: RGB[], scheme: "dark" | "light"): RGB[
 
 export const toHex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
-const cache = new Map<string, Promise<RGB[]>>();
+const MAX_CACHED = 64;
+const cache = new Map<string, Promise<RGB[] | null>>();
+/**
+ * Palettes already read, by URL, so a view that opens later (the full-screen player, the backdrop
+ * on entering full screen) has its colours on its very first render, rather than starting from the
+ * stand-in greens and gliding to them.
+ */
+const known = new Map<string, RGB[]>();
 
-/** Read an artwork's palette. Resolves to the fallback if the image can't be loaded or read. */
-function loadPalette(url: string): Promise<RGB[]> {
+function forget(url: string): void {
+	cache.delete(url);
+	known.delete(url);
+}
+
+/** Read an artwork's palette. Resolves to null if the image can't be loaded or read (or has no opaque pixels). */
+function loadPalette(url: string): Promise<RGB[] | null> {
 	let pending = cache.get(url);
 	if (!pending) {
-		pending = (async () => {
+		const reading: Promise<RGB[] | null> = (async () => {
 			try {
 				const img = new Image();
 				// Spotify's image CDN allows cross-origin reads, which a canvas needs.
@@ -135,31 +156,69 @@ function loadPalette(url: string): Promise<RGB[]> {
 				canvas.width = SAMPLE;
 				canvas.height = SAMPLE;
 				const ctx = canvas.getContext("2d", { willReadFrequently: true });
-				if (!ctx) return FALLBACK_PALETTE;
+				if (!ctx) return null;
 				ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
-				return paletteFromPixels(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data);
+				return pickColours(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data, 4);
 			} catch {
-				return FALLBACK_PALETTE;
+				// Not loaded, or a cross-origin image without permission to read it (a tainted canvas).
+				return null;
 			}
 		})();
-		cache.set(url, pending);
-		if (cache.size > 64) cache.delete(cache.keys().next().value!);
+		pending = reading;
+		cache.set(url, reading);
+		void reading.then((colors) => {
+			if (cache.get(url) !== reading) return;
+			// A failure is often a dropped connection: the next view to ask tries again.
+			if (colors) known.set(url, colors);
+			else forget(url);
+		});
+		if (cache.size > MAX_CACHED) forget(cache.keys().next().value!);
 	}
 	return pending;
 }
 
-/** The palette of `url`'s artwork; the previous palette stays until the new one is ready. */
-export function usePalette(url: string | null | undefined): RGB[] {
-	const [colors, setColors] = useState<RGB[]>(FALLBACK_PALETTE);
+export interface ArtworkPalette {
+	/** The colours to show, or null when there are none (see useArtworkPaletteState). */
+	colors: RGB[] | null;
+	/** A first cover's colours are still being read and there are none to show meanwhile. */
+	waiting: boolean;
+}
+
+/**
+ * The colours of `url`'s artwork, or null while there are none to show: no artwork, artwork that
+ * can't be read, or a first cover whose colours are still being read (`waiting`). A cover read
+ * before is known at once. Going straight from one cover to the next keeps the previous cover's
+ * colours until the new ones are ready, so nothing flashes in between; after a stretch with no
+ * artwork (nothing playing), the next cover starts from none rather than from a song that has long
+ * finished.
+ */
+export function useArtworkPaletteState(url: string | null | undefined): ArtworkPalette {
+	// The colours read last, and the cover they belong to (null colours: it couldn't be read).
+	const [read, setRead] = useState<{ url: string; colors: RGB[] | null } | null>(null);
+	if (!url && read) setRead(null);
 	useEffect(() => {
 		if (!url) return;
 		let live = true;
-		void loadPalette(url).then((next) => {
-			if (live) setColors(next);
+		void loadPalette(url).then((colors) => {
+			if (live) setRead({ url, colors });
 		});
 		return () => {
 			live = false;
 		};
 	}, [url]);
-	return url ? colors : FALLBACK_PALETTE;
+	if (!url) return { colors: null, waiting: false };
+	if (read?.url === url) return { colors: read.colors, waiting: false };
+	const cached = known.get(url);
+	if (cached) return { colors: cached, waiting: false };
+	return { colors: read?.colors ?? null, waiting: !read?.colors };
+}
+
+/** The colours of `url`'s artwork, as useArtworkPaletteState reads them. */
+export function useArtworkPalette(url: string | null | undefined): RGB[] | null {
+	return useArtworkPaletteState(url).colors;
+}
+
+/** The palette of `url`'s artwork as useArtworkPalette reads it, with the logo greens whenever there is none. */
+export function usePalette(url: string | null | undefined): RGB[] {
+	return useArtworkPalette(url) ?? FALLBACK_PALETTE;
 }

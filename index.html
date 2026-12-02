@@ -22,6 +22,13 @@
 				r.dataset.scheme = t === "light" ? "light" : "dark";
 				r.dataset.accent = /^(lime|emerald|blue|purple|pink|red|orange|yellow|white|custom)$/.test(s.accent) ? s.accent : "lime";
 				r.dataset.transparent = String(s.transparency === true);
+				// And how see-through (transparencyVars in settings/apply.ts): without it a see-through
+				// window would be a solid slab until the app's code runs.
+				if (s.transparency === true) {
+					var l = typeof s.transparencyLevel === "number" && isFinite(s.transparencyLevel) ? Math.min(90, Math.max(0, Math.round(s.transparencyLevel))) / 100 : 0.35;
+					r.style.setProperty("--bg-alpha", String(Number((1 - l).toFixed(3))));
+					r.style.setProperty("--surface-alpha", String(Number((1 - l * 0.55).toFixed(3))));
+				}
 				// The accent colours worked out last time (settings/accent.ts), if the theme still matches.
 				var a = JSON.parse(localStorage.getItem("ss.accentVars") || "null");
 				if (a && a.theme === t && a.vars) {

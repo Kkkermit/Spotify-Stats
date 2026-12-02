@@ -72,6 +72,10 @@ The browser version of Statsify can't start apps on your PC. It can play in the 
 Spotify's protected audio needs a browser component (Widevine) that Windows' app WebView doesn't
 include, which is why it starts the Spotify app instead.
 
+Spotify's web player checks one permission the rest of Statsify doesn't use: your account's email
+address (Statsify never reads it). If you signed in before Statsify asked for it, **Play in this
+browser** offers to sign in again first.
+
 ## All time
 
 Spotify's own charts stop at a year. **Top charts → All time** adds up your whole listening history
@@ -125,14 +129,24 @@ flowing waves in the colours of the song that's playing. Pick a view at the top 
 - <kbd>L</kbd>: **Lyrics**, large and synced, with the controls underneath.
 - <kbd>B</kbd>: **Both**, the cover on the left and the lyrics on the right.
 
+When a song has no lyrics (none found, an instrumental, lyrics turned off, or the lookup
+failed), **Lyrics** and **Both** show the cover instead, with a short note saying why and, where
+it helps, a button: **Add them on LRCLIB**, **Turn on lyrics** or **Try again**. Your view stays
+chosen, so the next song with lyrics shows them again.
+
 It opens on the view you used last. <kbd>Esc</kbd> or <kbd>F</kbd> closes it. The window goes full
 screen with it; **Show the window frame** (top right) keeps the player but brings back the title
 bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.
 
 With a see-through window, the app itself is hidden while the player is open, so only the player
-and what's behind the window show. In the desktop app a full-screen window is always solid:
-Windows can't keep a see-through window that fills the screen steady (it flickers), and there's
-nothing behind it to see.
+and what's behind the window show: the player sits on the same glass as the app, tinted by the
+song's colours when **Album colours when see-through** is on, and neutral otherwise (or with
+nothing playing). In the desktop app a full-screen window is always solid (it turns solid just
+before the window grows): Windows can't keep a see-through window that fills the screen steady
+(it flickers), has no frame to draw Mica or Acrylic in, and there's nothing behind it to see. It
+then looks as it does with transparency off: your **Album colour background** choice (the song's
+colours, by default), never a plain dark page, and the same whether Statsify is the active window
+or you're working in another one. The window material comes back when you leave full screen.
 
 ## Make it yours
 
@@ -143,10 +157,40 @@ nothing behind it to see.
   green and blue values. Buttons, highlights, the logo, charts and heatmaps all follow it. Text in
   your colour is made a little lighter or darker where needed so it stays easy to read on every
   theme (Settings says when).
-- **Window material** (desktop): **Clear** shows the apps behind the window, **Acrylic** frosts
-  them, **Mica** tints with your wallpaper. Windows only draws Acrylic for the active window, so
-  when you click into another app Statsify switches to a plain blur until you come back, rather
-  than turning grey.
+- **Transparent background:** the window (or, on the web, the page) turns see-through, as much
+  as the **Transparency** slider says; panels stay more solid so text is easy to read. With
+  **Album colours when see-through** on, the song that's playing tints the glass softly in its
+  cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
+  neutral. Every page is the same glass, the Lyrics page included (its blurred artwork shows when
+  the window is solid), and so are the welcome and set-up pages before you sign in. **Frosted
+  glass blur** blurs what shows behind the panels; turn it off for sharp glass.
+- **Performance mode** (**Motion & performance**): no frosted blur, no accent glow, and no
+  decorative animation (the playing bars, the album-colour waves' motion, covers that follow your
+  mouse), for battery and older graphics. Spinners still turn while something loads.
+- **Covers that follow your mouse:** album covers (Now Playing, the full-screen player, album,
+  playlist and artist pages, and a little in the cover grids) lean toward the pointer with a soft
+  sheen. They stay still with **Motion & performance → Animations: Reduced** (or your system's
+  reduce-motion setting), in **Performance mode** and on touch screens.
+- **Window material** (Windows desktop app, with **Transparent background** on): what Windows
+  draws behind the see-through window.
+  - **Clear:** the apps and wallpaper behind the window, as they are.
+  - **Acrylic:** the same, frosted. Needs Windows 11 (Windows 10 has an older Acrylic that can lag
+    while you drag the window).
+  - **Mica:** a soft tint from your wallpaper; the apps behind aren't visible. Windows 11 only.
+
+  The material looks the same whether Statsify is the active window or not: on its own, Windows
+  turns Mica and Acrylic into a flat, dark colour as soon as you click another app or another
+  monitor, so Statsify keeps them drawn (the thin window border keeps its active look too). It
+  stays put while you drag or resize the window, maximise it, move it to another monitor, or
+  minimise and restore it. **Full screen** (<kbd>F11</kbd> or the full-screen player) is always
+  solid, whatever the material: a full-screen window has no frame for Windows to draw Mica or
+  Acrylic in, and a see-through one that fills the screen isn't drawn steadily. Leaving full screen brings the material
+  back. The material is light or dark to match Statsify's theme (with **Match system**, Windows'
+  own light or dark setting). **Performance mode** turns the material off (the window stays
+  see-through, like Clear).
+  If Windows' own **Settings → Personalisation → Colours → Transparency effects** is off, or
+  battery saver turns it off, Windows shows a plain colour instead of Mica or Acrylic.
+  macOS and Linux have no window materials, so the setting isn't shown there.
 
 ## Pinned playlists and folders
 
@@ -176,10 +220,58 @@ Lists from your stats can become music in one click:
 
 **Play** starts them now (up to 100 songs). **Save to Spotify** makes a private playlist in your
 account, named after the list and period ("Top songs · March 2026"), and **Open** in the message
-goes to it. Statsify only ever creates private playlists and never changes existing ones.
+goes to it. Statsify only ever creates private playlists.
 
-If you signed in before Statsify could save playlists, Spotify hasn't given it that permission
-yet: you'll be asked to **Sign in again** once and approve it. Nothing else changes.
+## Liked Songs and your playlists
+
+- **Like a song:** the heart next to the song in the player bar (on wider screens), on the
+  Overview's now-playing card and on **Now playing** saves the playing song to your Liked Songs;
+  it's filled while the song is in them, and pressing it again removes it. For any other song, open its **⋯** menu and
+  choose **Save to Liked Songs** (or **Remove from Liked Songs**). **Library → Liked songs**
+  follows straight away.
+- **Add to a playlist:** **Add to playlist** next to the heart on **Now playing**, or **⋯ → Add to
+  playlist…** on any song. Pick one of your playlists (yours and collaborative ones: Spotify
+  doesn't let anyone add to other people's), type in the box to filter a long list, or choose
+  **New playlist** to make a private one that starts with the song. **Open** in the message goes
+  to the playlist. If Statsify has already loaded that playlist and the song is in it, it asks
+  before adding it a second time.
+
+Statsify only adds: it never removes or reorders songs in your playlists, and never deletes one.
+
+## Signing in again for new features
+
+Statsify only asks Spotify for the permissions its features use. If you signed in before a
+feature existed (saving playlists, liking songs, adding to playlists), Spotify hasn't given
+Statsify that permission yet: the first time you use it you'll be asked to **Sign in again** once
+and approve it. That covers every feature at once; nothing else changes and your stats stay as
+they are.
+
+## Changing your Client ID
+
+Pasted the wrong Client ID, or made a new Spotify app? You can fix it before you're signed in:
+
+- **Welcome page:** under the sign-in buttons it shows the Client ID in use, shortened to its first
+  and last four characters (`1a2b…9f0e`), so you can compare it with the Spotify dashboard.
+  **Change** opens the set-up screen with the saved ID filled in and selected: paste the right one
+  and choose **Save and sign in**, or **Clear saved ID** and **Back**.
+- **While signing in** (desktop app): if the browser shows Spotify's **INVALID_CLIENT** error
+  instead of asking you to approve, Spotify will never come back to Statsify. Choose
+  **Wrong Client ID?** to stop waiting and fix it, or **Cancel**.
+- **After a failed sign-in:** the message offers **Check your Client ID** and **Try again**, with
+  the Redirect URI your Spotify app must list. In a browser, coming back from Spotify's error page
+  shows the same help.
+
+Spotify says *INVALID_CLIENT: Invalid client* for a Client ID it doesn't know, and *Invalid
+redirect URI* when your Spotify app's **Redirect URIs** don't include the address the set-up
+screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**; saving a
+different one there asks first, then signs you out, because your sign-in belongs to the old ID.
+
+## Several tabs
+
+In a browser, every Statsify tab shares one sign-in. Signing out in one signs out all of them,
+and signing in (or opening the demo) in one does the same in the others. **Sign out and erase
+data** only erases once the history has loaded; if Spotify can't be reached it says so and keeps
+you signed in, so nothing is left behind that you think is gone.
 
 ## Other things you can do
 
@@ -187,7 +279,9 @@ yet: you'll be asked to **Sign in again** once and approve it. Nothing else chan
   Rank songs, artists or albums by most or fewest streams or minutes, first or last listened, or name.
 - **Details:** select any song, artist or album for streams, time, rank, first and last listen and more.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
-  podcasts and audiobooks per show. Import the export on the **Import history** page.
+  podcasts and audiobooks per show. Import the export on the **Import history** page. You can
+  import Account data now and the extended streaming history when it arrives: plays in both are
+  counted once and keep the extended history's details (album, device, skips).
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
   late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
   default for every song is in **Settings → Lyrics → Default timing**.
@@ -197,6 +291,11 @@ yet: you'll be asked to **Sign in again** once and approve it. Nothing else chan
   set things off by accident, turn off **Settings → Keyboard → Single-key shortcuts**: Space,
   letters, <kbd>/</kbd>, <kbd>?</kbd> and <kbd>[</kbd> then do nothing, while <kbd>Shift</kbd>
   <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working.
-- **Tooltips and messages:** a tooltip stays while you move the pointer onto it, and
-  <kbd>Esc</kbd> closes it. Messages in the corner wait while the pointer is over them or one of
-  their buttons has keyboard focus.
+- **Tooltips:** rest the pointer on a button (or reach it with <kbd>Tab</kbd>) to see what it
+  does, its state (**Repeat: all**, **Lyrics: on**) and its keyboard shortcut as keys:
+  <kbd>Shift</kbd> <kbd>→</kbd> on Next, <kbd>G</kbd> then <kbd>I</kbd> on Insights in the sidebar.
+  With single-key shortcuts turned off, tooltips only show the ones that still work. A tooltip
+  stays while you move the pointer onto it, and <kbd>Esc</kbd> closes it. Touch screens don't show
+  them.
+- **Messages:** messages in the corner wait while the pointer is over them or one of their buttons
+  has keyboard focus.

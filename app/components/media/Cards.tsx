@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import type { SpotifyImage } from "../../spotify/types";
 import { Artwork } from "./Artwork";
+import { TILT_LIMITS, usePointerTilt } from "./tilt";
+import { TiltSurface } from "./TiltCover";
 
 /**
  * Square (or round, for artists) media card with a hover play button. The whole card is a
@@ -33,11 +35,16 @@ export function MediaCard({
 	/** A menu button (top right of the artwork), shown on hover and keyboard focus. */
 	menu?: ReactNode;
 }) {
+	const cardRef = useRef<HTMLDivElement>(null);
+	const coverRef = useRef<HTMLDivElement>(null);
+	usePointerTilt(cardRef, TILT_LIMITS.gentle, coverRef);
 	return (
 		// The title link covers the whole card, so the card shows its keyboard focus.
-		<div className="group card-interactive relative rounded-2xl p-3 hover:bg-surface-2 has-[[data-card-link]:focus-visible]:bg-surface-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-offset-2 has-[[data-card-link]:focus-visible]:outline-accent-text">
-			<div className="relative">
-				<Artwork images={images} size={200} round={round} priority={priority} className={cn("aspect-square w-full shadow-card", round ? "rounded-full" : "rounded-xl")} />
+		<div ref={cardRef} className="group card-interactive relative rounded-2xl p-3 hover:bg-surface-2 has-[[data-card-link]:focus-visible]:bg-surface-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-offset-2 has-[[data-card-link]:focus-visible]:outline-accent-text">
+			<div ref={coverRef} className="relative">
+				<TiltSurface className={round ? "rounded-full" : "rounded-xl"}>
+					<Artwork images={images} size={200} round={round} priority={priority} className={cn("aspect-square w-full shadow-card", round ? "rounded-full" : "rounded-xl")} />
+				</TiltSurface>
 				{rank !== undefined ? (
 					<span className="absolute top-2 left-2 grid min-w-7 place-items-center rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white tabular-nums backdrop-blur-sm">
 						{rank}
@@ -48,6 +55,7 @@ export function MediaCard({
 					<button
 						type="button"
 						aria-label={`Play ${title}`}
+						data-tip="Play"
 						onClick={(e) => {
 							e.preventDefault();
 							onPlay();

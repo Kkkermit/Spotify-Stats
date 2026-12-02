@@ -7,7 +7,9 @@ import { ContextMenu } from "./components/devlog/ContextMenu";
 import { DevlogPanel } from "./components/devlog/DevlogPanel";
 import { TooltipLayer } from "./components/ui/Tooltips";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
+import { useEntitySheet } from "./components/history/sheetStore";
 import { useHistory } from "./history/store";
+import { pages } from "./routes";
 import { resetArtSession } from "./media/art";
 import { resetSyncStatus } from "./history/sync";
 import { usePlayer } from "./player/store";
@@ -16,24 +18,25 @@ import { useApplySettings, useReducedMotion, useZoomShortcuts } from "./settings
 import { useAuth } from "./spotify/auth";
 import { queryClient } from "./spotify/queries";
 
-const Landing = lazy(() => import("./pages/Landing"));
-const Setup = lazy(() => import("./pages/Setup"));
-const Callback = lazy(() => import("./pages/Callback"));
-const Overview = lazy(() => import("./pages/Overview"));
-const Top = lazy(() => import("./pages/Top"));
-const Recent = lazy(() => import("./pages/Recent"));
-const StreamsPage = lazy(() => import("./pages/Streams"));
-const Insights = lazy(() => import("./pages/Insights"));
-const Library = lazy(() => import("./pages/Library"));
-const PlaylistPage = lazy(() => import("./pages/Playlist"));
-const ArtistPage = lazy(() => import("./pages/Artist"));
-const AlbumPage = lazy(() => import("./pages/Album"));
-const SearchPage = lazy(() => import("./pages/Search"));
-const NowPlaying = lazy(() => import("./pages/NowPlaying"));
-const LyricsPage = lazy(() => import("./pages/Lyrics"));
-const ImportPage = lazy(() => import("./pages/Import"));
-const SettingsPage = lazy(() => import("./pages/Settings"));
-const NotFound = lazy(() => import("./pages/NotFound"));
+// Loaders shared with prefetching (routes.ts): a page fetched on hover or while idle is ready here.
+const Landing = lazy(pages.landing);
+const Setup = lazy(pages.setup);
+const Callback = lazy(pages.callback);
+const Overview = lazy(pages.overview);
+const Top = lazy(pages.top);
+const Recent = lazy(pages.recent);
+const StreamsPage = lazy(pages.streams);
+const Insights = lazy(pages.insights);
+const Library = lazy(pages.library);
+const PlaylistPage = lazy(pages.playlist);
+const ArtistPage = lazy(pages.artist);
+const AlbumPage = lazy(pages.album);
+const SearchPage = lazy(pages.search);
+const NowPlaying = lazy(pages.nowPlaying);
+const LyricsPage = lazy(pages.lyrics);
+const ImportPage = lazy(pages.importHistory);
+const SettingsPage = lazy(pages.settings);
+const NotFound = lazy(pages.notFound);
 
 /** Signed-out visitors see the landing page at "/" and are sent there from anywhere else. */
 function RequireSession({ children }: { children: ReactNode }) {
@@ -82,9 +85,13 @@ const router = createBrowserRouter([
 	},
 ]);
 
-/** Wipe per-account state whenever the session changes (sign in/out, demo on/off). */
+/**
+ * Wipe per-account state whenever the session changes (sign in/out, demo on/off), including a
+ * change that keeps the status: another tab signing in as someone else.
+ */
 function useSessionBoundary() {
 	const status = useAuth((s) => s.status);
+	const session = useAuth((s) => s.session);
 	useEffect(() => {
 		return () => {
 			queryClient.clear();
@@ -93,8 +100,10 @@ function useSessionBoundary() {
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
 			resetArtSession();
+			// The details sheet names songs by their index in this session's history: other songs in the next one.
+			useEntitySheet.getState().close();
 		};
-	}, [status]);
+	}, [status, session]);
 }
 
 export default function App() {

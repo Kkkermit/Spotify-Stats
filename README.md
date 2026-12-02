@@ -39,8 +39,10 @@
 - **Player:** play, pause, skip, shuffle, repeat, seek, volume, queue and device switching (Spotify Connect), whole-playlist playback, 30-second previews, tray controls and keyboard shortcuts. Songs pick up where they stopped (after a skip or closing Spotify), with a Start over button. Spotify's window never needs to be open: press Play and the desktop app starts Spotify hidden in the tray.
 - **Lyrics:** time-synced lyrics that light up word by word as they are sung, with a blurred-artwork view, auto-scroll, click-a-line-to-jump (on the Lyrics page and the Now Playing card) and a timing nudge that's remembered per song. Real word timing is used when the song has it; otherwise words are spread across each line. Press <kbd>L</kbd> or the microphone button.
 - **Instant playlists:** play your top songs of any period ("top of March"), your forgotten favourites or your most skipped right away, or save them to Spotify as a private playlist.
+- **Like and add to playlists:** a heart in the player and on Now Playing saves the song to your Liked Songs, and any song's ⋯ menu can like it or add it to one of your playlists (or a new private one).
 - **Full screen:** a full-screen player with the album cover, the lyrics, or both side by side, over flowing, glossy waves in the colours of the song that's playing (<kbd>F</kbd>, then <kbd>C</kbd> / <kbd>L</kbd> / <kbd>B</kbd> to switch; it opens on the one you used last). The whole window can go full screen too (<kbd>F11</kbd> in the desktop app), with the same album colours behind the app; choose "Always" in Settings to keep them on.
-- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), nine accent colours or any colour you pick (hue, hex or RGB; text in it is adjusted to stay readable on every theme), interface size from 75 % to 150 % (<kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>), playlists that remember your sort, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic, which stays frosted when you switch to another app) or a wallpaper tint (Mica). In see-through mode the album colours become a soft, slowly drifting tint at your chosen transparency.
+- **Make it yours:** five themes (Midnight, OLED, Forest, Light, High contrast), nine accent colours or any colour you pick (hue, hex or RGB; text in it is adjusted to stay readable on every theme), interface size from 75 % to 150 % (<kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>), playlists that remember your sort, and a see-through window with a 0–90 % slider: the apps behind it show through (Clear), frosted (Acrylic, which stays frosted when you switch to another app) or a wallpaper tint (Mica). In see-through mode the playing song's colours add a soft, slowly drifting tint (neutral glass when nothing is playing).
+- **Covers that follow your mouse:** covers lean toward the pointer in 3D with a soft sheen (Now Playing, full screen, album, playlist and artist pages, and gently in the grids); still with reduced motion or in performance mode.
 - **Accessible and light:** WCAG 2.2 AA checked in CI, full keyboard support, reduced-motion support, and about 50 MB of JS heap.
 - **Developer log:** right-click anywhere → **Developer log** (or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd>) for errors, console output, every API call (endpoint, status, timing, data), desktop calls, events and system info, with filtering and export. Tokens are masked. **Developer tools** opens the real WebView inspector in the desktop app (<kbd>F12</kbd>).
 - **Private:** no servers and no tracking. Your data stays on your computer. (Lyrics are looked up on LRCLIB by song title, artist, album and length; turn them off in Settings.)
@@ -99,6 +101,13 @@ free one. The app walks you through it:
    to 5; the app owner needs Premium).
 4. Paste the **Client ID** into the app. It's a public identifier; there is **no client secret**
    (the app uses the PKCE flow).
+
+**Wrong Client ID?** Spotify answers a Client ID it doesn't know with *INVALID_CLIENT: Invalid
+client* on its own page (and a Redirect URI your app doesn't list with *Invalid redirect URI*). The
+welcome page shows the ID in use (first and last four characters) with **Change**, which opens the
+setup screen with it filled in to correct or clear. While the desktop app waits for the browser,
+**Wrong Client ID?** stops waiting and goes there too, and a failed sign-in offers **Check your
+Client ID**. Once signed in, it's under **Settings → Account**.
 
 To get lifetime stats, request your data at
 [spotify.com/account/privacy](https://www.spotify.com/account/privacy/) (choose _Extended streaming
@@ -168,15 +177,15 @@ docs/           user guide, history database format
 
 ## Documentation
 
-| Document                              | For                                                                                                  |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| [User guide](docs/GUIDE.md)           | Playing music, All time, full screen, themes, pins and folders, instant playlists, the developer log |
-| [Development](docs/DEVELOPMENT.md)    | Setting up on Windows, macOS or Linux, running, testing and debugging                                |
-| [Contributing](CONTRIBUTING.md)       | Branches, commits, pull requests and code style                                                      |
-| [Architecture (AGENTS.md)](AGENTS.md) | How the app works, every folder, conventions; for people and AI agents                               |
-| [History database](docs/DATABASE.md)  | The SQLite file's schema, for your own queries                                                       |
-| [Releasing](docs/RELEASING.md)        | Versioning, tagging and the release pipeline                                                         |
-| [Security policy](SECURITY.md)        | Reporting a vulnerability privately                                                                  |
+| Document                              | For                                                                                                                                             |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| [User guide](docs/GUIDE.md)           | Playing music, liking songs and adding them to playlists, All time, full screen, themes, pins and folders, instant playlists, the developer log |
+| [Development](docs/DEVELOPMENT.md)    | Setting up on Windows, macOS or Linux, running, testing and debugging                                                                           |
+| [Contributing](CONTRIBUTING.md)       | Branches, commits, pull requests and code style                                                                                                 |
+| [Architecture (AGENTS.md)](AGENTS.md) | How the app works, every folder, conventions; for people and AI agents                                                                          |
+| [History database](docs/DATABASE.md)  | The SQLite file's schema, for your own queries                                                                                                  |
+| [Releasing](docs/RELEASING.md)        | Versioning, tagging and the release pipeline                                                                                                    |
+| [Security policy](SECURITY.md)        | Reporting a vulnerability privately                                                                                                             |
 
 ## Contributing
 
@@ -197,8 +206,7 @@ Ideas for after 1.0, roughly in order:
 
 - Auto-updates from signed releases, tokens in the OS keychain, code-signed installers (no more
   SmartScreen prompt).
-- Like and unlike songs, add to playlist, global media keys, a compact always-on-top mini player,
-  start with Windows.
+- Global media keys, a compact always-on-top mini player, start with Windows.
 - Shareable "year in review" cards, comparing two periods side by side, playlist tools (find
   duplicates, sort and save).
 - Translations.

@@ -56,7 +56,9 @@ Out of scope:
   Content Security Policy allows no outside scripts and the app never renders data as HTML.
   Keeping them in the OS keychain instead is on the roadmap.
 - Sign-in uses the OAuth Authorization Code flow with PKCE only; there is no client secret. It
-  asks Spotify only for the permissions a feature uses (playlists it creates are private).
+  asks Spotify only for the permissions a feature uses: to like songs, and to add songs to your
+  own and collaborative playlists. Playlists it creates are private, and it never removes or
+  reorders anything in an existing playlist.
 - The desktop sign-in listener binds the loopback interface only, accepts a single `GET /callback`
   with the expected `state` and a loopback `Host` header, and closes after five minutes.
 - The desktop window gets least-privilege Tauri capabilities and a strict Content Security

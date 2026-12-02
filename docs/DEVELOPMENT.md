@@ -174,6 +174,12 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+Some code only compiles for Windows (the window material in `src/window_material.rs`), so the
+Linux CI runners don't see it; the Windows build in the desktop workflow does. On Windows, the
+checks above cover it. Elsewhere, `rustup target add x86_64-pc-windows-msvc` and
+`cargo check --target x86_64-pc-windows-msvc` check it, but only with the Windows SDK available
+(the bundled SQLite is compiled in C).
+
 ## Debug it
 
 - **Developer log:** right-click anywhere → **Developer log** (or <kbd>Ctrl</kbd> <kbd>Shift</kbd>

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
-import { IS_DESKTOP, onWindowFocusChange, setWebviewZoom, setWindowEffect, type DesktopEffect, type WindowEffect } from "../lib/platform";
+import { IS_DESKTOP, setWebviewZoom, setWindowTheme } from "../lib/platform";
 import { useSeeThrough } from "../visuals/fullscreen";
+import { useWindowMaterial } from "../visuals/windowMaterial";
 import { accentColor, accentTokens } from "./accent";
 import { clampScale, UI_SCALE, useSettings, type ThemeId } from "./store";
 
@@ -21,36 +22,6 @@ export function transparencyVars(enabled: boolean, level: number): { bg: number;
 	const t = Math.min(90, Math.max(0, level)) / 100;
 	// Cards stay noticeably more opaque than the canvas so text keeps its contrast.
 	return { bg: Number((1 - t).toFixed(3)), surface: Number((1 - t * 0.55).toFixed(3)) };
-}
-
-/**
- * The material to draw behind the window. Windows 11 only draws Acrylic while the window is
- * active (it turns flat grey when you click away), so a plain blur, which it keeps drawing,
- * stands in until the window is active again.
- */
-export function windowEffectFor(effect: DesktopEffect, focused: boolean): WindowEffect {
-	return effect === "acrylic" && !focused ? "blur" : effect;
-}
-
-/** Desktop: whether the window is the active one. */
-function useWindowFocused(): boolean {
-	const [focused, setFocused] = useState(true);
-	useEffect(() => {
-		if (!IS_DESKTOP) return;
-		let disposed = false;
-		let unlisten: (() => void) | undefined;
-		void onWindowFocusChange((on) => setFocused(on))
-			.then((fn) => {
-				if (disposed) fn();
-				else unlisten = fn;
-			})
-			.catch(() => undefined);
-		return () => {
-			disposed = true;
-			unlisten?.();
-		};
-	}, []);
-	return focused;
 }
 
 /** Writes the user's appearance settings onto <html> as data attributes and CSS variables. */
@@ -74,9 +45,10 @@ export function useApplySettings(): void {
 	const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 	const theme = resolveTheme(s.theme, prefersLight);
 	const seeThrough = useSeeThrough(s.transparency);
-	const focused = useWindowFocused();
 
-	useEffect(() => {
+	// Before the paint, in the same commit as the views that read the same state (the album
+	// backdrop, the full-screen player): written after it, a frame would show them disagreeing.
+	useLayoutEffect(() => {
 		const root = document.documentElement;
 		root.dataset.theme = theme;
 		root.dataset.scheme = theme === "light" ? "light" : "dark";
@@ -88,7 +60,9 @@ export function useApplySettings(): void {
 		const { bg, surface } = transparencyVars(seeThrough, s.transparencyLevel);
 		root.style.setProperty("--bg-alpha", String(bg));
 		root.style.setProperty("--surface-alpha", String(surface));
-		root.style.setProperty("--glass-blur", seeThrough && s.blur && !s.performance ? "22px" : "0px");
+		const glass = seeThrough && s.blur && !s.performance;
+		root.dataset.glass = String(glass);
+		root.style.setProperty("--glass-blur", glass ? "22px" : "0px");
 		// Very see-through: text that sits straight on the background gets a soft shadow, so it
 		// stays readable over whatever is behind the window.
 		root.dataset.legibility = seeThrough && s.transparencyLevel >= 50 ? "boost" : "normal";
@@ -97,7 +71,7 @@ export function useApplySettings(): void {
 	}, [theme, s.accent, seeThrough, s.transparencyLevel, s.blur, s.performance, s.motion, prefersReducedMotion]);
 
 	// Accent: any colour, turned into readable tokens for this theme (see accent.ts).
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const vars = accentTokens(accentColor(s.accent, s.accentColor), theme);
 		for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value);
 		try {
@@ -121,11 +95,16 @@ export function useApplySettings(): void {
 		};
 	}, [s.uiScale]);
 
-	// Desktop: Windows 11 Mica/Acrylic behind the window only while it's see-through.
+	// Desktop (Windows): Mica or Acrylic behind the see-through window, the same whether it has
+	// focus or not, and steady through moves, maximising and full screen (see windowMaterial.ts).
+	useWindowMaterial({ material: s.desktopEffect, transparency: s.transparency, performance: s.performance });
+
+	// Windows: the material's light or dark tint follows the app's theme, so dark themes get dark
+	// glass (and light text keeps its contrast) on light Windows too. System follows Windows.
+	const windowTheme = s.theme === "system" ? null : theme === "light" ? "light" : "dark";
 	useEffect(() => {
-		if (!IS_DESKTOP) return;
-		void setWindowEffect(seeThrough && !s.performance ? windowEffectFor(s.desktopEffect, focused) : "none");
-	}, [seeThrough, s.desktopEffect, s.performance, focused]);
+		void setWindowTheme(windowTheme);
+	}, [windowTheme]);
 }
 
 /** Ctrl/Cmd with = or +, - and 0: bigger, smaller, reset. Browsers zoom themselves on the web. */

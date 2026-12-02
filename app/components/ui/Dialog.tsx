@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { IconButton } from "./Button";
+import { dialogOpened } from "./openDialogs";
 
 /**
  * Native <dialog>: focus trapping, Esc to close and inert background come from the browser.
@@ -25,6 +26,8 @@ export function Dialog({
 	header?: (titleId: string) => ReactNode;
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
+	/** The last press began on the backdrop (outside the box), not inside it. */
+	const pressedBackdrop = useRef(false);
 	const titleId = useId();
 	useEffect(() => {
 		const el = ref.current;
@@ -32,6 +35,8 @@ export function Dialog({
 		if (open && !el.open) el.showModal();
 		if (!open && el.open) el.close();
 	}, [open]);
+	// Listed as open (openDialogs.ts) until it closes or unmounts.
+	useEffect(() => (open && ref.current ? dialogOpened(ref.current) : undefined), [open]);
 
 	return (
 		<dialog
@@ -41,8 +46,16 @@ export function Dialog({
 			onClose={() => {
 				if (!ref.current?.open) onClose();
 			}}
+			onPointerDown={(e) => {
+				pressedBackdrop.current = e.target === ref.current;
+			}}
+			// A click on the backdrop closes, but only when the press began there too: selecting
+			// text in a field by dragging past the box's edge ends with a click on the dialog itself,
+			// and must not throw away what was typed.
 			onClick={(e) => {
-				if (e.target === ref.current) onClose();
+				const outside = e.target === ref.current && pressedBackdrop.current;
+				pressedBackdrop.current = false;
+				if (outside) onClose();
 			}}
 			aria-labelledby={titleId}
 			className={cn(
@@ -56,14 +69,15 @@ export function Dialog({
 						{header ? (
 							<div className="min-w-0 flex-1">{header(titleId)}</div>
 						) : (
-							<div>
-								<h2 id={titleId} className="text-xl font-bold">
+							<div className="min-w-0 flex-1">
+								<h2 id={titleId} className="text-xl font-bold [overflow-wrap:anywhere]">
 									{title}
 								</h2>
-								{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+								{description ? <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{description}</p> : null}
 							</div>
 						)}
-						<IconButton label="Close" size="sm" onClick={onClose}>
+						{/* Never squeezed by a long title or description: it stays a round 32 px target. */}
+						<IconButton label="Close" size="sm" onClick={onClose} aria-keyshortcuts="Escape" className="shrink-0">
 							<X aria-hidden className="size-4" />
 						</IconButton>
 					</div>

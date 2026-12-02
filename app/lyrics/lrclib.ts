@@ -16,7 +16,7 @@ const API = `${LRCLIB_URL}/api`;
 /** LRCLIB asks apps to identify themselves; this header works from a browser too. */
 const CLIENT = `Statsify ${__APP_VERSION__} (${REPO_URL})`;
 const TIMEOUT_MS = 10_000;
-/** Search returns at most 20 records; a few hundred KB is already generous. */
+/** Largest answer read: search returns at most 20 records, rarely more than a few hundred KB. */
 const MAX_BODY = 2_000_000;
 /** Synced lyrics for a different-length version of a song would be out of time. */
 const SEARCH_DURATION_TOLERANCE_S = 3;
@@ -112,6 +112,9 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
 }
 
 async function request(path: string, params: Record<string, string | undefined>, signal?: AbortSignal): Promise<unknown> {
+	// Cancelled already (the song changed while the cache was read, or between two tries): an
+	// abort listener added now would never fire, and the request would run for a song long gone.
+	if (signal?.aborted) throw signal.reason ?? new DOMException("The lyrics lookup was cancelled.", "AbortError");
 	const url = new URL(`${API}${path}`);
 	for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
 	const controller = new AbortController();

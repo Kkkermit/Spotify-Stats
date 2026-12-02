@@ -8,12 +8,15 @@ import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
 import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
+import { once, preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { ConsentDialog } from "../auth/ConsentDialog";
 import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { EntitySheet } from "../history/EntitySheet";
+import { AddToPlaylistDialog } from "../library/AddToPlaylistDialog";
 import { ScrollContext } from "../media/scroll";
 import { PlayerBar } from "../player/PlayerBar";
 import { PreviewDock } from "../player/PreviewDock";
@@ -26,7 +29,24 @@ import { TopBar } from "./TopBar";
 import { useRouteFocus } from "./useRouteFocus";
 import { useShortcuts } from "./useShortcuts";
 
-const Immersive = lazy(() => import("../immersive/Immersive"));
+/** The full-screen player's code: one load, shared by the component and the preload. */
+const loadImmersive = once(() => import("../immersive/Immersive"));
+const Immersive = lazy(loadImmersive);
+
+/**
+ * The full-screen player opens from anywhere with one key, and its code is small: it's fetched as
+ * soon as the window has loaded. Fetched on the first F instead, the window would turn solid for
+ * full screen (and the app behind it invisible) before the player could draw: a bare canvas
+ * meanwhile. Not left for the idle preload of likely pages, which can take several seconds.
+ */
+function usePreloadPlayer() {
+	useEffect(() => {
+		const load = () => void loadImmersive().catch(() => undefined);
+		if (document.readyState === "complete") load();
+		else window.addEventListener("load", load, { once: true });
+		return () => window.removeEventListener("load", load);
+	}, []);
+}
 
 /** Polls playback gently: 5 s while visible (3 s while lyrics are playing), 30 s in the background. */
 function usePlaybackPolling() {
@@ -50,7 +70,7 @@ function usePlaybackPolling() {
 
 /** How often recently played is saved while the app runs, visible or in the tray. */
 const SYNC_EVERY_MS = 10 * 60_000;
-/** After a song changes, the one before it shows up in recently played shortly after. */
+/** Wait after a song change: the song before it reaches recently played a little late. */
 const SYNC_AFTER_SONG_MS = 45_000;
 
 /** Loads this account's history and keeps "recently played" flowing into it. */
@@ -113,6 +133,9 @@ function useDesktopIntegration() {
 export function AppShell() {
 	const scrollRef = useRef<HTMLElement>(null);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
+	// Once the page on screen is ready and the app is idle, fetch the code of the likely next ones.
+	useEffect(() => preloadLikelyPages(window.location.pathname), []);
+	usePreloadPlayer();
 	usePlaybackPolling();
 	useHistorySync();
 	useDesktopIntegration();
@@ -130,7 +153,7 @@ export function AppShell() {
 					Skip to content
 				</a>
 				<AlbumBackdrop />
-				<div aria-hidden className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
+				<div aria-hidden data-testid="app-canvas" className="pointer-events-none fixed inset-0 -z-[5]" style={{ background: "var(--canvas)" }} />
 				<TitleBar />
 				{/* Hidden and inert under the full-screen player, so it can't show through a see-through window. */}
 				<div data-shell className={cn("contents", immersive && "invisible")} inert={immersive}>
@@ -160,6 +183,9 @@ export function AppShell() {
 				<LiveAnnouncer />
 				<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 				<EntitySheet />
+				{/* In this order: a refused addition closes the playlist dialog before asking to sign in again. */}
+				<AddToPlaylistDialog />
+				<ConsentDialog />
 				{immersive ? (
 					<Suspense fallback={null}>
 						<Immersive />

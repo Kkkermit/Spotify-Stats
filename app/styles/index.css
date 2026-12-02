@@ -13,6 +13,21 @@
 /* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
+/*
+ * `tilt:` styles a cover while it leans toward the pointer (usePointerTilt in
+ * components/media/tilt.ts sets data-tilt and the --tilt-* variables on the element under the
+ * pointer). Only for a mouse or pen that can hover: never on touch screens, with reduced motion
+ * (the system's or the app's) or in performance mode, whatever the script did. --tilt-sheen (per
+ * theme, below) is the light that follows the pointer, a touch stronger on Light's pale surfaces.
+ */
+@custom-variant tilt {
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		:root:not([data-motion="reduced"], [data-perf="true"]) [data-tilt] & {
+			@slot;
+		}
+	}
+}
+
 @theme inline {
 	--font-sans: "Figtree Variable", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 
@@ -35,6 +50,12 @@
 	--color-chart: var(--chart-1);
 	--color-chart-muted: var(--chart-muted);
 	--color-grid: var(--chart-grid);
+	--color-tip: var(--tip-bg);
+	--color-tip-fg: var(--tip-fg);
+	--color-tip-muted: var(--tip-muted);
+	--color-tip-line: var(--tip-line);
+	--color-tip-key: var(--tip-key);
+	--color-tip-key-line: var(--tip-key-line);
 
 	--radius-card: 1rem;
 
@@ -91,10 +112,11 @@
 		transform: scaleY(0.78);
 	}
 }
+/* --tip-from: a small offset towards the element the tip points at (set per side). */
 @keyframes tip-in {
 	from {
 		opacity: 0;
-		transform: scale(0.96) translateY(2px);
+		transform: translate(var(--tip-from, 0, 2px)) scale(0.97);
 	}
 }
 
@@ -139,6 +161,7 @@
 	--heat-4: #58b23f;
 	--heat-5: #7ed957;
 	--scrim: 7 7 7;
+	--tilt-sheen: rgb(255 255 255 / 0.2);
 	color-scheme: dark;
 }
 
@@ -190,6 +213,7 @@
 	--heat-4: #3f9a2a;
 	--heat-5: #276c18;
 	--scrim: 243 245 241;
+	--tilt-sheen: rgb(255 255 255 / 0.32);
 	color-scheme: light;
 }
 
@@ -208,6 +232,33 @@
 	--chart-grid: #444444;
 	--track: #8a8a8a;
 	--scrim: 0 0 0;
+}
+
+/* Tooltips are opaque in every theme and at every transparency level, so their text keeps its
+ * contrast over anything. Dark themes lift them a step above the panels (muted text >= 7:1 there
+ * too); Light inverts them, as a pale tip on pale panels barely stands apart; High contrast
+ * outlines them in white. */
+:root {
+	--tip-bg: var(--surface-3);
+	--tip-fg: var(--text);
+	--tip-muted: var(--text-muted);
+	--tip-line: var(--border-strong);
+	--tip-key: var(--surface-2);
+	--tip-key-line: var(--border-strong);
+}
+[data-theme="light"] {
+	--tip-bg: #1d211c;
+	--tip-fg: #ffffff;
+	--tip-muted: #c8cec5;
+	--tip-line: #1d211c;
+	--tip-key: rgb(255 255 255 / 0.12);
+	--tip-key-line: rgb(255 255 255 / 0.32);
+}
+[data-theme="contrast"] {
+	--tip-bg: #000000;
+	--tip-line: #ffffff;
+	--tip-key: #000000;
+	--tip-key-line: #ffffff;
 }
 
 /* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any
@@ -233,9 +284,10 @@
 }
 
 /*
- * Transparency: settings/apply.ts writes --bg-alpha / --surface-alpha (0..1). The ambient
- * backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the desktop app)
- * shows through the canvas. Surfaces stay more opaque than the canvas so text keeps its contrast.
+ * Transparency: settings/apply.ts writes --bg-alpha / --surface-alpha (0..1). What's behind shows
+ * through the canvas: the album-colour tint while a song plays (AlbumBackdrop), and in the desktop
+ * app the desktop itself (Mica/Acrylic on Windows 11). Surfaces stay more opaque than the canvas so
+ * text keeps its contrast.
  */
 :root {
 	--bg-alpha: 1;
@@ -263,6 +315,13 @@
 
 	html:not([data-transparent="true"]) body {
 		background: var(--bg);
+	}
+
+	/* See-through, the app shell draws the glass itself (its canvas layer, or the album backdrop).
+	   Pages outside it (the landing page, set-up, the sign-in callback) have only the body, so it is
+	   their glass: without it they would have no background at all. */
+	html[data-transparent="true"]:not(:has([data-shell])) body {
+		background: var(--canvas);
 	}
 
 	body {
@@ -304,6 +363,12 @@
 
 	img {
 		user-select: none;
+	}
+
+	/* Page titles are often names from Spotify, and a name can be one long word (a URL, a run of
+	   letters): at heading size on a phone it would run off the screen, part of it out of reach. */
+	[data-page-heading] {
+		overflow-wrap: anywhere;
 	}
 
 	* {
@@ -353,11 +418,13 @@
 		background: var(--chrome);
 	}
 
-	/* Glass blur costs a compositing layer per element, so it only exists while the
-	   transparent background is on (and never in performance mode). */
-	[data-transparent="true"]:not([data-perf="true"]) :is(.card, .chrome) {
-		backdrop-filter: blur(var(--glass-blur));
+	/* Glass blur costs a compositing layer per element, so it only exists while the window is
+	   see-through with frosted glass on (data-glass, never in performance mode). The unprefixed
+	   property comes last: before the -webkit- one, the CSS minifier drops it, and Chromium
+	   (WebView2) ignores -webkit-backdrop-filter. */
+	[data-glass="true"]:not([data-perf="true"]) :is(.card, .chrome) {
 		-webkit-backdrop-filter: blur(var(--glass-blur));
+		backdrop-filter: blur(var(--glass-blur));
 	}
 
 	.skeleton {
@@ -650,14 +717,27 @@
 
 /*
  * Album-colour background (AlbumBackdrop). Opaque: the canvas thins out and panels let a little
- * colour through. Transparent: the waves are the see-through background, so the canvas steps aside.
+ * colour through. Transparent: the backdrop is the see-through background (the theme's canvas,
+ * tinted with the album's colours), so the app's own canvas steps aside.
+ *
+ * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas:
+ * the canvas keeps 45 % (measured: muted text stays 4.5:1 over the brightest crests, in every
+ * theme), and subtle text takes the muted colour, since no veil that still shows the colours could
+ * keep it 4.5:1. Panels over the waves get both for free.
  */
 [data-backdrop="album"]:not([data-transparent="true"]) {
-	--bg-alpha: 0.16 !important;
+	--bg-alpha: 0.45 !important;
 	--surface-alpha: 0.8 !important;
+	--text-subtle: var(--text-muted);
 }
 [data-backdrop="album"][data-transparent="true"] {
 	--bg-alpha: 0 !important;
+}
+/* See-through, text on the glass has the window's material (or the desktop) behind it, lightened
+   further by the album tint: subtle text takes the muted colour there too (measured over Windows'
+   dark Acrylic with the tint on, subtle text fell to 4.4:1; muted keeps well above 4.5:1). */
+[data-transparent="true"] {
+	--text-subtle: var(--text-muted);
 }
 html[data-backdrop="album"] body {
 	background: transparent;
@@ -669,13 +749,29 @@ html:has(#main) {
 }
 
 /* Very see-through (50 % and up): a soft shadow under text keeps it readable over busy windows. */
-[data-legibility="boost"][data-scheme="dark"] :is(#main, .chrome, [data-shell]) {
+[data-legibility="boost"][data-scheme="dark"] :is(#main, .chrome, [data-shell], .immersive) {
 	text-shadow:
 		0 1px 2px rgb(0 0 0 / 0.7),
 		0 0 10px rgb(0 0 0 / 0.5);
 }
-[data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell]) {
+[data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell], .immersive) {
 	text-shadow: 0 0 3px rgb(255 255 255 / 0.85);
+}
+
+/*
+ * The full-screen player's text sits on its waves, whose lit crests are far brighter than the
+ * theme's canvas: the veil is strong enough (measured over the crests) for muted text at 4.5:1 and
+ * the dim lyric lines at 3:1 (large text), lighter where the light theme's pale waves need less,
+ * and subtle text takes the muted colour, which no veil that still shows the colours could spare.
+ */
+.immersive-veil {
+	background: radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.66), rgb(var(--scrim) / 0.56));
+}
+[data-scheme="light"] .immersive-veil {
+	background: radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.46), rgb(var(--scrim) / 0.3));
+}
+.immersive {
+	--text-subtle: var(--text-muted);
 }
 
 .immersive .lyrics ol {
@@ -691,22 +787,43 @@ html:has(#main) {
 .immersive .lyrics-scroller::-webkit-scrollbar {
 	display: none;
 }
-/* A soft shadow keeps the immersive player's text readable over see-through colour. */
+/* A soft shadow keeps the immersive player's big text readable on the see-through glass (and a
+   stronger one from 50 %, with the rest of the app, above). */
 [data-transparent="true"][data-scheme="dark"] .immersive {
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }
 
+/*
+ * Performance mode: no blur, no glow and no decorative animation, each of which costs GPU time
+ * while the app sits open all day. The accent glow is an inline variable (settings/apply.ts), hence
+ * !important. Spinners and loading shimmer stay: they say something is happening.
+ */
 [data-perf="true"] {
 	--glass-blur: 0px !important;
+	--accent-glow: transparent !important;
+}
+[data-perf="true"] :is(.animate-eq, .animate-eq-soft, .lyric-gap) {
+	animation: none !important;
+}
+[data-perf="true"] .backdrop-blur-sm,
+[data-perf="true"] dialog::backdrop {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
 }
 
+/*
+ * Reduced motion: animations jump to their end, transitions don't run. Transitions get no time at
+ * all rather than a tiny one: transition-property defaults to all, so a tiny duration would give
+ * every element a transition on every property, each change drawing one frame of the old value
+ * (a frame of glass on glass, or a solid window, as the window goes in or out of full screen).
+ */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
 		animation-duration: 1ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 1ms !important;
+		transition-duration: 0s !important;
 		scroll-behavior: auto !important;
 	}
 }
@@ -715,7 +832,7 @@ html:has(#main) {
 [data-motion="reduced"] *::after {
 	animation-duration: 1ms !important;
 	animation-iteration-count: 1 !important;
-	transition-duration: 1ms !important;
+	transition-duration: 0s !important;
 }
 
 @media (forced-colors: active) {

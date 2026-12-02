@@ -99,7 +99,11 @@ function releaseContext(gl: WebGLRenderingContext): void {
 }
 
 function createRenderer(canvas: HTMLCanvasElement) {
-	const gl = canvas.getContext("webgl", { antialias: false, depth: false, stencil: false, alpha: false, powerPreference: "low-power", preserveDrawingBuffer: false });
+	// With an alpha channel, though every pixel it draws is opaque: a canvas without one tells the
+	// compositor it hides everything under it, so the theme's canvas beneath isn't drawn, and any
+	// frame the waves aren't there for (partly covered by the full-screen player, a context being
+	// rebuilt) is a hole straight through a see-through window to the desktop.
+	const gl = canvas.getContext("webgl", { antialias: false, depth: false, stencil: false, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: false });
 	if (!gl) return null;
 	const vs = compileShader(gl, gl.VERTEX_SHADER, VERT);
 	const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);

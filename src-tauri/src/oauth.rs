@@ -10,13 +10,14 @@
 //!   matches the sign-in the UI started are accepted; anything else gets an error page and the
 //!   listener keeps waiting, so a stray or hostile request can't end a sign-in;
 //! - single-use: the listener closes after the first genuine callback;
-//! - starting a new sign-in while one is pending reuses the running listener with the new state.
+//! - starting a new sign-in while one is pending reuses the running listener with the new state,
+//!   and the new sign-in gets the full five minutes.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 const DONE_PAGE: &str = include_str!("../assets/oauth-done.html");
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -27,10 +28,26 @@ const POLL: Duration = Duration::from_millis(250);
 const BIND_RETRY: Duration = Duration::from_secs(1);
 const BAD_REQUEST_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Statsify</title><p style=\"font-family:system-ui;padding:2rem\">This sign-in link doesn't match the sign-in in progress. Return to Statsify and try again.</p>";
 
+/// The sign-in a listener waits for: its `state`, and when the wait ends. A new sign-in while one
+/// is pending replaces both, so the listener lasts as long as the sign-in the UI is waiting for.
+struct Target {
+    state: String,
+    deadline: Instant,
+}
+
+impl Target {
+    fn new(state: String) -> Self {
+        Self {
+            state,
+            deadline: Instant::now() + LISTEN_TIMEOUT,
+        }
+    }
+}
+
 struct Listener {
     port: u16,
     cancel: Arc<AtomicBool>,
-    expected_state: Arc<Mutex<String>>,
+    target: Arc<Mutex<Target>>,
 }
 
 #[derive(Default)]
@@ -142,21 +159,27 @@ fn bind(port: u16) -> Result<tiny_http::Server, String> {
 }
 
 /// Answer requests until the genuine callback arrives (its URL is returned), the listener is
-/// cancelled, or `deadline` passes.
+/// cancelled, or the target's deadline passes.
 fn serve(
     server: &tiny_http::Server,
     port: u16,
     cancel: &AtomicBool,
-    expected_state: &Mutex<String>,
-    deadline: Instant,
+    target: &Mutex<Target>,
 ) -> Option<String> {
-    while Instant::now() < deadline && !cancel.load(Ordering::SeqCst) {
+    // A poisoned lock means no sign-in can match: the listener stops.
+    let deadline = || {
+        target
+            .lock()
+            .map(|t| t.deadline)
+            .unwrap_or_else(|_| Instant::now())
+    };
+    while Instant::now() < deadline() && !cancel.load(Ordering::SeqCst) {
         let request = match server.recv_timeout(POLL) {
             Ok(Some(request)) => request,
             Ok(None) => continue,
             Err(_) => return None,
         };
-        let current = expected_state.lock().map(|s| s.clone()).unwrap_or_default();
+        let current = target.lock().map(|t| t.state.clone()).unwrap_or_default();
         if is_expected_callback(&request, port, &current) {
             let url = format!("http://127.0.0.1:{port}{}", request.url());
             let _ = request.respond(html_response(DONE_PAGE, 200));
@@ -172,7 +195,19 @@ fn serve(
     None
 }
 
-fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, String> {
+/// Point the running listener, if any, at a new sign-in (see `Target`): its port, or None when no
+/// listener is still running.
+fn retarget(active: &Option<Listener>, expected_state: &str) -> Option<u16> {
+    let listener = active
+        .as_ref()
+        .filter(|l| !l.cancel.load(Ordering::SeqCst))?;
+    if let Ok(mut target) = listener.target.lock() {
+        *target = Target::new(expected_state.to_string());
+    }
+    Some(listener.port)
+}
+
+fn listen<R: Runtime>(app: AppHandle<R>, port: u16, expected_state: String) -> Result<u16, String> {
     let state = app.state::<OAuthState>();
     // Held until the new listener is registered, so two quick sign-ins can't both bind.
     let mut guard = state
@@ -180,14 +215,9 @@ fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, Stri
         .lock()
         .map_err(|_| "Sign-in listener is unavailable".to_string())?;
 
-    // A listener is already running (e.g. the user clicked sign in twice): just retarget it.
-    if let Some(listener) = guard.as_ref() {
-        if !listener.cancel.load(Ordering::SeqCst) {
-            if let Ok(mut expected) = listener.expected_state.lock() {
-                *expected = expected_state;
-            }
-            return Ok(listener.port);
-        }
+    // A listener is already running (the window reloaded during a sign-in, say): retarget it.
+    if let Some(port) = retarget(&guard, &expected_state) {
+        return Ok(port);
     }
 
     let server = bind(port)?;
@@ -198,17 +228,16 @@ fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, Stri
         .unwrap_or(port);
 
     let cancel = Arc::new(AtomicBool::new(false));
-    let expected = Arc::new(Mutex::new(expected_state));
+    let target = Arc::new(Mutex::new(Target::new(expected_state)));
     *guard = Some(Listener {
         port: bound_port,
         cancel: cancel.clone(),
-        expected_state: expected.clone(),
+        target: target.clone(),
     });
     drop(guard);
 
     std::thread::spawn(move || {
-        let deadline = Instant::now() + LISTEN_TIMEOUT;
-        let callback = serve(&server, bound_port, &cancel, &expected, deadline);
+        let callback = serve(&server, bound_port, &cancel, &target);
         cancel.store(true, Ordering::SeqCst);
         // Free the port before taking the lock: a new sign-in may hold it while it binds.
         drop(server);
@@ -233,8 +262,8 @@ fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, Stri
 /// Start listening for the OAuth redirect for `expected_state`. Returns the port in use.
 /// Runs on a worker thread: binding may wait briefly for a just-cancelled listener.
 #[tauri::command]
-pub async fn oauth_listen(
-    app: AppHandle,
+pub async fn oauth_listen<R: Runtime>(
+    app: AppHandle<R>,
     port: u16,
     expected_state: String,
 ) -> Result<u16, String> {
@@ -285,6 +314,7 @@ mod tests {
     struct Running {
         port: u16,
         cancel: Arc<AtomicBool>,
+        target: Arc<Mutex<Target>>,
         handle: std::thread::JoinHandle<Option<String>>,
     }
 
@@ -293,14 +323,16 @@ mod tests {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let port = server.server_addr().to_ip().unwrap().port();
         let cancel = Arc::new(AtomicBool::new(false));
-        let expected = Arc::new(Mutex::new(expected_state.to_string()));
-        let flag = cancel.clone();
-        let handle = std::thread::spawn(move || {
-            serve(&server, port, &flag, &expected, Instant::now() + timeout)
-        });
+        let target = Arc::new(Mutex::new(Target {
+            state: expected_state.to_string(),
+            deadline: Instant::now() + timeout,
+        }));
+        let (flag, shared) = (cancel.clone(), target.clone());
+        let handle = std::thread::spawn(move || serve(&server, port, &flag, &shared));
         Running {
             port,
             cancel,
+            target,
             handle,
         }
     }
@@ -380,6 +412,45 @@ mod tests {
     fn a_listener_gives_up_at_its_deadline() {
         let running = start("s3cret", Duration::from_millis(300));
         assert_eq!(running.handle.join().unwrap(), None);
+    }
+
+    #[test]
+    fn a_retargeted_listener_waits_the_full_time_for_the_new_sign_in() {
+        let running = start("first", Duration::from_millis(300));
+        let active = Some(Listener {
+            port: running.port,
+            cancel: running.cancel.clone(),
+            target: running.target.clone(),
+        });
+        assert_eq!(retarget(&active, "second"), Some(running.port));
+        // Past the first sign-in's deadline, the listener still waits, now for the second one.
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(
+            !running.handle.is_finished(),
+            "the new sign-in got the old one's time"
+        );
+        let host = format!("127.0.0.1:{}", running.port);
+        assert_eq!(
+            get(running.port, "/callback?code=c&state=first", &host),
+            400
+        );
+        assert_eq!(
+            get(running.port, "/callback?code=c&state=second", &host),
+            200
+        );
+        assert!(running.handle.join().unwrap().is_some());
+
+        // A cancelled listener isn't retargeted: a new one is started instead.
+        let stopped = start("s3cret", Duration::from_secs(30));
+        stopped.cancel.store(true, Ordering::SeqCst);
+        let active = Some(Listener {
+            port: stopped.port,
+            cancel: stopped.cancel.clone(),
+            target: stopped.target.clone(),
+        });
+        assert_eq!(retarget(&active, "next"), None);
+        assert_eq!(retarget(&None, "next"), None);
+        stopped.handle.join().unwrap();
     }
 
     #[test]

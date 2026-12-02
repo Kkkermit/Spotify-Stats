@@ -4,7 +4,7 @@
  * peak memory is a single JSON file, not the whole archive.
  */
 import { DatasetBuilder, type Dataset } from "./dataset";
-import { emptyResult, importSources, ingestRecords, isHistoryFile, LIMITS, readZipEntry, zipEntries, type FileResult } from "./parse";
+import { emptyResult, importSources, ingestRecords, isHistoryFile, LIMITS, readZipEntry, TooManyEntriesError, zipEntries, type FileResult, type ZipEntry } from "./parse";
 
 export interface ImportRequest {
 	files: File[];
@@ -20,6 +20,7 @@ const post = (msg: ImportMessage, transfer: Transferable[] = []) => (self as unk
 const decoder = new TextDecoder();
 const NOT_FOUND_HINT = "Choose the .zip from Spotify or the StreamingHistory / Streaming_History_Audio .json files inside it.";
 const NOT_JSON = "Damaged or incomplete file";
+const NOT_A_ZIP = "Damaged or incomplete zip";
 
 interface Job {
 	/** File name without the folders a zip keeps it in. */
@@ -27,14 +28,22 @@ interface Job {
 	load: () => Promise<string>;
 }
 
-/** Expand zips into one job per history file, enforcing the size limits before reading any. */
-async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileResult[] }> {
+/**
+ * Expand zips into one job per history file, enforcing the size and count limits before reading
+ * any. Files that can't be read at all come back as `refused`, with the reason.
+ */
+async function collectJobs(files: File[]): Promise<{ jobs: Job[]; refused: FileResult[] }> {
 	const jobs: Job[] = [];
-	const tooBig: FileResult[] = [];
+	const refused: FileResult[] = [];
 	let totalBytes = 0;
+	let tooMany = 0;
 	const fits = (name: string, size: number, limit: number) => {
+		if (jobs.length >= LIMITS.historyFiles) {
+			tooMany++;
+			return false;
+		}
 		if (size > limit || totalBytes + size > LIMITS.totalBytes) {
-			tooBig.push(emptyResult(name, "File is too large to import"));
+			refused.push(emptyResult(name, "File is too large to import"));
 			return false;
 		}
 		totalBytes += size;
@@ -44,11 +53,19 @@ async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileRe
 		const lower = file.name.toLowerCase();
 		if (lower.endsWith(".zip")) {
 			if (file.size > LIMITS.totalBytes) {
-				tooBig.push(emptyResult(file.name, "File is too large to import"));
+				refused.push(emptyResult(file.name, "File is too large to import"));
 				continue;
 			}
 			const data = new Uint8Array(await file.arrayBuffer());
-			for (const entry of zipEntries(data).filter((e) => isHistoryFile(e.name))) {
+			let entries: ZipEntry[];
+			try {
+				entries = zipEntries(data);
+			} catch (err) {
+				// One unreadable zip never stops the other files.
+				refused.push(emptyResult(file.name, err instanceof TooManyEntriesError ? err.message : NOT_A_ZIP));
+				continue;
+			}
+			for (const entry of entries.filter((e) => isHistoryFile(e.name))) {
 				if (!fits(entry.name, entry.size, LIMITS.fileBytes)) continue;
 				jobs.push({
 					name: entry.name.split("/").pop() ?? entry.name,
@@ -63,7 +80,12 @@ async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileRe
 			jobs.push({ name: file.name.split("/").pop() ?? file.name, load: () => file.text() });
 		}
 	}
-	return { jobs, tooBig };
+	if (tooMany) refused.push(emptyResult(`${tooMany.toLocaleString()} more ${tooMany === 1 ? "file" : "files"}`, `Not imported: one import reads up to ${LIMITS.historyFiles} files`));
+	// Extended history first, Account data ("StreamingHistory…") after: a play in both is then kept
+	// with the extended history's details, and Account data's copy counts as already there.
+	const isAccountData = (job: Job) => (/^StreamingHistory/i.test(job.name) ? 1 : 0);
+	jobs.sort((a, b) => isAccountData(a) - isAccountData(b));
+	return { jobs, refused };
 }
 
 self.onmessage = async (event: MessageEvent<ImportRequest>) => {
@@ -72,15 +94,15 @@ self.onmessage = async (event: MessageEvent<ImportRequest>) => {
 	if (event.origin && event.origin !== self.location.origin) return;
 	try {
 		const { files, base } = event.data;
-		const { jobs, tooBig } = await collectJobs(files);
+		const { jobs, refused } = await collectJobs(files);
 		if (jobs.length === 0) {
-			const message = tooBig.length ? "These files are larger than any real Spotify export, so they were not imported." : `No streaming history files found. ${NOT_FOUND_HINT}`;
+			const message = refused.length ? `Nothing was imported. ${refused[0].name}: ${refused[0].error}.` : `No streaming history files found. ${NOT_FOUND_HINT}`;
 			post({ type: "error", message });
 			return;
 		}
 
 		const builder = new DatasetBuilder(base);
-		const results: FileResult[] = [...tooBig];
+		const results: FileResult[] = [...refused];
 		for (const [index, job] of jobs.entries()) {
 			post({ type: "progress", file: job.name, index, count: jobs.length, plays: builder.added });
 			try {

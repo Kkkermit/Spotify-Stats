@@ -52,9 +52,9 @@ export interface FileResult {
 	name: string;
 	kind: ExportKind;
 	added: number;
-	/** Already in the history (including synced plays this file upgraded). */
+	/** Already in the history (including plays this file upgraded). */
 	duplicates: number;
-	/** Synced plays replaced by this file's exact copy of the same listen. */
+	/** Synced or Account data plays replaced by this file's more detailed copy of the same listen. */
 	upgraded: number;
 	podcasts: number;
 	ignored: number;
@@ -77,7 +77,31 @@ export const LIMITS = {
 	totalBytes: 1.5 * 1024 * 1024 * 1024,
 	/** Plays accepted in one import (a heavy lifetime is ~500k). */
 	records: 3_000_000,
+	/**
+	 * Entries in one zip (Spotify's exports hold a few dozen). Reading an entry walks the zip's
+	 * whole directory, so many entries cost their square in time; and the count is the zip's own
+	 * claim: 98 crafted bytes can claim four billion.
+	 */
+	zipEntries: 10_000,
+	/** History files read in one import (a lifetime's extended history is a few dozen). */
+	historyFiles: 500,
 };
+
+/** A zip claiming more entries than LIMITS.zipEntries. */
+export class TooManyEntriesError extends Error {
+	constructor() {
+		super("Too many files inside to be a Spotify export");
+		this.name = "TooManyEntriesError";
+	}
+}
+
+/** Counts a zip's directory entries as they are read, and stops the read past the limit. */
+function entryCounter(): () => void {
+	let seen = 0;
+	return () => {
+		if (++seen > LIMITS.zipEntries) throw new TooManyEntriesError();
+	};
+}
 
 /** An extended-history record: a song play, or a podcast or audiobook play logged per show. */
 function ingestExtended(r: Raw, builder: DatasetBuilder, result: FileResult): void {
@@ -187,11 +211,16 @@ export interface ZipEntry {
 	size: number;
 }
 
-/** List a zip's entries (unique names only) without decompressing them. */
+/**
+ * List a zip's entries (unique names only) without decompressing them. Throws
+ * TooManyEntriesError for a zip with more than LIMITS.zipEntries.
+ */
 export function zipEntries(data: Uint8Array): ZipEntry[] {
 	const entries = new Map<string, ZipEntry>();
+	const count = entryCounter();
 	unzipSync(data, {
 		filter: (file) => {
+			count();
 			if (!entries.has(file.name)) entries.set(file.name, { name: file.name, size: file.originalSize });
 			return false;
 		},
@@ -202,8 +231,10 @@ export function zipEntries(data: Uint8Array): ZipEntry[] {
 /** Decompress a single entry (keeps peak memory to one file at a time). Refuses oversized entries. */
 export function readZipEntry(data: Uint8Array, name: string): Uint8Array | undefined {
 	let seen = false;
+	const count = entryCounter();
 	const out = unzipSync(data, {
 		filter: (file) => {
+			count();
 			if (file.name !== name || seen || file.originalSize > LIMITS.fileBytes) return false;
 			seen = true;
 			return true;

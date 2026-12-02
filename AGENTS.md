@@ -88,19 +88,19 @@ index.html           entry page; its inline script applies the saved theme befor
 
 | Folder        | What lives there                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| (root)        | `main.tsx` (installs the developer log, mounts the app), `App.tsx` (router, providers, session boundary), `vite-env.d.ts`                                                                                                                                                                                                                                                                                                  |
+| (root)        | `main.tsx` (installs the developer log, mounts the app), `App.tsx` (router, providers, session boundary), `routes.ts` (the page loaders and prefetching), `vite-env.d.ts`                                                                                                                                                                                                                                                  |
 | `spotify/`    | Sign-in (PKCE helpers, token lifecycle), the Web API client, one function per endpoint, normalisers from raw JSON to domain types, TanStack Query hooks, domain types; `demo/` holds the mock API and fictional catalogue for demo mode                                                                                                                                                                                    |
 | `history/`    | The listening-history dataset (columnar typed arrays), export parsers and the import Web Worker, "recently played" sync, storage (IndexedDB on web, SQLite via Rust on desktop), save diffs, CSV export, the generated demo history                                                                                                                                                                                        |
 | `analytics/`  | Pure functions over the dataset and top lists: totals, streaks, heatmaps, rankings, streams over a period, per-song/artist/album details                                                                                                                                                                                                                                                                                   |
 | `player/`     | The playback store (Spotify Connect via the Web API), polling boost, starting Spotify hidden (desktop), resume-where-you-stopped, 30-second previews, the optional Web Playback SDK                                                                                                                                                                                                                                        |
 | `lyrics/`     | LRCLIB lookup, IndexedDB cache, LRC and Lyricsfile parsers, the word/line timeline, the animation-frame clock, demo lyrics                                                                                                                                                                                                                                                                                                 |
-| `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state                                                                                                                                                                                                                                                                                       |
+| `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state, the Windows window material (policy and controller)                                                                                                                                                                                                                                 |
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
-| `library/`    | Your own playlist folders and sidebar pins (kept locally per account)                                                                                                                                                                                                                                                                                                                                                      |
+| `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
 | `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
-| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/`, `brand/` |
+| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
 
 Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
@@ -110,21 +110,23 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | Path                        | What it is                                                                                                                       |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.rs`               | Entry point; hides the console window in Windows release builds                                                                  |
-| `src/lib.rs`                | `run()`: plugins, managed state, command registration, tray and history-path set-up; `app_info`, `open_devtools`                 |
+| `src/lib.rs`                | `run()`: plugins, tray and history-path set-up; `with_commands` (every command and its state); `app_info`, `open_devtools`      |
 | `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
 | `src/tray.rs`               | Tray icon and menu (`set_tray_tooltip`); forwards playback actions to the UI as `tray-action` events                             |
+| `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases        |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins |
 
 ### `e2e/`, `scripts/`, `docs/`
 
 - `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
   the accounts service, LRCLIB and image hosts with scriptable scenarios; `fake-desktop.ts` fakes
-  the Tauri bridge and Spotify Connect devices; `helpers.ts` has the shared helpers.
+  the Tauri bridge (full screen and maximised included) and Spotify Connect devices; `helpers.ts`
+  has the shared helpers, `pixels.ts` the pixel measurements of the background specs.
 - `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
   `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
   differ only by case (they would clash on Windows and macOS). `scripts/set-version.mjs`: sets or
@@ -143,14 +145,24 @@ error boundary. `App.tsx` sets up TanStack Query, Framer Motion (globally reduce
 asks), the router, the tooltip layer, the right-click menu and the developer-log panel. Routes
 other than `/setup` and `/callback` sit behind a session guard (signed-out users see the landing
 page). A **session boundary** clears the query cache, history, sync status, player, web player
-and artwork session whenever the auth status changes, so one account's data never leaks into
-another's (or into the demo).
+and artwork session whenever the session changes (status, or `session` in the auth store), so
+one account's data never leaks into another's (or into the demo).
 
 `AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
 loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
-immersive player and the album backdrop. Keyboard shortcuts live in `useShortcuts.ts` and focus
+"Add to playlist" and "Sign in again" dialogs, the immersive player and the album backdrop. Keyboard shortcuts live in `useShortcuts.ts` and focus
 handling after navigation in `useRouteFocus.ts`, next to it. Pages are lazy-loaded, and a crash inside a page shows a
 route-level error while navigation and the player keep working.
+
+**Prefetching** (`routes.ts`): every page's loader is wrapped so the route (`React.lazy`), hovers
+and the idle preload share one load per page (loaded code is never fetched again; a failed load is
+tried again next time). Links in the sidebar, its pins, the phone tabs and the More sheet spread
+`prefetchOnIntent(to)`: 60 ms of hover, or keyboard focus, starts loading that page. Two seconds
+after the page on screen has its code and the window has loaded, the next idle moment fetches
+`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, never with
+Save-Data or on 2G. Nothing of this runs before the first paint. The full-screen player's code
+(small, one key away anywhere) is fetched as soon as the window has loaded (`AppShell`): fetched
+on the first F instead, the window would turn solid for full screen before the player could draw.
 
 ### Sign-in (OAuth Authorization Code + PKCE)
 
@@ -165,14 +177,30 @@ route-level error while navigation and the player keep working.
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
   callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state`. If no browser opens, the UI shows the link to copy.
+  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
+  link to copy.
+- **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
+  landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
+  offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
+  (`signInFailed` in the store) or a browser sign-in still pending on return
+  (`hasAbandonedSignIn`) offers **Check your Client ID** with the redirect URI to compare
+  (`components/auth/`). `/setup` is public, so it is where the ID is fixed: it opens with the
+  saved ID selected (`state.editClientId`) and can clear it. A failed or cancelled desktop sign-in
+  removes its pending login.
 - `completeLogin` trusts nothing in the callback URL until its `state` matches the pending login,
   maps OAuth error codes to fixed messages (attacker text is never shown), and exchanges the code
   with the verifier. There is no client secret anywhere.
-- Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
+- Tokens live in `localStorage` (`ss.auth`), with the Client ID that issued them: refreshes use
+  that one, so saving another ID to sign in with leaves the current sign-in working until the new
+  one completes. `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
-  other async work) that started before a sign-out or account switch. A rejected refresh signs
-  the user out with a message.
+  other async work, which reads it with `currentSession()`) that started before a sign-out or
+  account switch. A rejected refresh signs the user out with a message, unless another tab has
+  already refreshed the same sign-in (Spotify rotates refresh tokens): then its tokens are used.
+- **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
+  `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
+  the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
+  tokens. Otherwise a tab left open wrote its tokens back after a sign-out elsewhere.
 
 ### Spotify API client and query layer
 
@@ -227,8 +255,11 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   all work on a blocking worker thread so the window never freezes.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
-  at a time with size caps (zip-bomb safe), type-checked field by field, de-duplicated against
-  existing plays (an exported play replaces the recorded one).
+  at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
+  entries; `LIMITS` in `parse.ts`), type-checked field by field, de-duplicated against existing
+  plays (an exported play replaces the recorded one, and an extended-history play the same play
+  from Account data, whichever was imported first; one import reads extended files first). One
+  unreadable file never stops the others.
 - **Sync** (`history/sync.ts`): Spotify only shares the last 50 plays, so `AppShell` saves
   "recently played" on start-up, when the window becomes visible, every 10 minutes (also hidden or
   in the tray) and 45 s after each song change.
@@ -269,6 +300,9 @@ DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery,
 
 `lyrics/useLyrics.ts` looks up the playing track (when lyrics are on), caches the answer in
 IndexedDB (found: 30 days, not found: 3 days) and lays it out on the track's timeline.
+`hasWords` / `useShowWords` say whether a view has words to lay out; the full-screen player's
+Lyrics and Both views show the cover with a `LyricsNotice` (why, and a way out) when it doesn't,
+keeping the last answer while the next song's lyrics load so the layout doesn't jump.
 `lrclib.ts` asks LRCLIB `/api/get` with title, artist, album and duration, then with a cleaned
 title, then `/api/search` picking the closest length; only song metadata is sent (no cookies, no
 Authorization header) and responses are size-capped and type-checked. `timeline.ts` and
@@ -283,12 +317,53 @@ Timing = the default for all songs (`lyricsOffsetMs` in settings) + the song's o
 
 `visuals/palette.ts` draws the artwork into a tiny canvas, bins the pixels and picks prominent
 distinct colours, toned for readable text (dark behind light text, pale behind dark).
-`AlbumWaves.tsx` renders a domain-warped, lit wave field in WebGL at a fraction of the resolution,
-at most 24 fps, paused when hidden, still for reduced motion or performance mode, with a CSS
-gradient fallback. `AlbumBackdrop.tsx` puts the colours behind the app (full screen, always, or
-never; a slow tint in see-through mode; never in High contrast). `fullscreen.ts` handles window
+`useArtworkPalette` is null while the artwork gives no colours (nothing playing, a first cover
+still being read, one that can't be read) and keeps the previous cover's colours while the next
+loads; a cover read before is known on the first render, and a failed read is tried again by the
+next view that asks. `usePalette` / `useAlbumColors` put the logo greens in that gap, for the views
+where colour is the point (full-screen player, opaque waves), except while a first cover is still
+being read or the player hasn't answered yet (`waiting`): those views show no waves until the
+colours are known and then fade them in, so the greens never glide into the cover's colours. `AlbumWaves.tsx` renders a domain-warped, lit
+wave field in WebGL at a fraction of the resolution, at most 24 fps, paused when hidden, still for
+reduced motion or performance mode, with a CSS gradient fallback; its canvas keeps an alpha
+channel, so the compositor still draws the theme's canvas under it and a missing frame is never a
+hole through a solid window to the desktop. `AlbumBackdrop.tsx` puts the
+colours behind the app (full screen, always, or never; never in High contrast). Whether it shows is
+`backdropShown` (`backdrop.ts`): see-through, "Album colours when see-through" decides; otherwise
+the opaque choice does, whatever the transparency setting, so a full-screen desktop window (never
+see-through, `useSeeThrough`) gets the user's album background rather than a bare theme canvas,
+from the frame the page turns solid, before the window grows (`enteringFullscreen` counts). It
+stays under the full-screen player, still when opaque (the player's waves cover it), so the
+player never fades in over a bare canvas while the app behind it is hidden. See-through, it
+is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
+(`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
+neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit
+crests are far brighter than the canvas, so it keeps its contrast through veils measured in pixels
+(`backgrounds.spec.ts`): the canvas keeps 45 % over the backdrop, the full-screen player has
+`.immersive-veil`, and subtle text takes the muted colour on both, and on see-through glass, whose
+tint and the window's material lighten it (`index.css`); a new view on the
+waves needs the same. A see-through window is the same glass
+everywhere: the backdrop stays under the immersive player, which then draws no background of its
+own; the Lyrics page drops its blurred artwork and shade; pages outside the app shell (landing,
+set-up, callback) use the body as their glass (`index.css`). It is glass from the first frame
+(`index.html` sets the level before the app's code runs) and holds still: the attributes and
+variables `settings/apply.ts` writes, and the backdrop's `data-backdrop`, are set in layout
+effects, in the same commit as the views that read the same state, so no frame shows them
+disagreeing (glass on glass, or a solid slab), and nothing in the page follows window focus, moves
+or resizes (`window-states.spec.ts`). `fullscreen.ts` handles window
 full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
 lyrics or both), a modal that keeps focus inside.
+
+**Covers that lean toward the pointer** (`components/media/tilt.ts`, `TiltCover.tsx`): the main
+covers (Now Playing page and card, the full-screen Cover and Both views, album, playlist and
+artist headers) turn a few degrees to face a mouse or pen, slide a few pixels toward it and catch
+a sheen (`--tilt-sheen`); cards in grids lean less, listening on the whole card because its link
+covers the artwork. `usePointerTilt` writes `--tilt-*` variables at most once per animation frame
+(no React render, no pointer capture), measured against a box that doesn't move; the `tilt:`
+variant in `styles/index.css` applies the transform only while the pointer is there, for a
+hover-capable fine pointer, without reduced motion (system or app) or performance mode. At rest
+there's no transform at all, so grids cost no extra compositing layers. Wrap new covers in
+`TiltCover` (its class carries the artwork's rounding, which the sheen follows).
 
 ### Artwork, library shelf
 
@@ -303,9 +378,35 @@ because the API doesn't expose Spotify's folders. Pins reorder by dragging (poin
 top tracks, forgotten favourites, most skipped; the song rankings on Streams and All time) can be
 played (`playUris`, up to 100) or saved as a **private** playlist (`createPlaylist` +
 `addPlaylistItems` in `spotify/endpoints.ts`, 100 per request, `/me/playlists` and `/items` with
-legacy fallbacks). Saving needs the `playlist-modify-private` scope; sign-ins from before it was
-requested don't have it, so `hasScope()` (and Spotify's 403 "insufficient scope") lead to a
-"Sign in again" prompt instead of an error. Statsify never edits or deletes existing playlists.
+legacy fallbacks). Saving needs the `playlist-modify-private` scope.
+
+**Liking songs** (`library/liked.ts`, the heart in `components/library/LibraryActions.tsx`): a
+heart in the player bar and on the Now Playing card and page, and "Save to / Remove from Liked
+Songs" in every song's ⋯ menu (`components/media/useTrackMenuItems.tsx`). `saveToLibrary`,
+`removeFromLibrary` and `libraryContains` in `spotify/endpoints.ts` use the February 2026 library
+endpoint (`PUT` / `DELETE /me/library`, `GET /me/library/contains`; URIs in the query string, 40
+per request). Whether a song is liked is a query per URI (`useIsLiked`, key
+`[scope, "liked", uri]`), asked for the playing song and for a row only when its menu opens; idle
+callers share one key, so a list makes no cache entry per row. A click shows the change at once;
+one request at a time per song sends what's still wanted (like, unlike, like is one request), a
+refusal rolls back with an error toast, and answers from an older session are dropped. The
+Library's Liked songs list and count are updated in the cache rather than downloaded again.
+
+**Adding to playlists** (`library/addToPlaylist.ts`, `components/library/AddToPlaylistDialog.tsx`,
+one dialog in the app shell opened with `openAddToPlaylist`): "Add to playlist…" in the ⋯ menu
+and next to the heart on Now Playing. It lists only the playlists Spotify accepts additions to
+(your own and collaborative ones), with a filter past eight, and "New playlist" makes a private
+one that starts with the song. Spotify keeps duplicates; when the playlist's songs are already
+cached the dialog asks before adding again, and it never downloads a playlist just to check.
+The cached playlist, its songs and the playlist list are updated in place.
+
+**Permissions added later** (`spotify/consent.ts`, `components/auth/ConsentDialog.tsx`): sign-ins
+from before a feature's scope was requested don't have it. `ensureScopes()` checks with
+`hasScope()` before trying, and `isMissingScope()` recognises Spotify's 403 "Insufficient client
+scope"; both open the one "Sign in again" prompt instead of an error (signing in again grants
+every scope). Instant playlists, liking and adding all go through it; use it for any new scope.
+Statsify only ever appends to existing playlists: it never removes, reorders or renames anything
+in them, and never deletes a playlist.
 
 ### Settings and theming
 
@@ -313,10 +414,29 @@ requested don't have it, so `hasScope()` (and Spotify's 403 "insufficient scope"
   validated on load by `sanitizeSettings` (storage may hold anything), and `migrateSettings`
   upgrades older versions.
 - `settings/apply.ts` writes settings onto `<html>` as data attributes (`data-theme`,
-  `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-perf`, ...) and CSS
-  variables (surface opacities from the transparency slider), sets the desktop window material
-  (Mica, Acrylic, or a plain blur while unfocused because Windows greys out Acrylic), and the
-  WebView zoom for interface size (Ctrl + / − / 0).
+  `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-glass` (frosted panels),
+  `data-perf`, ...) and CSS variables (surface opacities from the transparency slider), before the
+  paint (layout effects), the desktop window material (through `useWindowMaterial`, below), and
+  the WebView zoom for interface size (Ctrl + / − / 0).
+- **Window material** (Windows only; `visuals/windowMaterial.ts`, `src-tauri/src/window_material.rs`):
+  Clear, Acrylic or Mica behind the see-through window. `decideMaterial` is a pure function of
+  the settings (material, see-through, performance mode) and the window's state: the material
+  whenever the window is see-through and performance mode is off, and a solid page in full
+  screen. Focus, maximising and minimising never change it, and there is no plain-blur stand-in:
+  Windows draws Mica and Acrylic flat and dark while a window's frame is inactive, so the shell's
+  window subclass passes `WM_NCACTIVATE(FALSE)` on to tao and then has the frame drawn active
+  again; the blur-behind accent lagged and flickered while windows moved on Windows 11 22H2+, and
+  Tauri's `set_effects` stacked it under Acrylic. The controller (`createMaterialController`)
+  sends one `window_set_material` per change, holds changes while the window moves, resizes or
+  is minimised, and after a move, resize, scale change or regained focus settles (250 ms; 150 ms
+  for focus) re-asserts the material once: the shell compares what DWM reports
+  (`DWMWA_SYSTEMBACKDROP_TYPE`) and applies it again only if it differs. Full screen leaves the
+  material set behind the solid page; `setWindowFullscreen` makes the page solid and waits for it
+  to paint before the window grows (`enteringFullscreen`). Windows tints the material light or
+  dark by the window's theme, which would follow Windows' own setting, so `apply.ts` sets it to
+  the app's (`setWindowTheme`; `null` for the System theme): a dark theme on light Windows gets
+  dark glass behind its light text. The Settings control shows only in the Windows build
+  (`windowMaterialsAvailable`, from `TAURI_ENV_PLATFORM`).
 - **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
   (Midnight, OLED, Forest, Light, High contrast; "system" resolves to Midnight or Light). Tailwind
   maps them to colour roles: `canvas`, `surface`, `surface-2/3`, `line`, `line-strong`, `fg`,
@@ -327,9 +447,10 @@ requested don't have it, so `hasScope()` (and Spotify's 403 "insufficient scope"
   for the active theme. Lightness is adjusted in OKLCH (hue kept) until each token meets its WCAG
   target against that theme's surfaces (text ≥ 4.5:1, ink on accent ≥ 4.5:1, charts ≥ 3:1). The
   result is cached in `ss.accentVars`, which `index.html`'s inline script applies before first
-  paint, together with the theme, so there is no flash of the wrong colours. That script
-  allow-lists theme and accent ids and the variable names and values it accepts: keep it in step
-  when adding a theme or accent token.
+  paint, together with the theme and the see-through level (`--bg-alpha` / `--surface-alpha`, the
+  same maths as `transparencyVars`), so there is no flash of the wrong colours or of a solid
+  window. That script allow-lists theme and accent ids and the variable names and values it
+  accepts: keep it in step when adding a theme or accent token, or changing `transparencyVars`.
 
 ### Developer log
 
@@ -356,12 +477,13 @@ start-up.
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
 | `oauth_cancel`          | Stop a pending listener                                     |                                                     |
-| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 characters                           |
+| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
 | `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
+| `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |
 
 Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
 `previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
@@ -369,10 +491,13 @@ focuses the running app (single-instance plugin), and window size and position a
 The window is frameless and transparent; `TitleBar` draws the controls and drag region.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
-listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, effects, full screen),
-webview zoom, and opening `https://` and `spotify:` links. App commands need no entry (there is
-no app manifest), but only the app's own origin can call them; tests check that remote origins
-are rejected. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
+listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
+window's light or dark theme, and reading whether it is maximised, minimised or full screen),
+webview zoom, and opening `https://`
+and `spotify:` links. Window materials go through the app's own `window_set_material`, not
+Tauri's `set_effects` (not granted). App commands need no entry (there is
+no app manifest), but only the app's own origin can call them; `tests/remote_origins_ipc.rs` checks
+that every registered command refuses remote origins under the shipped config. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
 Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
 frames to `open.spotify.com` (preview embeds). The web build gets an equivalent CSP from
 `vite.config.ts` (hash for the inline script, plus Spotify's SDK hosts). A `<meta>` CSP can't set
@@ -389,8 +514,13 @@ The code works around these; don't "fix" code that looks odd without checking th
   top tracks, no other users' profiles or playlists. Every such field is nullable in
   `spotify/types.ts`, and the UI explains what's unavailable.
 - **Playlist shape changed:** `playlist.tracks` → `playlist.items`, `item.track` → `item.item`,
-  and `/playlists/{id}/items` replaces `/tracks` (with a fallback to the legacy path). Library
-  writes moved to `/me/library`. Normalisers accept both shapes.
+  and `/playlists/{id}/items` replaces `/tracks` (with a fallback to the legacy path). Normalisers
+  accept both shapes.
+- **Library writes:** one endpoint for every kind of item, by URI: `PUT` / `DELETE /me/library`
+  and `GET /me/library/contains` (one boolean per URI), with `uris` comma-separated in the query
+  string and at most 40 per request. The per-type writes (`PUT /me/tracks` and the like) are gone
+  for Development Mode apps (Statsify reads Liked Songs with `GET /me/tracks`). Saving needs
+  `user-library-modify`; checking, `user-library-read`.
 - **Smaller pages:** `/artists/{id}/albums` refuses `limit` above 10 (paged in tens, then fives);
   search returns at most 10 results per type.
 - **History limits:** no total-listening-time endpoint, and "recently played" returns only the
@@ -460,7 +590,10 @@ The code works around these; don't "fix" code that looks odd without checking th
   option in view.
 - Motion: Framer Motion through `LazyMotion` (use `m.` components) or CSS keyframes. Everything
   must respect reduced motion (system or the app setting, `data-motion="reduced"`) and
-  performance mode (`data-perf`), which also removes blur and glow.
+  performance mode (`data-perf`), which also removes blur, glow (`--accent-glow`) and decorative
+  animation (the playing bars, the lyrics' breathing dots; `index.css`), keeping only spinners and
+  loading shimmer. Shortcuts act on the first keydown only (`e.repeat` is ignored), so a held key
+  never flips playback or full screen back and forth.
 
 ### Accessibility
 
@@ -487,6 +620,19 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   2.1.4); check the setting in any new one.
 - **Content on hover** (tooltips) can be hovered and dismissed with Esc (1.4.13); toasts wait while
   hovered or focused, and sit in one polite live region (no live roles of their own).
+- **Modal dialogs** (`ui/Dialog.tsx`, the only way to open one) sit in the browser's top layer and
+  make the rest of the page inert: app-wide layers draw inside the open dialog meanwhile (toasts
+  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog). Use
+  the same for any new layer; a portal to `document.body` would be hidden under the dialog.
+- **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
+  `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
+  only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it
+  through `aria-pressed` too), `data-tip-side` a side (flips and shifts to stay on screen), and the
+  key chips come from `aria-keyshortcuts` (first working combination) or `data-tip-keys` for
+  sequences ("G I"; "" for none). Set shortcut attributes with `useKeyShortcuts()`
+  (`keys("S")`), which drops single-key ones while they're off. A tip that repeats the name is
+  `aria-hidden`; one that adds to it describes the control while it shows. Tooltips never show on
+  touch, and their colours are the opaque `--tip-*` tokens.
 - **Form errors** are shown next to the field (`aria-invalid`, `aria-describedby`) and focus
   returns to it, not only in a toast.
 
@@ -534,24 +680,48 @@ modules that need context are welcome.
     horizontal scroll; player, library, import, settings, keyboard, memory, extreme sizes.
   - `real.spec.ts`: the signed-in code path against `mock-spotify.ts` (empty accounts, 5xx, 429,
     offline, expired and revoked tokens, no Premium, hostile names and links, callback replay,
-    corrupt storage, 10,000-track playlists).
+    corrupt storage, 10,000-track playlists, fixing a wrong Client ID on the web and desktop).
   - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
     bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
     online).
+  - `window-material.spec.ts`: every `window_set_material` request (`desktop.materials()`) while
+    the fake window loses and regains focus, is dragged, maximised, made full screen (F11 and the
+    full-screen player), moved to another scale and minimised: set once, never switched, one
+    re-assert after each settles; the page solid before the window goes full screen; Settings,
+    performance mode and see-through off.
+  - `library-actions.spec.ts`: liking from the player bar and from a song's menu, adding to an
+    existing playlist and to a new one, the duplicate question, missing permissions (before
+    trying and from Spotify's 403), and that list rows don't each ask Spotify; demo and fake.
   - `playlists.spec.ts`: instant playlists (demo, signed in, missing permission), per-song lyrics
     timing, dragging and keyboard-moving pins.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
     storage, going offline and back, requests that never answer, quick full-screen toggling,
-    focus while a page's code is still downloading.
+    held shortcut keys, a seek set without pointer or keys (a screen reader), focus while a
+    page's code is still downloading, page code prefetched once on hover and idle.
   - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
     extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
     full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
-    dragging, hoverable tooltips, form errors.
+    dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
+    behind by a tap), form errors.
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
     details.
+  - `covers.spec.ts`: covers leaning toward the pointer, still with reduced motion and in
+    performance mode, links under them still working, no sideways scroll.
+  - `backgrounds.spec.ts`: a see-through window is the same glass everywhere (pages outside the
+    shell, the Lyrics page, the full-screen player, measured in pixels: neutral with nothing
+    playing, never the stand-in greens), text contrast over the album waves and the tinted glass
+    measured against the real pixels behind it (axe can't see a canvas), frosted panels, and
+    performance mode's missing glow, bars and blur.
+  - `window-states.spec.ts`: the background in every window state (in a window, maximised, F11
+    full screen, the full-screen player with and without it, focused or not, every theme and
+    transparency level, window sizes up to 3840 px wide): glass from the first frame, the exact
+    see-through level painted (screenshots with nothing behind the page), no change through bursts
+    of move, resize and focus events, the same pixels with another window active, and a full-screen
+    window that can't be see-through showing the chosen album background. Pixel helpers
+    (`paintedAlpha`, `contrastBehind`, `recordBackground`) live in `e2e/pixels.ts`.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.
@@ -564,10 +734,12 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   - Tests assert what users see, using roles and accessible names, not CSS classes.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
   validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
-  requests, launch plans) and integration tests through the IPC layer with Tauri's mock runtime
-  (`tests/`), including rejecting remote origins and answering off the calling thread. Launcher
-  tests use a fake `spotify` script and skip themselves if a real Spotify is installed at a fixed
-  path.
+  requests, launch plans, window-material plans) and integration tests through the IPC layer
+  with Tauri's mock runtime (`tests/`), including rejecting remote origins and answering off the
+  calling thread. Launcher tests use a fake `spotify` script and skip themselves if a real Spotify
+  is installed at a fixed path. Windows-only code (the window material's subclass) isn't compiled
+  on the Linux CI runners: check it with `cargo check --target x86_64-pc-windows-msvc` where the
+  Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
   - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to
@@ -593,8 +765,13 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   secret.
 - **PKCE only, no client secret.** Never add a server, proxy or secret to the sign-in.
 - **Least-privilege scopes:** `SCOPES` in `spotify/auth.ts` asks only for what a feature uses
-  (no email, no public playlists, `streaming` only in the browser build). Adding a scope needs a
-  feature that uses it; `e2e/security.spec.ts` checks the list.
+  (`streaming` and `user-read-email` only in the browser build, because Spotify's Web Playback
+  SDK refuses a token without them; Statsify never reads the address).
+  `playlist-modify-private` saves instant playlists and adds to private and collaborative playlists, `playlist-modify-public` only adds
+  songs to the user's own public playlists (Statsify never creates or publishes a public one),
+  and `user-library-modify` likes and unlikes songs. Adding a scope needs a feature that uses it
+  and the shared "sign in again" prompt for older sign-ins; `e2e/security.spec.ts` checks the
+  list.
 - **The user's data stays on their device.** No telemetry, analytics or crash reporting. Network
   traffic goes only to Spotify (API, accounts, CDNs, embeds) and, for lyrics, LRCLIB with song
   metadata only. Lyrics can be switched off. Don't add new hosts without updating both CSPs and
@@ -625,9 +802,11 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
    history data. Handle loading, empty and error states.
 3. If it calls a new Spotify endpoint, answer it in `spotify/demo/api.ts` (raw Spotify shape) and
    in `e2e/mock-spotify.ts`.
-4. Add a lazy route in `App.tsx` inside the session-guarded children, and a nav entry in
-   `components/layout/nav.ts` (and `MOBILE_TABS`, or the `g` shortcuts in
-   `components/layout/useShortcuts.ts`, if it deserves one).
+4. Add its loader to `pages` and its path to `BY_PATH` in `routes.ts` (and to `LIKELY_NEXT` if
+   people often open it next), a `lazy(pages.<name>)` route in `App.tsx` inside the
+   session-guarded children, and a nav entry in `components/layout/nav.ts` (and `MOBILE_TABS`, or
+   the `g` shortcuts in `components/layout/useShortcuts.ts` plus the entry's `keys`, if it
+   deserves one).
 5. Add the route to `ROUTES` in `e2e/app.spec.ts` (renders, no errors, axe, no horizontal scroll,
    at every size) and spec its behaviour.
 
@@ -650,7 +829,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
 
 1. Write `#[tauri::command]` in the relevant `src-tauri/src/` module. Validate every argument,
    return `Result<T, String>`, and make it `async` with `spawn_blocking` if it does any I/O or
-   waits. Register it in `generate_handler!` in `lib.rs`.
+   waits. Register it in `with_commands` in `lib.rs` (take `AppHandle<R>` / `WebviewWindow<R>`
+   generic over `R: Runtime`, so the IPC tests can call it), and add it to the list in
+   `tests/remote_origins_ipc.rs`.
 2. Call it from the UI through a function in `lib/platform.ts` (or a module using
    `invokeDesktop`) that degrades in the browser; summarise large arguments in `summarizeArgs`
    so the developer log stays small and private.
@@ -686,7 +867,7 @@ Linux; check again when you touch these paths):
 
 | What                              | Budget                                                                               |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
-| Initial JS (gzip)                 | about 180 KB (React, router, motion and query vendor chunks); pages load on demand   |
+| Initial JS (gzip)                 | about 180 KB (React, router, motion and query vendor chunks); pages load on demand, prefetched on hover and once when idle |
 | JS heap after visiting every page | about 50 MB (an e2e test fails above 120 MB)                                         |
 | History in memory                 | at most 19 bytes per play (checked in tests)                                         |
 | Full Insights on 300k plays       | about 0.3 s, in a deferred render so controls stay responsive                        |
@@ -703,6 +884,9 @@ Linux; check again when you touch these paths):
   `overrides`), so bumping `@playwright/test` (by hand or by Dependabot) moves both.
 - Not every file is Prettier-formatted yet; format files you add, but don't reformat whole files
   you only touch lightly.
+- In CSS, write a `-webkit-` property before its unprefixed twin: written after it, the build's
+  minifier drops the unprefixed one, and Chromium (WebView2) ignores some `-webkit-` ones, such as
+  `-webkit-backdrop-filter`.
 - `IS_DESKTOP` is decided once at start-up; a Tauri bridge appearing later is ignored on purpose.
 - The bundle identifier in `tauri.conf.json` decides where users' data lives; never change it.
 - Changing the history schema or the binary load format needs matching changes in

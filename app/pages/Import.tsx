@@ -8,7 +8,7 @@ import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { downloadText, toCsv } from "../history/csv";
-import { FLAG, UNKNOWN, type Dataset } from "../history/dataset";
+import { FLAG, hasListening, UNKNOWN, type Dataset } from "../history/dataset";
 import { datasetBytes } from "../history/storage";
 import type { FileResult } from "../history/parse";
 import { kindLabel, sourceSummary } from "../history/parse";
@@ -38,7 +38,12 @@ export default function Import() {
 	const busyRef = useRef(false);
 	const run = async (files: File[]) => {
 		// One import at a time: a second drop while busy is ignored.
-		if (!owner || !files.length || busyRef.current) return;
+		if (!files.length || busyRef.current) return;
+		if (!owner) {
+			// Dropped before Spotify said who is signed in (Choose files waits for it; a drop can't).
+			setError("Statsify can't tell yet which account to add this to: Spotify hasn't said who you are. Check your connection, then try again.");
+			return;
+		}
 		busyRef.current = true;
 		setBusy(true);
 		setError(null);
@@ -163,8 +168,9 @@ export default function Import() {
 										</tr>
 									</thead>
 									<tbody>
-										{results.map((r) => (
-											<tr key={r.name} className="border-t border-line">
+										{results.map((r, i) => (
+											// By position: two files can share a name (a zip and a file from inside it, or two exports).
+											<tr key={i} className="border-t border-line">
 												<td className="max-w-48 py-2 pr-4 font-medium break-all">{r.name}</td>
 												<td className="py-2 pr-4 text-muted">{r.error ?? kindLabel(r.kind)}</td>
 												<td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.added)}</td>
@@ -184,7 +190,7 @@ export default function Import() {
 						</div>
 					) : null}
 
-					{dataset && dataset.ts.length ? (
+					{dataset && hasListening(dataset) ? (
 						<div className="card p-5 sm:p-6">
 							<h2 className="font-bold">Your saved history</h2>
 							<dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -275,7 +281,10 @@ export default function Import() {
 						variant="danger"
 						icon={<Trash2 aria-hidden className="size-4" />}
 						onClick={() => {
-							void clear().then(() => toast("History deleted", { tone: "success" }));
+							void clear().then(
+								() => toast("History deleted", { tone: "success" }),
+								(err: unknown) => toast("Couldn't delete your history", { tone: "error", description: err instanceof Error ? err.message : String(err) }),
+							);
 							setConfirmDelete(false);
 						}}
 					>

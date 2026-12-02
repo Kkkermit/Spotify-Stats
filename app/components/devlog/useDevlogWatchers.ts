@@ -35,11 +35,11 @@ export function useDevlogWatchers(): void {
 				if (p.state && !s.state && p.loaded) devlog.event("player", "Nothing playing (no active device)");
 			}),
 			useAuth.subscribe((s, p) => {
-				if (s.status === p.status) return;
+				if (s.status === p.status && s.session === p.session) return;
 				// The log holds the account's data (API answers: names, playlists, plays). Whoever
 				// uses this device next mustn't be able to read it, so a signed-in session ending
-				// takes its entries with it.
-				if (p.status === "signed-in" && (s.status === "signed-out" || s.status === "demo")) {
+				// takes its entries with it (also when another tab signs in as someone else).
+				if (p.status === "signed-in" && (s.status === "signed-out" || s.status === "demo" || (s.status === "signed-in" && s.session !== p.session))) {
 					clearDevlog();
 					devlog.event("session", `${p.status} → ${s.status} (earlier entries cleared: they held that account's data)`);
 				} else devlog.event("session", `${p.status} → ${s.status}`);

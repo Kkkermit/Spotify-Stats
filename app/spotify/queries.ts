@@ -27,13 +27,19 @@ export const queryClient = new QueryClient({
 	},
 });
 
+type Scope = "demo" | "user" | "anon";
+
+const scopeOf = (status: ReturnType<typeof useAuth.getState>["status"]): Scope => (status === "demo" ? "demo" : status === "signed-in" ? "user" : "anon");
+
+/** The cache scope of the session right now, for code outside React that reads or writes the cache. */
+export const sessionScope = (): Scope => scopeOf(useAuth.getState().status);
+
 /**
  * The cache scope and whether Spotify can be asked at all. Keys are scoped by session so demo
  * data never mixes with a real account.
  */
-function useSession(): { scope: "demo" | "user" | "anon"; enabled: boolean } {
-	const status = useAuth((s) => s.status);
-	const scope = status === "demo" ? "demo" : status === "signed-in" ? "user" : "anon";
+function useSession(): { scope: Scope; enabled: boolean } {
+	const scope = scopeOf(useAuth((s) => s.status));
 	return { scope, enabled: scope !== "anon" };
 }
 
@@ -101,6 +107,25 @@ export function useSavedTracks(wanted = true) {
 	const [progress, onProgress] = useLoadProgress(scope);
 	const query = useQuery({ queryKey: [scope, "saved-tracks"], queryFn: () => api.getSavedTracks({ onProgress }), enabled: enabled && wanted });
 	return { ...query, progress };
+}
+
+/** The cache key of whether a song is in Liked Songs. */
+export const likedKey = (scope: Scope, uri: string | null) => [scope, "liked", uri] as const;
+
+/**
+ * Whether a song is in Liked Songs, checked once per song and session (one URI per request: they
+ * are asked for one at a time, as a song plays or a menu opens). `null` keeps it idle; idle
+ * callers share that one key, so a long list makes no cache entry per row.
+ */
+export function useIsLiked(uri: string | null) {
+	const { scope, enabled } = useSession();
+	return useQuery({
+		queryKey: likedKey(scope, uri),
+		queryFn: uri ? async () => (await api.libraryContains([uri]))[0] : skipToken,
+		enabled,
+		// Liking in the Spotify app shows up here within a minute of looking again.
+		staleTime: 60_000,
+	});
 }
 
 export function useSavedAlbums() {

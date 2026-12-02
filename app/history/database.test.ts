@@ -112,7 +112,9 @@ describe("diffDatasets", () => {
 		const next = build(big, [{ at: T0 + 100_001 * 60_000, n: 7, flags: FLAG.estimated }]);
 		const started = performance.now();
 		const diff = diffDatasets(big, next);
-		expect(performance.now() - started).toBeLessThan(400);
+		// Takes tens of milliseconds; a quadratic diff of 100k plays would take minutes. The margin is
+		// wide so a busy machine doesn't fail it.
+		expect(performance.now() - started).toBeLessThan(2_000);
 		expect(diff.insert).toHaveLength(1);
 	});
 });

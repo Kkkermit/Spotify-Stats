@@ -71,21 +71,20 @@ test.describe("sign-in", () => {
 		await expect.poll(() => authorize?.searchParams.get("scope") ?? "").not.toBe("");
 		const url = authorize as unknown as URL;
 		const scopes = url.searchParams.get("scope")!.split(" ");
-		for (const unused of [
-			"user-read-email",
-			"user-read-playback-position",
-			"playlist-modify-public",
-			"user-library-modify",
-			"user-follow-modify",
-			"ugc-image-upload",
-		])
+		for (const unused of ["user-read-playback-position", "user-follow-modify", "ugc-image-upload"])
 			expect(scopes).not.toContain(unused);
 		for (const used of [
+			// Saving instant playlists, and adding a song to your private, collaborative and public playlists.
 			"playlist-modify-private",
+			"playlist-modify-public",
+			// Liking songs.
+			"user-library-modify",
 			"user-top-read",
 			"user-read-recently-played",
 			"user-modify-playback-state",
+			// Spotify's Web Playback SDK refuses a token without both.
 			"streaming",
+			"user-read-email",
 		])
 			expect(scopes).toContain(used);
 		expect(url.searchParams.get("code_challenge_method")).toBe("S256");
@@ -114,6 +113,7 @@ test.describe("sign-in", () => {
 		await expect.poll(opened).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
 		const scopes = new URL(await opened()).searchParams.get("scope")!.split(" ");
 		expect(scopes).not.toContain("streaming");
+		expect(scopes).not.toContain("user-read-email");
 		expect(scopes).toContain("user-modify-playback-state");
 		expect(await desktop.unknown()).toEqual([]);
 	});
@@ -134,6 +134,20 @@ test.describe("sign-in", () => {
 		expect(shown).not.toMatch(/AQDsecretCode123|secretState456/);
 		await dialog.getByRole("radio", { name: /^All/ }).click();
 		expect(await dialog.innerText()).not.toMatch(/AQDsecretCode123|secretState456/);
+	});
+});
+
+test.describe("developer log", () => {
+	test("the system info people paste into bug reports names no one: not the account, not a device", async ({ page }) => {
+		await mockSpotify(page, { devices: [{ id: "d1", name: "Sam Example's MacBook Pro", type: "Computer", is_active: true }] });
+		await page.goto("/now-playing");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect(page.getByText("Sam Example's MacBook Pro").first()).toBeAttached();
+		await page.keyboard.press("Control+Shift+L");
+		const dialog = page.getByRole("dialog", { name: "Developer log" });
+		await dialog.getByRole("radio", { name: "System" }).click();
+		await expect(dialog.getByText(/^(playing|paused) · .+ · on a computer$/)).toBeVisible();
+		expect(await dialog.innerText()).not.toMatch(/Sam Example|Test User/);
 	});
 });
 

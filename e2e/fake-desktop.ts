@@ -4,8 +4,10 @@
  *
  * - `fakeDesktop(page)` defines `window.__TAURI_INTERNALS__` before the app loads, so
  *   `IS_DESKTOP` is true, and answers every command the app sends over the IPC bridge (history
- *   storage, tray, window and webview plugins, the opener, `spotify_launch_hidden`...). Every
- *   command is recorded; unknown ones are rejected and listed in `unknown`.
+ *   storage, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
+ *   `window_set_material`...). Every command is recorded; unknown ones are rejected and listed in
+ *   `unknown`. The window's maximised, minimised and full-screen state can be set (`setWindow`);
+ *   window events (`tauri://focus`, `tauri://resize`...) are sent with `emit`.
  * - `fakeConnect(page, desktop, options)` sits in front of `mockSpotify` (call it after) and
  *   decides which devices are online: none or a phone at first, and "this PC" a while after
  *   Spotify was started. Player commands answer 404 NO_ACTIVE_DEVICE until a device is active,
@@ -42,6 +44,13 @@ export interface FakeDesktop {
 	unknown: () => Promise<string[]>;
 	/** Emit a backend event (like `app.emit` in Rust) to the page's listeners. Returns how many ran. */
 	emit: (event: string, payload: unknown) => Promise<number>;
+	/**
+	 * Set what the window reports (is_maximized, is_minimized, is_fullscreen). Like the real
+	 * window, it sends no event by itself: emit `tauri://resize` for that.
+	 */
+	setWindow: (state: { maximized?: boolean; minimized?: boolean; fullscreen?: boolean }) => Promise<void>;
+	/** Every `window_set_material` request, in order: "acrylic", or "reassert acrylic". */
+	materials: () => Promise<string[]>;
 }
 
 /** The error message the Rust command returns when spawning Spotify fails. */
@@ -66,6 +75,15 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			let nextCallback = 1;
 			// The window is full screen (set_fullscreen), as is_fullscreen reports it.
 			let fullscreen = false;
+			// Maximised (the title bar's button or a double-click) and minimised (minimize), as
+			// is_maximized / is_minimized report them.
+			let maximized = false;
+			let minimized = false;
+			w.__fakeSetWindow = (state: { maximized?: boolean; minimized?: boolean; fullscreen?: boolean }) => {
+				if (state.maximized !== undefined) maximized = state.maximized;
+				if (state.minimized !== undefined) minimized = state.minimized;
+				if (state.fullscreen !== undefined) fullscreen = state.fullscreen;
+			};
 			let nextEventId = 1;
 			w.__tauriCalls = calls;
 			w.__tauriUnknown = unknown;
@@ -123,6 +141,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 						return { version: "1.0.0", os: "windows", arch: "x86_64" };
 					case "set_tray_tooltip":
 					case "oauth_cancel":
+					case "window_set_material":
 						return null;
 					case "oauth_listen":
 						return args.port;
@@ -148,7 +167,18 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 						return null;
 					}
 					if (name === "is_fullscreen") return fullscreen;
-					if (name === "is_maximized") return false;
+					if (["maximize", "unmaximize", "toggle_maximize", "internal_toggle_maximize"].includes(name)) {
+						maximized = name === "maximize" || (name !== "unmaximize" && !maximized);
+						// The real window reports its new size afterwards.
+						setTimeout(() => emit("tauri://resize", { width: innerWidth, height: innerHeight }));
+						return null;
+					}
+					if (name === "minimize") {
+						minimized = true;
+						return null;
+					}
+					if (name === "is_maximized") return maximized;
+					if (name === "is_minimized") return minimized;
 					return null;
 				}
 				unknown.push(cmd);
@@ -184,6 +214,14 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 		unknown: () => page.evaluate(() => (window as unknown as { __tauriUnknown: string[] }).__tauriUnknown.slice()),
 		emit: (event, payload) =>
 			page.evaluate(([e, p]) => (window as unknown as { __tauriEmit: (e: string, p: unknown) => number }).__tauriEmit(e as string, p), [event, payload] as const),
+		setWindow: (state) => page.evaluate((s) => (window as unknown as { __fakeSetWindow: (s: unknown) => void }).__fakeSetWindow(s), state),
+		materials: async () =>
+			(await page.evaluate(() => (window as unknown as { __tauriCalls: TauriCall[] }).__tauriCalls.slice()))
+				.filter((c) => c.cmd === "window_set_material")
+				.map((c) => {
+					const { material, reassert } = c.args as { material: string; reassert: boolean };
+					return reassert ? `reassert ${material}` : material;
+				}),
 	};
 }
 

@@ -7,15 +7,18 @@
  * Tokens live only on this machine (localStorage of the app's WebView profile).
  */
 import { create } from "zustand";
-import { DESKTOP_REDIRECT_URI, DESKTOP_SIGN_IN_PORT, envClientId, IS_DESKTOP, webRedirectUri } from "../lib/env";
+import { DESKTOP_REDIRECT_URI, DESKTOP_SIGN_IN_PORT, envClientId, IS_DESKTOP, isValidClientId, webRedirectUri } from "../lib/env";
 import { desktopOAuthListen, openExternal } from "../lib/platform";
 import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
 import { codeChallenge, randomString } from "./pkce";
 
+/** What the browser's own player (Web Playback SDK) needs on top of the other scopes. */
+export const WEB_PLAYER_SCOPES = ["streaming", "user-read-email"];
+
 /**
- * Least privilege: only what a feature uses. No email (nothing shows it) and no saved podcast
- * positions (Spotify resumes those itself).
+ * Least privilege: only what a feature uses. The email scope only where the browser's player
+ * demands it, and no saved podcast positions (Spotify resumes those itself).
  */
 const SCOPES = [
 	"user-read-private",
@@ -24,15 +27,21 @@ const SCOPES = [
 	"user-library-read",
 	"playlist-read-private",
 	"playlist-read-collaborative",
-	// Saving instant playlists (Insights, Streams). Private only: Statsify never publishes.
+	// Saving instant playlists (always private: Statsify never publishes one), and adding a song to
+	// a private or collaborative playlist of yours.
 	"playlist-modify-private",
+	// Adding a song to one of your own public playlists. Statsify never makes a playlist public.
+	"playlist-modify-public",
+	// Liking and unliking songs (Liked Songs).
+	"user-library-modify",
 	"user-follow-read",
 	"user-read-playback-state",
 	"user-modify-playback-state",
 	"user-read-currently-playing",
-	// Playing in the browser (Web Playback SDK). The desktop app can't (no DRM in its WebView),
-	// so it never asks for it.
-	...(IS_DESKTOP ? [] : ["streaming"]),
+	// Playing in the browser: Spotify's Web Playback SDK refuses a token without both (its guide
+	// lists streaming, user-read-email and user-read-private). Statsify never reads the address.
+	// The desktop app can't play in its WebView (no DRM), so it asks for neither.
+	...(IS_DESKTOP ? [] : WEB_PLAYER_SCOPES),
 ];
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
@@ -49,6 +58,17 @@ interface Tokens {
 	refreshToken: string;
 	expiresAt: number;
 	scope: string;
+	/**
+	 * Which sign-in these tokens come from, kept through refreshes, so a change made in another tab
+	 * can be told apart: the same sign-in refreshed, or a different one. Older sign-ins have none.
+	 */
+	login?: string;
+	/**
+	 * The Client ID that issued these tokens: refreshing them under any other is refused. Saving a
+	 * new ID (to sign in with it) leaves the current sign-in working until that sign-in completes.
+	 * Older sign-ins have none and refresh with the saved ID.
+	 */
+	clientId?: string;
 }
 
 interface PendingLogin {
@@ -64,8 +84,18 @@ interface AuthStore {
 	status: AuthStatus;
 	tokens: Tokens | null;
 	error: string | null;
+	/**
+	 * `error` comes from a sign-in that failed (not from a session that ended), so a wrong Client ID
+	 * or Redirect URI may be the cause and the UI offers to check them.
+	 */
+	signInFailed: boolean;
 	/** Desktop: the consent URL, shown for copying if the browser couldn't be opened. */
 	manualUrl: string | null;
+	/**
+	 * The session's number (see `currentSession`), so per-account state can be wiped on every change
+	 * of session, including one that keeps the status (another tab signed in as someone else).
+	 */
+	session: number;
 	setError: (error: string | null) => void;
 }
 
@@ -79,19 +109,36 @@ function validPending(value: unknown): value is PendingLogin {
 	return Boolean(p && typeof p.state === "string" && typeof p.verifier === "string" && typeof p.redirectUri === "string" && Number.isFinite(p.createdAt));
 }
 
-function initialState(): Pick<AuthStore, "status" | "tokens"> {
-	if (readJSON<unknown>(DEMO_KEY, false) === true) return { status: "demo", tokens: null };
+/** The stored tokens, or null: only the fields Statsify wrote, of the types it wrote (hasScope splits `scope`). */
+function storedTokens(): Tokens | null {
 	const tokens = readJSON<unknown>(TOKENS_KEY, null);
-	// Only the fields Statsify wrote, of the types it wrote (hasScope splits `scope`).
-	if (validTokens(tokens)) return { status: "signed-in", tokens: { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt, scope: typeof tokens.scope === "string" ? tokens.scope : "" } };
-	return { status: "signed-out", tokens: null };
+	if (!validTokens(tokens)) return null;
+	return {
+		accessToken: tokens.accessToken,
+		refreshToken: tokens.refreshToken,
+		expiresAt: tokens.expiresAt,
+		scope: typeof tokens.scope === "string" ? tokens.scope : "",
+		...(typeof tokens.login === "string" && tokens.login ? { login: tokens.login } : {}),
+		...(typeof tokens.clientId === "string" && isValidClientId(tokens.clientId) ? { clientId: tokens.clientId.trim() } : {}),
+	};
 }
 
+/** The session in storage, which every tab of the app shares. */
+function storedSession(): Pick<AuthStore, "status" | "tokens"> {
+	if (readJSON<unknown>(DEMO_KEY, false) === true) return { status: "demo", tokens: null };
+	const tokens = storedTokens();
+	return tokens ? { status: "signed-in", tokens } : { status: "signed-out", tokens: null };
+}
+
+const sameLogin = (a: Tokens, b: Tokens) => (a.login ?? "") === (b.login ?? "");
+
 export const useAuth = create<AuthStore>()((set) => ({
-	...initialState(),
+	...storedSession(),
 	error: null,
+	signInFailed: false,
 	manualUrl: null,
-	setError: (error) => set({ error }),
+	session: 0,
+	setError: (error) => set({ error, signInFailed: false }),
 }));
 
 /**
@@ -117,7 +164,7 @@ export function isDemo(): boolean {
 
 function saveTokens(tokens: Tokens) {
 	writeJSON(TOKENS_KEY, tokens);
-	useAuth.setState({ tokens, status: "signed-in", error: null });
+	useAuth.setState({ tokens, status: "signed-in", error: null, signInFailed: false, session: sessionEpoch });
 }
 
 export class AuthError extends Error {
@@ -161,7 +208,7 @@ export function beginLogin(): Promise<void> {
 }
 
 async function startLogin(): Promise<void> {
-	useAuth.setState({ error: null });
+	useAuth.setState({ error: null, signInFailed: false });
 	const id = clientId();
 	if (!id) throw new AuthError("Add your Spotify Client ID first.", "no_client_id");
 	if (!IS_DESKTOP) {
@@ -184,7 +231,9 @@ async function startLogin(): Promise<void> {
 		// Cancelling (or failing) returns to where the user was: demo stays demo, a signed-in
 		// user switching accounts stays signed in.
 		const restore = previous === "demo" || (previous === "signed-in" && useAuth.getState().tokens) ? previous : "signed-out";
-		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err) });
+		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err), signInFailed: !cancelled });
+		// The listener has stopped, so this sign-in can't finish: don't report it as abandoned later.
+		removeKey(PENDING_KEY);
 		throw err;
 	} finally {
 		desktopCancel = null;
@@ -199,7 +248,7 @@ export function cancelLogin(): void {
 const OAUTH_ERRORS: Record<string, string> = {
 	access_denied: "Spotify sign-in was cancelled.",
 	invalid_scope: "Spotify rejected the requested permissions. Check your Spotify app settings.",
-	invalid_client: "Spotify didn't recognise the Client ID. Check it in Settings.",
+	invalid_client: "Spotify didn't recognise the Client ID. Check it and try again.",
 	unauthorized_client: "This Spotify app isn't allowed to sign in this way. Check your Spotify app settings.",
 	server_error: "Spotify had a problem signing you in. Please try again.",
 	temporarily_unavailable: "Spotify is temporarily unavailable. Please try again shortly.",
@@ -270,27 +319,35 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 		);
 	}
 	newSession();
-	removeKey(DEMO_KEY);
 	saveTokens({
 		accessToken: data.access_token,
 		refreshToken: data.refresh_token,
 		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : "",
+		login: randomString(16, ALPHANUMERIC),
+		clientId: id,
 	});
+	// After the tokens: a tab still in the demo then moves straight to this sign-in.
+	removeKey(DEMO_KEY);
 }
 
 async function refresh(tokens: Tokens, epoch: number): Promise<string> {
-	const id = clientId();
+	const id = tokens.clientId ?? clientId();
 	if (!id) throw new AuthError("Client ID missing", "no_client_id");
 	const { response, data } = await requestToken(
 		{ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id },
 		"Can't reach Spotify. Check your connection.",
 	);
 	// The user signed out or switched account while this was in flight: drop the result.
-	if (epoch !== sessionEpoch || useAuth.getState().tokens?.refreshToken !== tokens.refreshToken) {
-		throw new AuthError("Session changed", "cancelled");
-	}
+	if (epoch !== sessionEpoch) throw new AuthError("Session changed", "cancelled");
 	if (!response.ok || typeof data.access_token !== "string") {
+		// Another tab may have refreshed this sign-in first. Spotify rotates refresh tokens, so the
+		// one sent here can be spent while that tab's new one works: carry on with it, don't sign out.
+		const shared = storedTokens();
+		if (shared && sameLogin(shared, tokens) && shared.refreshToken !== tokens.refreshToken && shared.expiresAt - Date.now() > 60_000) {
+			useAuth.setState({ tokens: shared });
+			return shared.accessToken;
+		}
 		if (response.status === 400 || response.status === 401) {
 			signOut("Your Spotify session expired. Please sign in again.");
 			throw new AuthError("Session expired", "expired");
@@ -303,6 +360,8 @@ async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 		refreshToken: typeof data.refresh_token === "string" ? data.refresh_token : tokens.refreshToken,
 		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : tokens.scope,
+		...(tokens.login ? { login: tokens.login } : {}),
+		...(tokens.clientId ? { clientId: tokens.clientId } : {}),
 	};
 	saveTokens(next);
 	return next.accessToken;
@@ -313,6 +372,13 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 	const tokens = useAuth.getState().tokens;
 	if (!tokens) throw new AuthError("Not signed in", "expired");
 	if (!forceRefresh && tokens.expiresAt - Date.now() > 60_000) return tokens.accessToken;
+	// Another tab may have refreshed this sign-in already (a tab the browser froze misses the
+	// news): use its token rather than spend a refresh token that Spotify may since have replaced.
+	const shared = refreshing ? null : storedTokens();
+	if (shared && sameLogin(shared, tokens) && shared.accessToken !== tokens.accessToken && shared.expiresAt - Date.now() > 60_000) {
+		useAuth.setState({ tokens: shared });
+		return shared.accessToken;
+	}
 	if (!refreshing || refreshing.epoch !== sessionEpoch) {
 		const epoch = sessionEpoch;
 		const promise = refresh(tokens, epoch).finally(() => {
@@ -328,17 +394,85 @@ export function signOut(message: string | null = null): void {
 	removeKey(TOKENS_KEY);
 	removeKey(PENDING_KEY);
 	removeKey(DEMO_KEY);
-	useAuth.setState({ status: "signed-out", tokens: null, error: message });
+	useAuth.setState({ status: "signed-out", tokens: null, error: message, signInFailed: false, session: sessionEpoch });
 }
 
 export function enterDemo(): void {
 	newSession();
 	writeJSON(DEMO_KEY, true);
-	useAuth.setState({ status: "demo", error: null });
+	useAuth.setState({ status: "demo", error: null, signInFailed: false, session: sessionEpoch });
 }
 
-/** The scope that lets Statsify create (private) playlists. */
+/**
+ * Take on what another tab of the app did to the session (tabs share localStorage). Otherwise a
+ * tab left open keeps the account after a sign-out elsewhere and writes its tokens back on its
+ * next refresh (signing the browser in again), keeps saving a history the other tab erased, and
+ * puts the previous account's tokens back over a new sign-in.
+ */
+export function followStoredSession(): void {
+	const current = useAuth.getState();
+	// A sign-in in progress here (desktop, which has a single window) settles by itself.
+	if (current.status === "signing-in") return;
+	const stored = storedSession();
+	if (stored.tokens) {
+		if (current.status === "signed-in" && current.tokens && sameLogin(current.tokens, stored.tokens)) {
+			// The same sign-in, refreshed in the other tab: carry on with its tokens.
+			if (current.tokens.refreshToken !== stored.tokens.refreshToken || current.tokens.accessToken !== stored.tokens.accessToken) {
+				useAuth.setState({ tokens: stored.tokens });
+			}
+			return;
+		}
+		newSession();
+		useAuth.setState({ status: "signed-in", tokens: stored.tokens, error: null, signInFailed: false, session: sessionEpoch });
+		return;
+	}
+	if (stored.status === current.status) return;
+	newSession();
+	useAuth.setState({
+		status: stored.status,
+		tokens: null,
+		error: stored.status === "signed-out" ? "Your session ended in another Statsify tab." : null,
+		signInFailed: false,
+		session: sessionEpoch,
+	});
+}
+
+if (typeof window !== "undefined") {
+	window.addEventListener("storage", (event) => {
+		// A null key means another tab cleared all of the app's storage.
+		if (event.key === TOKENS_KEY || event.key === DEMO_KEY || event.key === null) followStoredSession();
+	});
+}
+
+/**
+ * A browser sign-in that went to Spotify less than 10 minutes ago and never came back. Spotify
+ * shows a wrong Client ID or Redirect URI ("INVALID_CLIENT") on its own page and doesn't redirect,
+ * so returning to Statsify with this still pending is the only sign of it.
+ */
+export function hasAbandonedSignIn(): boolean {
+	const stored = readJSON<unknown>(PENDING_KEY, null);
+	return validPending(stored) && Date.now() - stored.createdAt < PENDING_TTL;
+}
+
+/** Forget a sign-in that never came back (the person dismissed the hint about it). */
+export function forgetAbandonedSignIn(): void {
+	removeKey(PENDING_KEY);
+}
+
+/** The scope that lets Statsify create (private) playlists and add to private and collaborative ones. */
 export const PLAYLIST_SCOPE = "playlist-modify-private";
+/** The scope that lets Statsify add songs to the user's public playlists. */
+export const PUBLIC_PLAYLIST_SCOPE = "playlist-modify-public";
+/** The scope that lets Statsify save songs to Liked Songs and remove them. */
+export const LIBRARY_SCOPE = "user-library-modify";
+
+/**
+ * The current session's number, bumped on every sign-in, sign-out and switch to the demo. Async
+ * work notes it when it starts and drops its result if it has changed since.
+ */
+export function currentSession(): number {
+	return sessionEpoch;
+}
 
 /**
  * Whether the current sign-in granted `scope`. People who signed in before Statsify asked for it

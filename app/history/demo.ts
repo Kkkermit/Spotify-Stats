@@ -76,7 +76,8 @@ export function generateDemoDataset(now = Date.now()): Dataset {
 	start.setHours(0, 0, 0, 0);
 	const hourTable: [number, number][] = HOUR_WEIGHTS.map((w, h) => [h, w]);
 
-	for (let d = 0; d < days; d++) {
+	// Up to and including today (plays after `now` are cut below), so the newest periods always have plays.
+	for (let d = 0; d <= days; d++) {
 		const dayStart = start.getTime() + d * DAY;
 		if (dayStart > now) break;
 		const date = new Date(dayStart);
@@ -87,10 +88,17 @@ export function generateDemoDataset(now = Date.now()): Dataset {
 		// stream so they don't change the generated music.
 		if (!weekend && prng() < 0.4) {
 			const show = PODCASTS[Math.floor(prng() * PODCASTS.length)];
-			builder.addPodcast(Math.floor((18 + prng() * 30) * 60_000), dayStart + (8 + prng()) * 3_600_000, show, "podcast");
+			const ms = Math.floor((18 + prng() * 30) * 60_000);
+			const end = dayStart + (8 + prng()) * 3_600_000;
+			if (end <= now) builder.addPodcast(ms, end, show, "podcast");
 		}
-		if (d > days - 120 && prng() < 0.15) builder.addPodcast(Math.floor((20 + prng() * 25) * 60_000), dayStart + (22 + prng()) * 3_600_000, "The Quiet Orchard", "audiobook");
-		if (rng() < 0.06) continue; // a few days without music
+		if (d > days - 120 && prng() < 0.15) {
+			const ms = Math.floor((20 + prng() * 25) * 60_000);
+			const end = dayStart + (22 + prng()) * 3_600_000;
+			if (end <= now) builder.addPodcast(ms, end, "The Quiet Orchard", "audiobook");
+		}
+		// A few days without music, but never the last two: "Last 24 hours" must never be empty.
+		if (rng() < 0.06 && d < days - 1) continue;
 		const era = Math.min(3, Math.floor((d / days) * 4));
 		const sessions = 1 + Math.floor(rng() * (weekend ? 4 : 3));
 		const platform = weighted(rng, PLATFORMS);

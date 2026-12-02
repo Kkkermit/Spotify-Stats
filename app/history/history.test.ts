@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
-import { DatasetBuilder, emptyDataset, FLAG, hasImportedHistory, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
+import { DatasetBuilder, emptyDataset, FLAG, hasImportedHistory, hasListening, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
 import { generateDemoDataset } from "./demo";
 import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, sourceSummary, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
@@ -107,6 +107,19 @@ describe("export parsing", () => {
 		expect(acc.finish().podcasts!.shows[0]).toEqual({ n: "The Show", k: "podcast" });
 	});
 
+	it("counts a history of only podcasts as listening, with its years to pick from", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		ingestRecords("Streaming_History_Video_2022.json", [
+			{ ts: "2022-06-01T08:00:00Z", ms_played: 1_200_000, master_metadata_track_name: null, episode_name: "Ep 1", episode_show_name: "The Show" },
+			{ ts: "2024-02-01T08:00:00Z", ms_played: 1_200_000, master_metadata_track_name: null, episode_name: "Ep 2", episode_show_name: "The Show" },
+		], b);
+		const ds = b.finish();
+		expect(ds.ts.length).toBe(0);
+		expect(hasListening(ds)).toBe(true);
+		expect(hasListening(emptyDataset("me"))).toBe(false);
+		expect(H.rangePresets(ds).map((p) => p.label)).toEqual(["All time", "Last 30 days", "Last 90 days", "Last 12 months", "2024", "2022"]);
+	});
+
 	it("drops malformed podcast logs from storage", () => {
 		expect(sanitizePodcasts(null)).toBeNull();
 		expect(sanitizePodcasts({ shows: "x", plays: [] })).toBeNull();
@@ -168,6 +181,39 @@ describe("export parsing", () => {
 		expect(ds.tracks[0].u).toBe("spotify:track:SongA00000000000000000");
 	});
 
+	it("keeps the extended history's details when Account data was imported first", () => {
+		// Account data arrives within days, the extended history weeks later: the usual order.
+		const b = new DatasetBuilder(emptyDataset("me"));
+		const account = ingestRecords("StreamingHistory_music_0.json", [
+			{ endTime: "2024-01-01 10:00", artistName: "Band", trackName: "Song A", msPlayed: 200_000 },
+			{ endTime: "2024-01-02 09:00", artistName: "Band", trackName: "Song B", msPlayed: 15_000 },
+		], b);
+		for (const source of importSources([account], 1)) b.addSource(source);
+		const first = b.finish();
+		const later = new DatasetBuilder(first);
+		const extendedResult = ingestRecords("Streaming_History_Audio_2024.json", [
+			extended("2024-01-01T10:00:41Z", "Song A", "Band", 200_000, { shuffle: true }),
+			extended("2024-01-02T09:00:05Z", "Song B", "Band", 15_000, { reason_end: "fwdbtn", conn_country: "DE" }),
+			extended("2024-01-03T09:00:05Z", "Song C", "Band", 180_000),
+		], later);
+		expect(extendedResult).toMatchObject({ added: 1, upgraded: 2, duplicates: 2 });
+		for (const source of importSources([extendedResult], 2)) later.addSource(source);
+		const ds = later.finish();
+		expect(ds.ts.length).toBe(3);
+		// Each play now has its device, country, shuffle and skip, and each song its album.
+		expect([...ds.platform].map((i) => ds.platforms[i])).toEqual(["Windows", "Windows", "Windows"]);
+		expect(ds.countries[ds.country[1]]).toBe("DE");
+		expect(ds.flags[0] & FLAG.shuffle).toBeTruthy();
+		expect(ds.flags[1] & FLAG.skipped).toBeTruthy();
+		expect(ds.tracks.map((t) => ds.albums[t.al])).toEqual(["Band LP", "Band LP", "Band LP"]);
+		// Every play is counted once, under the source that now provides it.
+		expect(sourceSummary(ds.sources).map((s) => [s.kind, s.plays])).toEqual([["account", 0], ["extended", 3]]);
+		// Account data again changes nothing.
+		const again = new DatasetBuilder(ds);
+		expect(ingestRecords("StreamingHistory_music_0.json", [{ endTime: "2024-01-01 10:00", artistName: "Band", trackName: "Song A", msPlayed: 200_000 }], again)).toMatchObject({ added: 0, duplicates: 1 });
+		expect(again.finish().platform[0]).toBe(ds.platform[0]);
+	});
+
 	it("streams files out of a zip one entry at a time", () => {
 		const zip = zipSync({
 			"Spotify Extended Streaming History/Streaming_History_Audio_2024.json": strToU8(JSON.stringify([extended("2024-01-01T10:00:00Z", "A", "B", 1000)])),
@@ -207,6 +253,20 @@ describe("dataset", () => {
 		expect(dataset.flags[1] & FLAG.estimated).toBeTruthy();
 		expect(dataset.sources.find((s) => s.kind === "api")?.plays).toBe(1);
 		expect(mergeRecentPlays(dataset, plays).added).toBe(0);
+	});
+
+	it("demo history always has plays in the last 24 hours and none in the future", { timeout: 20_000 }, () => {
+		// Ten days, just after midnight and just before it: the newest days are never left empty,
+		// wherever the generator's random gaps land.
+		for (let day = 0; day < 10; day++) {
+			for (const minutes of [10, 23 * 60 + 50]) {
+				const now = new Date(2026, 10, 1 + day, 0, minutes).getTime();
+				const ds = generateDemoDataset(now);
+				expect(ds.ts[ds.ts.length - 1]).toBeLessThanOrEqual(now);
+				const [from, to] = rangeIndices(ds, now - 86_400_000, now);
+				expect(to - from, new Date(now).toString()).toBeGreaterThan(0);
+			}
+		}
 	});
 
 	it("stores a large history compactly", () => {

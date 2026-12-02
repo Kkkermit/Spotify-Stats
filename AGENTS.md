@@ -173,7 +173,8 @@ Save-Data or on 2G. Nothing of this runs before the first paint.
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
   callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state`. If no browser opens, the UI shows the link to copy.
+  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
+  link to copy.
 - **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
   landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
   offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in

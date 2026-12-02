@@ -13,6 +13,9 @@ const GO_WINDOW_MS = 1200;
 /** Controls Space presses or toggles: on these it does that, not play or pause. */
 const SPACE_ACTIVATES = 'button, summary, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="tab"], [role="option"]';
 
+/** Whether Space is play/pause here, rather than working the control in focus. */
+const spacePlays = (e: KeyboardEvent) => e.key === " " && !(e.target instanceof Element && e.target.closest(SPACE_ACTIVATES));
+
 function focusSearch(navigate: NavigateFunction): void {
 	const input = document.getElementById("global-search") ?? document.getElementById("search-page-input");
 	if (input) input.focus();
@@ -38,7 +41,7 @@ export function useShortcuts(openShortcuts: () => void): void {
 			// S or F would flip playback, shuffle or full screen back and forth (and flood Spotify with
 			// requests). A held Space still mustn't scroll the page.
 			if (e.repeat) {
-				if (key === " " && useSettings.getState().singleKeyShortcuts && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
+				if (spacePlays(e) && useSettings.getState().singleKeyShortcuts) e.preventDefault();
 				return;
 			}
 			if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
@@ -79,7 +82,7 @@ export function useShortcuts(openShortcuts: () => void): void {
 					return;
 				}
 			}
-			if (key === " " && !(e.target instanceof Element && e.target.closest(SPACE_ACTIVATES))) {
+			if (spacePlays(e)) {
 				e.preventDefault();
 				void p.togglePlay();
 			} else if (key.toLowerCase() === "f" && !e.shiftKey) {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { Dialog } from "../ui/Dialog";
@@ -51,6 +51,16 @@ describe("<ContextMenu />", () => {
 		// A modal dialog makes the rest of the page inert: the menu has to be in the dialog.
 		expect(dialog).toContainElement(screen.getByRole("menu", { name: "Menu" }));
 		expect(screen.getByRole("menu", { name: "Menu" })).toContainElement(document.activeElement as HTMLElement);
+	});
+
+	it("stays open for a scroll that happened before it opened, and closes on a later one", async () => {
+		setup();
+		// Scroll events come with the next frame: this one is from scrolling done before the right-click.
+		fireEvent.scroll(document);
+		expect(screen.getByRole("menu", { name: "Menu" })).toBeInTheDocument();
+		await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+		fireEvent.scroll(document);
+		expect(screen.queryByRole("menu")).toBeNull();
 	});
 
 	it("leaves the browser's menu alone in text fields", () => {

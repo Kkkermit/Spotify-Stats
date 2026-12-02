@@ -79,15 +79,26 @@ export function ContextMenu() {
 				refocus(returnTo.current);
 			}
 		};
+		// Browsers deliver scroll events with the next frame, so one arriving in the menu's first
+		// frame is from scrolling done before it opened (a right-click on something just scrolled
+		// into view): only later ones close it.
+		let settled = false;
+		const frame = requestAnimationFrame(() => {
+			settled = true;
+		});
+		const onScroll = () => {
+			if (settled) close();
+		};
 		document.addEventListener("pointerdown", onDown, true);
 		document.addEventListener("keydown", onKey, true);
-		window.addEventListener("scroll", close, true);
+		window.addEventListener("scroll", onScroll, true);
 		window.addEventListener("resize", close);
 		window.addEventListener("blur", close);
 		return () => {
 			document.removeEventListener("pointerdown", onDown, true);
 			document.removeEventListener("keydown", onKey, true);
-			window.removeEventListener("scroll", close, true);
+			cancelAnimationFrame(frame);
+			window.removeEventListener("scroll", onScroll, true);
 			window.removeEventListener("resize", close);
 			window.removeEventListener("blur", close);
 		};
@@ -103,7 +114,9 @@ export function ContextMenu() {
 		box.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - width - 4))}px`;
 		box.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - height - 4))}px`;
 		box.style.visibility = "visible";
-		box.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+		// Without scrolling: over a dialog that is still popping in, the browser would scroll the
+		// dialog to reveal the menu, and any scroll closes it.
+		box.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus({ preventScroll: true });
 	}, [menu]);
 
 	if (!menu) return null;
@@ -118,7 +131,7 @@ export function ContextMenu() {
 		const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
 		if (target !== undefined) {
 			e.preventDefault();
-			items[(target + items.length) % items.length]?.focus();
+			items[(target + items.length) % items.length]?.focus({ preventScroll: true });
 		} else if (e.key === "Tab") {
 			e.preventDefault();
 			closeAndRestore();

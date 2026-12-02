@@ -88,7 +88,9 @@ export function useApplySettings(): void {
 		const { bg, surface } = transparencyVars(seeThrough, s.transparencyLevel);
 		root.style.setProperty("--bg-alpha", String(bg));
 		root.style.setProperty("--surface-alpha", String(surface));
-		root.style.setProperty("--glass-blur", seeThrough && s.blur && !s.performance ? "22px" : "0px");
+		const glass = seeThrough && s.blur && !s.performance;
+		root.dataset.glass = String(glass);
+		root.style.setProperty("--glass-blur", glass ? "22px" : "0px");
 		// Very see-through: text that sits straight on the background gets a soft shadow, so it
 		// stays readable over whatever is behind the window.
 		root.dataset.legibility = seeThrough && s.transparencyLevel >= 50 ? "boost" : "normal";

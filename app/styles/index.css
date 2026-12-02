@@ -418,11 +418,13 @@
 		background: var(--chrome);
 	}
 
-	/* Glass blur costs a compositing layer per element, so it only exists while the
-	   transparent background is on (and never in performance mode). */
-	[data-transparent="true"]:not([data-perf="true"]) :is(.card, .chrome) {
-		backdrop-filter: blur(var(--glass-blur));
+	/* Glass blur costs a compositing layer per element, so it only exists while the window is
+	   see-through with frosted glass on (data-glass, never in performance mode). The unprefixed
+	   property comes last: before the -webkit- one, the CSS minifier drops it, and Chromium
+	   (WebView2) ignores -webkit-backdrop-filter. */
+	[data-glass="true"]:not([data-perf="true"]) :is(.card, .chrome) {
 		-webkit-backdrop-filter: blur(var(--glass-blur));
+		backdrop-filter: blur(var(--glass-blur));
 	}
 
 	.skeleton {

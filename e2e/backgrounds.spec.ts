@@ -178,4 +178,20 @@ test.describe("performance mode", () => {
 		await expect.poll(() => eqAnimations(page)).toBeGreaterThan(0);
 		expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent-glow").trim())).not.toBe("transparent");
 	});
+
+	test("see-through panels are frosted glass, until frosted glass or performance mode is turned off", async ({ page }) => {
+		await seedDemo(page, { transparency: true, transparencyLevel: 40, blur: true });
+		await page.goto("/settings");
+		await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+		// The top bar and a settings panel: what they blur is what's behind them (the album tint, the window's material).
+		const frosted = () =>
+			page.evaluate(() => [document.querySelector("#global-search")!.closest(".chrome")!, document.querySelector("#main .card")!].map((el) => getComputedStyle(el).backdropFilter));
+		await expect.poll(frosted).toEqual(["blur(22px)", "blur(22px)"]);
+		await page.getByRole("switch", { name: "Frosted glass blur" }).click();
+		await expect.poll(frosted).toEqual(["none", "none"]);
+		await page.getByRole("switch", { name: "Frosted glass blur" }).click();
+		await expect.poll(frosted).toEqual(["blur(22px)", "blur(22px)"]);
+		await page.getByRole("switch", { name: "Performance mode" }).click();
+		await expect.poll(frosted).toEqual(["none", "none"]);
+	});
 });

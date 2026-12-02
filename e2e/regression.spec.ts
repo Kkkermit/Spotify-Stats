@@ -172,6 +172,43 @@ test("pressing F quickly never leaves the window full screen with the player clo
 	expect(errors).toEqual([]);
 });
 
+test("holding a shortcut key acts once, not on every repeat", async ({ page }) => {
+	const errors = trackErrors(page);
+	await seedDemo(page);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	const bar = page.getByRole("region", { name: "Player" });
+	const shuffle = bar.getByRole("button", { name: "Shuffle" });
+	await expect(shuffle).toHaveAttribute("aria-pressed", "false");
+	// A held key: the first keydown, then repeats (an even number, so acting on each would undo it).
+	await page.locator("body").focus();
+	for (let i = 0; i < 4; i++) await page.keyboard.down("s");
+	await page.keyboard.up("s");
+	await expect(shuffle).toHaveAttribute("aria-pressed", "true");
+	await page.waitForTimeout(700);
+	await expect(shuffle).toHaveAttribute("aria-pressed", "true");
+
+	for (let i = 0; i < 4; i++) await page.keyboard.down(" ");
+	await page.keyboard.up(" ");
+	await expect(bar.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+	await page.waitForTimeout(700);
+	await expect(bar.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+	// F held: the full-screen player opens and stays open (repeats would close and reopen it).
+	for (let i = 0; i < 4; i++) await page.keyboard.down("f");
+	await page.keyboard.up("f");
+	const player = page.getByRole("dialog", { name: /^Full-screen/ });
+	await expect(player).toBeVisible();
+	await page.waitForTimeout(500);
+	await expect(player).toBeVisible();
+	// And held again inside it, it closes once.
+	for (let i = 0; i < 4; i++) await page.keyboard.down("f");
+	await page.keyboard.up("f");
+	await page.waitForTimeout(500);
+	await expect(player).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 test("a seek set without a pointer or keys (as a screen reader does) is sent, and the bar keeps moving", async ({ page }) => {
 	await seedDemo(page);
 	await page.goto("/now-playing");

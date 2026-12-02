@@ -532,7 +532,8 @@ The code works around these; don't "fix" code that looks odd without checking th
   must respect reduced motion (system or the app setting, `data-motion="reduced"`) and
   performance mode (`data-perf`), which also removes blur, glow (`--accent-glow`) and decorative
   animation (the playing bars, the lyrics' breathing dots; `index.css`), keeping only spinners and
-  loading shimmer.
+  loading shimmer. Shortcuts act on the first keydown only (`e.repeat` is ignored), so a held key
+  never flips playback or full screen back and forth.
 
 ### Accessibility
 
@@ -626,8 +627,8 @@ modules that need context are welcome.
     timing, dragging and keyboard-moving pins.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
     storage, going offline and back, requests that never answer, quick full-screen toggling,
-    a seek set without pointer or keys (a screen reader), focus while a page's code is still
-    downloading, page code prefetched once on hover and idle.
+    held shortcut keys, a seek set without pointer or keys (a screen reader), focus while a
+    page's code is still downloading, page code prefetched once on hover and idle.
   - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
     extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
     full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,

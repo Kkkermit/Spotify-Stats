@@ -32,6 +32,13 @@ export function useShortcuts(openShortcuts: () => void): void {
 			if (document.querySelector("dialog[open]")) return;
 			const p = usePlayer.getState();
 			const key = e.key;
+			// A held key repeats many times a second: act on the first press only, or holding Space,
+			// S or F would flip playback, shuffle or full screen back and forth (and flood Spotify with
+			// requests). A held Space still mustn't scroll the page.
+			if (e.repeat) {
+				if (key === " " && useSettings.getState().singleKeyShortcuts && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
+				return;
+			}
 			if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
 				e.preventDefault();
 				focusSearch(navigate);

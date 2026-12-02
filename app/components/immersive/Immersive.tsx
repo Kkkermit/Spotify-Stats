@@ -122,7 +122,8 @@ export default function Immersive() {
 			if (e.key === "Escape" || (key === "f" && letters && !e.ctrlKey && !e.metaKey)) {
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				void closeImmersive();
+				// Only the first press of a held key: its repeats would close, reopen and close again.
+				if (!e.repeat) void closeImmersive();
 			} else if (VIEW_KEYS[key] && letters && !e.ctrlKey && !e.metaKey && !e.altKey) {
 				e.preventDefault();
 				e.stopImmediatePropagation();

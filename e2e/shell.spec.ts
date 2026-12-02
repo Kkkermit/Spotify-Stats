@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { fakeDesktop } from "./fake-desktop";
 import { desktopOnlyUnlessAllSizes, seedDemo } from "./helpers";
-import { mockSpotify } from "./mock-spotify";
+import { CLIENT_ID, mockSpotify } from "./mock-spotify";
 
 /**
  * The app shell, the pages outside it and the shared overlays, laid out as people see them: sheets
@@ -262,5 +263,48 @@ test.describe("toasts", () => {
 				return [icon - title, close - title].map((d) => Math.round(Math.abs(d)));
 			});
 		await expect.poll(offsets).toEqual([0, 0]);
+	});
+});
+
+test.describe("signing in", () => {
+	test("the sign-in hint's Dismiss button sits in its corner", async ({ page }) => {
+		await page.addInitScript((clientId) => {
+			if (sessionStorage.getItem("seeded")) return;
+			sessionStorage.setItem("seeded", "1");
+			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced" }, version: 2 }));
+			localStorage.setItem(
+				"ss.auth.pending",
+				JSON.stringify({
+					verifier: "v".repeat(64),
+					state: "s1",
+					redirectUri: `${location.origin}/callback`,
+					createdAt: Date.now(),
+				}),
+			);
+		}, CLIENT_ID);
+		await page.goto("/");
+		const hint = page.getByRole("status").filter({ hasText: "Sign-in didn't finish" });
+		await expect(hint).toBeVisible();
+		const [h, d] = await Promise.all([box(hint), box(hint.getByRole("button", { name: "Dismiss" }))]);
+		expect(h.x + h.width - (d.x + d.width)).toBeLessThanOrEqual(12);
+		expect(d.y - h.y).toBeLessThanOrEqual(12);
+	});
+
+	test("desktop: the wait takes the focus from Connect Spotify and shows Cancel", async ({ page }) => {
+		await fakeDesktop(page);
+		await page.addInitScript((clientId) => {
+			if (sessionStorage.getItem("seeded")) return;
+			sessionStorage.setItem("seeded", "1");
+			localStorage.setItem("ss.settings", JSON.stringify({ state: { clientId, motion: "reduced" }, version: 2 }));
+		}, CLIENT_ID);
+		await page.goto("/");
+		await page.getByRole("button", { name: "Connect Spotify" }).focus();
+		await page.keyboard.press("Enter");
+		const waiting = page.getByRole("status").filter({ hasText: "Finish signing in" });
+		await expect(waiting).toBeFocused();
+		await expect(waiting.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+		// The next Tab goes on from there, not from the top of the page.
+		await page.keyboard.press("Tab");
+		await expect(waiting.getByRole("button", { name: "Wrong Client ID?" })).toBeFocused();
 	});
 });

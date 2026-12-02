@@ -1,4 +1,5 @@
 import { LoaderCircle } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { cn } from "../../lib/cn";
 import { maskClientId } from "../../lib/env";
@@ -20,8 +21,16 @@ export function SigningIn({ className, onChangeClientId }: { className?: string;
 		if (onChangeClientId) onChangeClientId();
 		else navigate("/setup", { state: { editClientId: true } });
 	};
+	// It takes the place of the button that started the sign-in, and with it the keyboard focus:
+	// focus lands here instead of falling back to the top of the page, which also brings Cancel
+	// and Wrong Client ID? into view below the fold.
+	const ref = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const active = document.activeElement;
+		if (!active || active === document.body) ref.current?.focus();
+	}, []);
 	return (
-		<div role="status" className={cn("card w-full max-w-lg p-5 text-left", className)}>
+		<div ref={ref} tabIndex={-1} role="status" className={cn("card w-full max-w-lg scroll-my-6 p-5 text-left", className)}>
 			<p className="flex items-center gap-2 font-bold">
 				<LoaderCircle aria-hidden className="size-5 shrink-0 animate-spin text-accent-text" />
 				Finish signing in with Spotify in your browser

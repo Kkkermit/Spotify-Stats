@@ -43,7 +43,7 @@ function RedirectHint() {
 	return (
 		<p className="mt-1 text-muted">
 			A wrong Client ID makes Spotify answer “INVALID_CLIENT: Invalid client”. “Invalid redirect URI” means your Spotify app's Redirect URIs need{" "}
-			<code className="break-all text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>, exactly.
+			<code className="text-fg [overflow-wrap:anywhere]">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>, exactly.
 		</p>
 	);
 }
@@ -105,10 +105,11 @@ export function SignInProblem({ onRetry, onCheckClientId, className }: { onRetry
 				<p className="font-semibold text-fg">Sign-in didn't finish</p>
 				<RedirectHint />
 				{actions}
+				{/* `!absolute`: cn() doesn't merge, and the button's own `relative` would win. */}
 				<IconButton
 					label="Dismiss"
 					size="sm"
-					className="absolute top-2 right-2"
+					className="!absolute top-2 right-2"
 					onClick={() => {
 						forgetAbandonedSignIn();
 						setAbandoned(false);

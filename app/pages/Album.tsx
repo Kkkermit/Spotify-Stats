@@ -35,7 +35,7 @@ export default function Album() {
 						{al?.name ?? <Skeleton className="h-10 w-2/3" />}
 					</h1>
 					{al ? (
-						<p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+						<p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted [overflow-wrap:anywhere]">
 							{al.artists.map((a, i) => (
 								<span key={a.id}>
 									{i > 0 ? ", " : null}

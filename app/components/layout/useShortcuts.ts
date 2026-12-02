@@ -10,6 +10,8 @@ import { toggleLyrics } from "../lyrics/useLyricsToggle";
 /** "g" then one of these keys goes to that page. */
 const GO_TO: Record<string, string> = { o: "/", t: "/top", r: "/recent", i: "/insights", l: "/library", s: "/settings" };
 const GO_WINDOW_MS = 1200;
+/** Controls Space presses or toggles: on these it does that, not play or pause. */
+const SPACE_ACTIVATES = 'button, summary, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="tab"], [role="option"]';
 
 function focusSearch(navigate: NavigateFunction): void {
 	const input = document.getElementById("global-search") ?? document.getElementById("search-page-input");
@@ -70,7 +72,7 @@ export function useShortcuts(openShortcuts: () => void): void {
 					return;
 				}
 			}
-			if (key === " " && !(e.target instanceof HTMLButtonElement)) {
+			if (key === " " && !(e.target instanceof Element && e.target.closest(SPACE_ACTIVATES))) {
 				e.preventDefault();
 				void p.togglePlay();
 			} else if (key.toLowerCase() === "f" && !e.shiftKey) {

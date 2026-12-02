@@ -134,6 +134,20 @@ test.describe("sign-in", () => {
 	});
 });
 
+test.describe("developer log", () => {
+	test("the system info people paste into bug reports names no one: not the account, not a device", async ({ page }) => {
+		await mockSpotify(page, { devices: [{ id: "d1", name: "Sam Example's MacBook Pro", type: "Computer", is_active: true }] });
+		await page.goto("/now-playing");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect(page.getByText("Sam Example's MacBook Pro").first()).toBeAttached();
+		await page.keyboard.press("Control+Shift+L");
+		const dialog = page.getByRole("dialog", { name: "Developer log" });
+		await dialog.getByRole("radio", { name: "System" }).click();
+		await expect(dialog.getByText(/^(playing|paused) · .+ · on a computer$/)).toBeVisible();
+		expect(await dialog.innerText()).not.toMatch(/Sam Example|Test User/);
+	});
+});
+
 test.describe("instant playlists", () => {
 	test("a double click saves one new private playlist, and nothing else in the library is touched", async ({
 		page,

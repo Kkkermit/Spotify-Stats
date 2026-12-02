@@ -121,11 +121,12 @@ export default function NowPlaying() {
 					<h1 tabIndex={-1} data-page-heading className="mt-3 max-w-xl text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-4xl">
 						{track.name}
 					</h1>
-					<p className="mt-2 max-w-xl text-lg text-muted">
+					{/* Wraps (ArtistLinks keeps to one line elsewhere): every artist, however long the names. */}
+					<p className="mt-2 max-w-xl text-lg text-muted [overflow-wrap:anywhere] [&>span]:whitespace-normal">
 						<ArtistLinks track={track} />
 					</p>
 					{track.album.id ? (
-						<Link to={`/album/${track.album.id}`} className="mt-1 text-sm text-subtle hover:text-fg hover:underline">
+						<Link to={`/album/${track.album.id}`} className="mt-1 max-w-xl text-sm text-subtle [overflow-wrap:anywhere] hover:text-fg hover:underline">
 							{track.album.name}
 							{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
 						</Link>

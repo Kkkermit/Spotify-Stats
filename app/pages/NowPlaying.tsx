@@ -9,7 +9,7 @@ import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
 import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
 import { Button, IconButton } from "../components/ui/Button";
-import { EmptyState, SkeletonRows, Spinner } from "../components/ui/Feedback";
+import { EmptyState, Skeleton, Spinner } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { useKeyShortcuts } from "../components/ui/tips";
 import { formatDuration } from "../lib/format";
@@ -106,7 +106,9 @@ export default function NowPlaying() {
 		<Page title={`${track.name} · Now playing`}>
 			<div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
 				<section aria-label="Now playing" className="flex flex-col items-center text-center">
-					<div className="relative w-full max-w-md">
+					{/* As big as the window's height allows the song's name and heart to show under it
+					    without scrolling (a laptop's 768 px left the name under the player bar). */}
+					<div className="relative w-full max-w-[min(28rem,max(14rem,calc(100dvh-26rem)))]">
 						<div aria-hidden className="absolute -inset-x-4 -inset-y-10 -z-10 opacity-70 sm:-inset-10" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 						<TiltCover className="rounded-2xl">
 							<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
@@ -168,8 +170,18 @@ export default function NowPlaying() {
 						<ListMusic aria-hidden className="size-5 text-accent-text" /> Up next
 					</h2>
 					{queue.isPending ? (
-						<div className="mt-4">
-							<SkeletonRows rows={6} />
+						// Rows the size of the songs to come, so the card doesn't change height when they do.
+						<div role="status" aria-label="Loading the queue" className="mt-4 space-y-1">
+							{Array.from({ length: 6 }, (_, i) => (
+								<div key={i} className="flex items-center gap-3 p-2">
+									<span className="w-5" />
+									<Skeleton className="size-11 shrink-0 rounded-md" />
+									<span className="min-w-0 flex-1 space-y-2">
+										<Skeleton className="h-3.5 w-1/2" />
+										<Skeleton className="h-3 w-1/3" />
+									</span>
+								</div>
+							))}
 						</div>
 					) : queue.isError ? (
 						<p role="alert" className="mt-4 text-sm text-muted">

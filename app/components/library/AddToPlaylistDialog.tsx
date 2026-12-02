@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { useNavigate } from "react-router";
 import { cn } from "../../lib/cn";
 import { errorMessage } from "../../lib/errors";
+import { useScrollMore } from "../../lib/hooks";
 import { toast } from "../../lib/notify";
 import {
 	addablePlaylists,
@@ -89,6 +90,10 @@ function Picker({ track }: { track: Track }) {
 		const q = filter.trim().toLowerCase();
 		return q ? addable.filter((p) => p.name.toLowerCase().includes(q)) : addable;
 	}, [addable, filter]);
+
+	// The list scrolls inside the dialog: its bottom edge fades while more playlists are below it.
+	const scrollRef = useRef<HTMLUListElement>(null);
+	useScrollMore(scrollRef, `${view.kind} ${matching.length} ${playlists.isPending}`, "y");
 
 	useEffect(() => {
 		if (view.kind !== "list" || !returnTo.current) return;
@@ -199,6 +204,7 @@ function Picker({ track }: { track: Track }) {
 						onChange={setFilter}
 						label="Filter your playlists"
 						placeholder="Filter your playlists"
+						className="sm:w-full"
 					/>
 				</div>
 			) : null}
@@ -249,7 +255,9 @@ function Picker({ track }: { track: Track }) {
 				</p>
 			) : (
 				<>
-					<ul aria-label="Your playlists" className="-mx-2 max-h-[min(20rem,45dvh)] space-y-0.5 overflow-y-auto p-0.5">
+					{/* Scroll padding keeps a row reached with Tab clear of the faded edges (WebKit, in the macOS
+					    and Linux apps, scrolls it to the nearest edge; Chromium centres it). */}
+					<ul ref={scrollRef} aria-label="Your playlists" className="-mx-2 max-h-[min(20rem,45dvh)] scroll-py-12 space-y-0.5 overflow-y-auto p-0.5">
 						{matching.slice(0, MAX_SHOWN).map((p) => (
 							<PlaylistChoice
 								key={p.id}

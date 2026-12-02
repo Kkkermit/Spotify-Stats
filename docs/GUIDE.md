@@ -53,6 +53,7 @@ To turn this off: **Settings → Stats & playback → Start Spotify in the backg
 | "No active Spotify device" | Background start is off, or this isn't the desktop app. Open Spotify, or use **Devices** to pick a phone or speaker. |
 | "Playback control needs Spotify Premium" | Spotify only lets Premium accounts be controlled by other apps. |
 | Music plays on the wrong device | Use the **Devices** button to move it. Statsify picks this PC first when it has to choose. |
+| A device is greyed out: "can't be controlled from here" | Spotify doesn't let other apps control some devices (some TVs, cars and speakers). Start the music on it from Spotify itself, or pick another device. |
 
 Notes:
 
@@ -282,6 +283,8 @@ you signed in, so nothing is left behind that you think is gone.
   podcasts and audiobooks per show. Import the export on the **Import history** page. You can
   import Account data now and the extended streaming history when it arrives: plays in both are
   counted once and keep the extended history's details (album, device, skips).
+- **Song lists:** select a song's number (or double-click its row) to play it; its **⋯** menu has
+  the rest. On a phone-wide screen the lists leave out each song's length, so its title has room.
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
   late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
   default for every song is in **Settings → Lyrics → Default timing**.

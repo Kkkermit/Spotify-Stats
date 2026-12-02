@@ -639,7 +639,9 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
 ### Loading, empty and error states
 
 Every data view handles all three, using `components/ui/Feedback.tsx`: `Skeleton*` or `Spinner`
-while loading, `EmptyState` (what's missing and what to do: import history, play something...)
+while loading (song lists and card grids use `TrackListSkeleton` and `CardGridSkeleton` from
+`components/media/`, the same rows and grid as what arrives, so nothing jumps; a page heading still
+waiting for its name says what's coming to screen readers), `EmptyState` (what's missing and what to do: import history, play something...)
 and `ErrorState` (friendly title and explanation from `lib/errors.ts`, a Retry button). Toasts
 (`lib/notify.ts`) for transient results; error toasts link to the developer log. Features Spotify
 no longer provides say so instead of showing zeros.
@@ -728,6 +730,10 @@ modules that need context are welcome.
   - `ux.spec.ts`: what people notice in use: choices and new pins kept in view, whole values
     rather than clipped ones, loading states that don't claim "nothing", the import nudge while
     only synced plays exist, and the import summary's wording.
+  - `music.spec.ts`: the music pages and the player as people see them: song titles given room
+    on a phone, loading shapes where songs and covers arrive, the Now Playing song in view on a
+    laptop, section buttons under their title on a phone, very long names, disabled sliders, and
+    headers that read evenly.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).

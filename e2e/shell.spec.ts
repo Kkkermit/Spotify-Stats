@@ -72,7 +72,11 @@ test.describe("sidebar", () => {
 		// As long as a folder's name can be (60 characters).
 		const name = "Chill mixes for late nights, long weekends and slow Sundays";
 		await page.getByRole("main").getByRole("button", { name: "New folder" }).click();
-		await page.getByPlaceholder("Folder name").fill(name);
+		// The name field shows it has focus with a strong border, like every text field.
+		const field = page.getByPlaceholder("Folder name");
+		await expect(field).toBeFocused();
+		expect(await field.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(255, 255, 255)");
+		await field.fill(name);
 		await page.getByRole("button", { name: "Create" }).click();
 		await page
 			.getByRole("link", { name: /^Chill mixes/ })
@@ -179,6 +183,33 @@ test.describe("settings", () => {
 			expect(g.end).toBe(end);
 			for (const gap of g.between) expect(gap).toBe(between);
 		}
+	});
+
+	test("a custom colour's fields show whole values on a 320 px phone, show focus, and say when a hex is mistyped", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 320, height: 700 });
+		await seedDemo(page, { accent: "custom", accentColor: "#ffff66" });
+		await page.goto("/settings");
+		const red = page.getByRole("spinbutton", { name: "Red" });
+		await red.scrollIntoViewIfNeeded();
+		for (const name of ["Red", "Green", "Blue"]) {
+			const field = page.getByRole("spinbutton", { name });
+			// "255" whole, not "25".
+			expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		}
+		// Keyboard focus shows: the field's border turns the text colour (white on Midnight).
+		await page.getByRole("textbox", { name: "Hex" }).focus();
+		await page.keyboard.press("Tab");
+		await expect(red).toBeFocused();
+		expect(await red.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(255, 255, 255)");
+
+		const hex = page.getByRole("textbox", { name: "Hex" });
+		await hex.fill("#12zz");
+		await expect(hex).toHaveAttribute("aria-invalid", "true");
+		await expect(hex).toHaveAccessibleDescription(/six of 0–9 and A–F/);
+		await hex.fill("#3366ff");
+		await expect(hex).not.toHaveAttribute("aria-invalid");
 	});
 
 	test("the Client ID's error sits under the field, and Save and sign in is as tall as the field [all sizes]", async ({

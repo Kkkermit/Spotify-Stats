@@ -22,13 +22,15 @@ function FolderNameForm({ initial, submitLabel, onSubmit }: { initial?: string; 
 			<label className="min-w-0 flex-1">
 				<span className="sr-only">Folder name</span>
 				<input
-					// The form only exists while its dialog is open, so this focuses it on opening.
+					// Focused as its dialog opens (data-autofocus), or as it appears in one already open
+					// (autoFocus: "New folder" in Add to folder).
 					autoFocus
+					data-autofocus
 					value={name}
 					maxLength={60}
 					onChange={(e) => setName(e.target.value)}
 					placeholder="Folder name"
-					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent-text"
+					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-fg focus:outline-none"
 				/>
 			</label>
 			<Button type="submit" disabled={!name.trim()}>

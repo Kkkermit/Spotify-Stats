@@ -41,7 +41,13 @@ export function Dialog({
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;
-		if (open && !el.open) el.showModal();
+		if (open && !el.open) {
+			el.showModal();
+			// Opening focuses the dialog's first control, its Close button. React's autoFocus can't
+			// help: it runs before the dialog opens, while nothing in it can take focus. A control
+			// marked data-autofocus (a name field) takes focus instead.
+			el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+		}
 		if (!open && el.open) el.close();
 	}, [open]);
 	// Listed as open (openDialogs.ts) until it closes or unmounts.

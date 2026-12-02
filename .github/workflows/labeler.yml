@@ -4,12 +4,15 @@ name: Label pull requests
 # (.github/release.yml): by the files it changes (.github/labeler.yml), and by the
 # Conventional Commits type in its title ("feat: ..." is a feature, "fix: ..." a bug fix).
 #
-# pull_request_target runs this file as it is on the default branch, with a token that can
-# label pull requests from forks too. That is safe here because nothing from the pull request
-# is checked out or run: the labeler reads the list of changed files through the API, and the
-# title is only compared, through an environment variable, never pasted into the script.
+# It runs on pull_request, not pull_request_target: GitHub blocks pull_request_target on public
+# repositories by default, and it would hand a write token to workflows triggered from forks.
+# Pull requests from this repository (and Dependabot's) get the token this job asks for; ones
+# from forks only ever get a read-only token, so they're skipped and labelled by hand. Nothing
+# from the pull request is checked out or run: the labeler reads the list of changed files
+# through the API, and the title is only compared, through an environment variable, never
+# pasted into the script.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -18,6 +21,7 @@ permissions:
 jobs:
   label:
     name: Label
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read

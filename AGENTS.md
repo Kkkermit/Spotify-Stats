@@ -814,8 +814,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     to it run a dry run.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
-    release notes group by those labels (`.github/release.yml`). Uses `pull_request_target`, so it
-    must never check out or run the pull request's code.
+    release notes group by those labels (`.github/release.yml`). Runs on `pull_request` (GitHub
+    blocks `pull_request_target` on public repositories by default) and skips pull requests from
+    forks, whose token can't add labels; it never checks out or runs the pull request's code.
   - Concurrency groups include `github.workflow`, so a called run and a push run of the same
     branch don't cancel each other; keep that when adding callable workflows.
 

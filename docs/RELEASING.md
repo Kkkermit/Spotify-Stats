@@ -32,8 +32,9 @@ npm run version:set -- --print         # show the current version
 2. **Check the release notes will make sense.** Notes are generated from the pull requests merged
    since the last release and grouped by label ([`.github/release.yml`](../.github/release.yml)).
    Pull requests are labelled automatically from their files and their title's type (`feat:` →
-   _New features_, `fix:` → _Bug fixes_); add `security`, `accessibility`, `bug` or `enhancement`
-   by hand where that missed, and `skip-changelog` to leave one out.
+   _New features_, `fix:` → _Bug fixes_), except ones from forks, which you label by hand; add
+   `security`, `accessibility`, `bug` or `enhancement` by hand where that missed, and
+   `skip-changelog` to leave one out.
 3. **Set the version** on a branch and open a pull request (or make it the last commit of the
    pull request that finishes the release):
 

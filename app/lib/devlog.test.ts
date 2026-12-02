@@ -163,6 +163,26 @@ describe("capturing", () => {
 		expect(getDevlog().at(-1)).toMatchObject({ kind: "api", source: "lrclib", status: "network error", ok: false });
 	});
 
+	it("stops reading its copy of a huge answer early, so a caller's own size limit still holds", async () => {
+		// A lyrics answer far too big, with no Content-Length: lrclib.ts gives up after 2 MB, and
+		// the log's copy must not go on downloading the rest.
+		const chunk = new TextEncoder().encode(`"${"x".repeat(65_534)}"`);
+		let pulls = 0;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulls++;
+				if (pulls > 400) controller.close();
+				else controller.enqueue(chunk);
+			},
+		});
+		fetchMock.mockResolvedValueOnce(new Response(body, { status: 200, headers: { "content-type": "application/json" } }));
+		const res = await window.fetch("https://lrclib.net/api/search?q=x");
+		await res.body!.cancel();
+		await vi.waitFor(() => expect(getDevlog().at(-1)).toMatchObject({ source: "lrclib", status: 200 }));
+		expect(pulls).toBeLessThan(40);
+		expect(JSON.stringify(getDevlog().at(-1)!.data)).toContain("more than 512,000 characters");
+	});
+
 	it("names a request's source by its exact host, not by how the host ends", async () => {
 		fetchMock.mockImplementation(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
 		await window.fetch("https://www.lrclib.net/api/get");

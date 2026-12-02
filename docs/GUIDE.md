@@ -135,7 +135,9 @@ screen with it; **Show the window frame** (top right) keeps the player but bring
 bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.
 
 With a see-through window, the app itself is hidden while the player is open, so only the player
-and what's behind the window show. In the desktop app a full-screen window is always solid:
+and what's behind the window show: the player sits on the same glass as the app, tinted by the
+song's colours when **Album colours when see-through** is on, and neutral otherwise (or with
+nothing playing). In the desktop app a full-screen window is always solid:
 Windows can't keep a see-through window that fills the screen steady (it flickers), and there's
 nothing behind it to see.
 
@@ -152,7 +154,8 @@ nothing behind it to see.
   as the **Transparency** slider says; panels stay more solid so text is easy to read. With
   **Album colours when see-through** on, the song that's playing tints the glass softly in its
   cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
-  neutral.
+  neutral. Every page is the same glass, the Lyrics page included (its blurred artwork shows when
+  the window is solid), and so are the welcome and set-up pages before you sign in.
 - **Covers that follow your mouse:** album covers (Now Playing, the full-screen player, album,
   playlist and artist pages, and a little in the cover grids) lean toward the pointer with a soft
   sheen. They stay still with **Motion & performance → Animations: Reduced** (or your system's

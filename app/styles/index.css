@@ -316,6 +316,13 @@
 		background: var(--bg);
 	}
 
+	/* See-through, the app shell draws the glass itself (its canvas layer, or the album backdrop).
+	   Pages outside it (the landing page, set-up, the sign-in callback) have only the body, so it is
+	   their glass: without it they would have no background at all. */
+	html[data-transparent="true"]:not(:has([data-shell])) body {
+		background: var(--canvas);
+	}
+
 	body {
 		@apply font-sans text-fg antialiased;
 		min-height: 100dvh;
@@ -720,12 +727,12 @@ html:has(#main) {
 }
 
 /* Very see-through (50 % and up): a soft shadow under text keeps it readable over busy windows. */
-[data-legibility="boost"][data-scheme="dark"] :is(#main, .chrome, [data-shell]) {
+[data-legibility="boost"][data-scheme="dark"] :is(#main, .chrome, [data-shell], .immersive) {
 	text-shadow:
 		0 1px 2px rgb(0 0 0 / 0.7),
 		0 0 10px rgb(0 0 0 / 0.5);
 }
-[data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell]) {
+[data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell], .immersive) {
 	text-shadow: 0 0 3px rgb(255 255 255 / 0.85);
 }
 
@@ -742,7 +749,8 @@ html:has(#main) {
 .immersive .lyrics-scroller::-webkit-scrollbar {
 	display: none;
 }
-/* A soft shadow keeps the immersive player's text readable over see-through colour. */
+/* A soft shadow keeps the immersive player's big text readable on the see-through glass (and a
+   stronger one from 50 %, with the rest of the app, above). */
 [data-transparent="true"][data-scheme="dark"] .immersive {
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }

@@ -313,8 +313,15 @@ test.describe("album colour background", () => {
 		await expect.poll(async () => (await tint.getAttribute("data-palette")) ?? "").not.toMatch(/^#1[0-9a-f]{5},/);
 		// The page itself stays see-through so the desktop shows behind the colour.
 		await expect(page.locator("body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		// The full-screen player sits on the same tinted glass, with no colours of its own on top.
 		await page.locator("body").press("f");
-		await expect(page.getByRole("dialog").locator("[data-renderer]")).toHaveAttribute("data-motion", "drift");
+		await expect(page.getByRole("dialog", { name: "Full-screen player" })).toBeVisible();
+		await expect(page.getByRole("dialog").locator("[data-renderer]")).toHaveCount(0);
+		await expect(backdrop(page)).toHaveCSS("opacity", "0.3");
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "album");
+		await expect(tint).toHaveAttribute("data-motion", "drift");
+		await page.keyboard.press("Escape");
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "album");
 	});
 
 	test("in transparent mode it stays neutral glass with nothing playing", async ({ page }) => {

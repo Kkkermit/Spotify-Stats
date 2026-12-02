@@ -311,7 +311,10 @@ reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop
 colours behind the app (full screen, always, or never; never in High contrast). See-through, it
 is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
-neutral without them (the tint fades in and out). `fullscreen.ts` handles window
+neutral without them (the tint fades in and out). A see-through window is the same glass
+everywhere: the backdrop stays under the immersive player, which then draws no background of its
+own; the Lyrics page drops its blurred artwork and shade; pages outside the app shell (landing,
+set-up, callback) use the body as their glass (`index.css`). `fullscreen.ts` handles window
 full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
 lyrics or both), a modal that keeps focus inside.
 
@@ -634,6 +637,9 @@ modules that need context are welcome.
     details.
   - `covers.spec.ts`: covers leaning toward the pointer, still with reduced motion and in
     performance mode, links under them still working, no sideways scroll.
+  - `backgrounds.spec.ts`: a see-through window is the same glass everywhere (pages outside the
+    shell, the Lyrics page, the full-screen player, measured in pixels: neutral with nothing
+    playing, never the stand-in greens).
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.

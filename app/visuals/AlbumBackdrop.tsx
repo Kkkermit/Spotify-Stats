@@ -15,7 +15,8 @@ import type { RGB } from "./palette";
  *   (the theme's canvas) with the playing song's colours drifting in as a soft tint (see
  *   backdrop.ts). Without colours from the artwork, it stays neutral: never the stand-in greens,
  *   and no flash of them while a new cover is read.
- * Never in High contrast, and hidden while the immersive player (which has its own) is open.
+ * Never in High contrast. Opaque, it's hidden while the immersive player (which has its own waves)
+ * is open; see-through, it stays, as the window's glass is the player's background too.
  * A full-screen desktop window is never see-through (see useSeeThrough), so it gets the opaque look.
  */
 export function AlbumBackdrop() {
@@ -25,7 +26,9 @@ export function AlbumBackdrop() {
 	const immersive = useFullscreen((f) => f.view !== null);
 	const seeThrough = useSeeThrough(s.transparency);
 	const contrast = resolveTheme(s.theme, prefersLight) === "contrast";
-	const active = !contrast && !immersive && (s.transparency ? s.ambient : s.albumBackground === "always" || (s.albumBackground === "fullscreen" && windowFullscreen));
+	const active =
+		!contrast &&
+		(s.transparency ? s.ambient && (seeThrough || !immersive) : !immersive && (s.albumBackground === "always" || (s.albumBackground === "fullscreen" && windowFullscreen)));
 	const { colors, real, scheme } = useAlbumColors(active);
 	const motion = useWaveMotion(seeThrough);
 	// The last colours read from artwork, so the tint can fade out in them when they go away.

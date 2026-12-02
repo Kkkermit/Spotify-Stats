@@ -11,7 +11,7 @@ import { usePollingBoost } from "../player/polling";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../settings/store";
 import { useTopTracks } from "../spotify/queries";
-import { openImmersive } from "../visuals/fullscreen";
+import { openImmersive, useSeeThrough } from "../visuals/fullscreen";
 
 function NothingPlaying() {
 	const top = useTopTracks("short_term");
@@ -39,6 +39,9 @@ export default function Lyrics() {
 	const track = usePlayer((s) => s.state?.item ?? null);
 	const loaded = usePlayer((s) => s.loaded);
 	const perf = useSettings((s) => s.performance);
+	// See-through, the page is the window's glass like every other page (tinted by the song when
+	// album colours are on): its own artwork and shade would make it a solid slab in a clear window.
+	const seeThrough = useSeeThrough(useSettings((s) => s.transparency));
 	const lyrics = useLyrics(track);
 	usePollingBoost(true);
 	useDocumentTitle(track ? `Lyrics · ${track.name}` : "Lyrics");
@@ -49,8 +52,12 @@ export default function Lyrics() {
 		// Fills the whole scrolling area (the top bar sits above it, the player bar below), so the
 		// artwork background reaches the player; the lyrics scroll inside it, under a fixed header.
 		<div className="relative isolate flex h-full min-h-[24rem] flex-col overflow-hidden">
-			{art && !perf ? <img src={art} alt="" aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-[90px] saturate-150" /> : null}
-			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "linear-gradient(to bottom, rgb(var(--scrim) / 0.3), rgb(var(--scrim) / 0.7))" }} />
+			{art && !perf && !seeThrough ? (
+				<img src={art} alt="" aria-hidden data-testid="lyrics-backdrop" className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-[90px] saturate-150" />
+			) : null}
+			{seeThrough ? null : (
+				<div aria-hidden data-testid="lyrics-shade" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "linear-gradient(to bottom, rgb(var(--scrim) / 0.3), rgb(var(--scrim) / 0.7))" }} />
+			)}
 
 			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10">
 				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" /> : null}

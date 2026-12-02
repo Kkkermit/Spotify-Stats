@@ -82,10 +82,12 @@ export default function Immersive() {
 	const state = usePlayer((s) => s.state);
 	const track = state?.item ?? null;
 	const transparency = useSettings((s) => s.transparency);
+	// See-through, the player has no background of its own: it sits on the window's glass, the
+	// same as the app (AlbumBackdrop, tinted only by real artwork colours when that's on), never on
+	// the stand-in greens or a full-strength sheet of colour.
 	const seeThrough = useSeeThrough(transparency);
-	const level = useSettings((s) => s.transparencyLevel);
 	const keys = useKeyShortcuts();
-	const { colors, scheme } = useAlbumColors();
+	const { colors, scheme } = useAlbumColors(!seeThrough);
 	const motion = useWaveMotion(seeThrough);
 	const lyrics = useLyrics(track);
 	// Lyrics and Both show the cover instead while the song has no words to show, with a note
@@ -165,11 +167,13 @@ export default function Immersive() {
 			style={{ top: belowTitleBar ? "2.25rem" : 0 }}
 			className={cn("immersive fixed inset-x-0 bottom-0 z-[75] flex animate-fade-in flex-col overflow-hidden text-fg outline-none", idle && "cursor-none")}
 		>
-			<div aria-hidden className="absolute inset-0 -z-10" style={{ opacity: seeThrough ? Math.max(0.12, 1 - level / 100) : 1 }}>
-				<AlbumWaves colors={colors} motion={motion} gloss={scheme === "light" ? 0.12 : 0.26} />
-				{/* A light veil keeps text readable over the brightest parts of the waves. */}
-				<div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.32), rgb(var(--scrim) / 0.12))" }} />
-			</div>
+			{seeThrough ? null : (
+				<div aria-hidden className="absolute inset-0 -z-10">
+					<AlbumWaves colors={colors} motion={motion} gloss={scheme === "light" ? 0.12 : 0.26} />
+					{/* A light veil keeps text readable over the brightest parts of the waves. */}
+					<div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.32), rgb(var(--scrim) / 0.12))" }} />
+				</div>
+			)}
 
 			<Controls idle={idle} className="flex items-center gap-3 px-4 pt-4 sm:px-8 sm:pt-6">
 				<Segmented

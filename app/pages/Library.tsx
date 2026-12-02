@@ -52,8 +52,8 @@ export default function Library() {
 }
 
 /**
- * Your folders, as a row of tiles above the playlists. Each counts the playlists of it still in
- * your library (as the folder itself shows), not ones since deleted or unfollowed in Spotify.
+ * Your folders, as a row of tiles above the playlists. Each counts its playlists still in your
+ * library (as the folder itself shows), not ones since deleted or unfollowed in Spotify.
  */
 function FolderTiles({ folders, library, onNew }: { folders: Folder[]; library: Playlist[]; onNew: () => void }) {
 	const shelf = useShelf();

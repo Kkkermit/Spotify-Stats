@@ -193,7 +193,7 @@ export function Slider({
 }) {
 	const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
 	const ref = useRef<HTMLInputElement>(null);
-	// Moved since the last commit, and a value key held down: each value change is committed once.
+	// Changed since the last commit (each change is committed once), and a value key held down.
 	const moved = useRef(false);
 	const keyHeld = useRef(false);
 	const commitRef = useRef(onCommit);
@@ -205,11 +205,9 @@ export function Slider({
 		moved.current = false;
 		commitRef.current?.(Number(ref.current.value));
 	}, []);
-	// The browser's own "change" ends a gesture however it was made: a drag let go anywhere (even
-	// outside the slider, where no pointerup reaches it) or a screen reader setting the value, which
-	// sends no pointer or key events at all. Without it the value is never committed (a seek is never
-	// sent, and the seek bar stays where it was left). While a key is held it fires on every repeat,
-	// so that waits for the key to come up.
+	// The browser's own "change" ends a gesture however it was made: a drag let go anywhere (outside
+	// the slider no pointerup arrives) or a screen reader setting the value (no pointer or key events
+	// at all). It also fires on every repeat of a held key, so then it waits for the key to come up.
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;

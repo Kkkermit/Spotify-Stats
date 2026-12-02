@@ -53,7 +53,7 @@ function usePlaybackPolling() {
 
 /** How often recently played is saved while the app runs, visible or in the tray. */
 const SYNC_EVERY_MS = 10 * 60_000;
-/** After a song changes, the one before it shows up in recently played shortly after. */
+/** Wait after a song change: the song before it reaches recently played a little late. */
 const SYNC_AFTER_SONG_MS = 45_000;
 
 /** Loads this account's history and keeps "recently played" flowing into it. */

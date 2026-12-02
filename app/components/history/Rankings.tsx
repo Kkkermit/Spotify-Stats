@@ -269,10 +269,9 @@ function RankRow({
 				: pluralize(row.streams, "stream");
 	return (
 		<li>
-			{/* The button holds just the row's label (its title and the line under it) and covers the
-			    whole row, so the row shows its keyboard focus. The figures beside it are data, not
-			    label, so they stay outside it: WCAG 2.5.3 wants every word inside a control in its
-			    name, and the name says the figures in words instead ("6 streams", not "6"). */}
+			{/* The button holds just the row's label and covers the whole row, so the row shows its
+			    keyboard focus. The figures stay outside it: WCAG 2.5.3 wants every word inside a control
+			    in its name, and the name says them in words instead ("6 streams", not "6"). */}
 			<div className="relative grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2 has-[[data-row-button]:focus-visible]:bg-surface-2 has-[[data-row-button]:focus-visible]:outline-2 has-[[data-row-button]:focus-visible]:-outline-offset-2 has-[[data-row-button]:focus-visible]:outline-accent-text md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem]">
 				<span aria-hidden className="text-right text-xs text-subtle tabular-nums">
 					{rank}

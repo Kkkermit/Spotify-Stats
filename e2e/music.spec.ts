@@ -298,7 +298,7 @@ test("covers keep the rounding they're given, and the sheen over them follows it
 
 	// Search's playlist chips: round pictures in round chips.
 	await page.goto("/search?q=drive");
-	const chip = page.getByRole("link", { name: "Late Night Drive" }).first();
+	const chip = page.getByRole("region", { name: "In your library" }).getByRole("link", { name: "Late Night Drive" });
 	await expect(chip).toBeVisible();
 	const round = await chip.evaluate((link) => {
 		const img = link.querySelector("img")!;

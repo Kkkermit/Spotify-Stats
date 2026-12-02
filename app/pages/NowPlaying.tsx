@@ -11,6 +11,7 @@ import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../co
 import { Button, IconButton } from "../components/ui/Button";
 import { EmptyState, SkeletonRows, Spinner } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
+import { useKeyShortcuts } from "../components/ui/tips";
 import { formatDuration } from "../lib/format";
 import { useLyrics } from "../lyrics/useLyrics";
 import { openExternal } from "../lib/platform";
@@ -55,6 +56,7 @@ export default function NowPlaying() {
 	const preview = usePreview((s) => s.open);
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const navigate = useNavigate();
+	const keys = useKeyShortcuts();
 	const topTracks = top.data;
 	const upcoming = queue.data?.upcoming ?? [];
 
@@ -141,7 +143,7 @@ export default function NowPlaying() {
 							<Button variant="ghost" size="sm" icon={state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />} onClick={() => setDevicesOpen(true)}>
 								{state?.device?.name ?? "Choose device"}
 							</Button>
-							<Button variant="ghost" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive()} aria-keyshortcuts="F">
+							<Button variant="ghost" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive()} aria-keyshortcuts={keys("F")}>
 								Full-screen player
 							</Button>
 							<Button variant="ghost" size="sm" icon={<MicVocal aria-hidden className="size-4" />} onClick={() => navigate("/lyrics")}>

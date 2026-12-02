@@ -7,7 +7,7 @@ import { appInfo, IS_DESKTOP, openExternal } from "../../lib/platform";
 import { clearLyricsCache } from "../../lyrics/cache";
 import { clearArtCache } from "../../media/art";
 import { useSettings } from "../../settings/store";
-import { signOut, useAuth } from "../../spotify/auth";
+import { clientId as activeClientId, signOut, useAuth } from "../../spotify/auth";
 import { queryClient, useMe } from "../../spotify/queries";
 import { useSignIn } from "../../spotify/useSignIn";
 import { Button } from "../ui/Button";
@@ -18,57 +18,89 @@ import { SettingRow, SettingsGroup } from "./SettingsLayout";
 function ClientIdForm() {
 	const clientId = useSettings((s) => s.clientId);
 	const set = useSettings((s) => s.set);
+	const signedIn = useAuth((s) => s.status === "signed-in");
 	const [draft, setDraft] = useState(clientId);
 	const [invalid, setInvalid] = useState(false);
+	const [confirming, setConfirming] = useState(false);
+	const save = () => {
+		set("clientId", draft.trim());
+		toast("Client ID saved", { tone: "success" });
+	};
 	return (
-		<form
-			className="py-4"
-			onSubmit={(e) => {
-				e.preventDefault();
-				if (!isValidClientId(draft)) {
-					// Said next to the field (and read with it as focus returns there), not only in a
-					// toast that goes away.
-					setInvalid(true);
-					document.getElementById("settings-client-id")?.focus();
-					return;
-				}
-				setInvalid(false);
-				set("clientId", draft.trim());
-				toast("Client ID saved", { tone: "success" });
-			}}
-		>
-			<label htmlFor="settings-client-id" className="font-medium">
-				Spotify Client ID
-			</label>
-			<p className="mt-0.5 text-sm text-muted">
-				{envClientId() && !clientId ? "Using the Client ID from this build's .env file." : "From your app in the Spotify Developer Dashboard."} Redirect URI:{" "}
-				<code className="break-all text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
-			</p>
-			<div className="mt-3 flex flex-col gap-2 sm:flex-row">
-				<div className="relative min-w-0 flex-1">
-					<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
-					<input
-						id="settings-client-id"
-						value={draft}
-						onChange={(e) => setDraft(e.target.value)}
-						spellCheck={false}
-						autoComplete="off"
-						placeholder="32-character Client ID"
-						aria-invalid={invalid || undefined}
-						aria-describedby={invalid ? "settings-client-id-error" : undefined}
-						className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm focus:border-fg focus:outline-none aria-invalid:border-danger"
-					/>
-				</div>
-				<Button type="submit" variant="outline">
-					Save
-				</Button>
-			</div>
-			{invalid ? (
-				<p id="settings-client-id-error" className="mt-2 text-sm text-danger">
-					That Client ID doesn't look right. It should be 32 letters and numbers.
+		<>
+			<form
+				className="py-4"
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (!isValidClientId(draft)) {
+						// Said next to the field (and read with it as focus returns there), not only in a
+						// toast that goes away.
+						setInvalid(true);
+						document.getElementById("settings-client-id")?.focus();
+						return;
+					}
+					setInvalid(false);
+					// The sign-in's tokens belong to the Client ID that issued them: refreshing them under
+					// another ID fails, which would look like an expired session. Ask, then sign out cleanly.
+					if (signedIn && draft.trim() !== (activeClientId() ?? "")) setConfirming(true);
+					else save();
+				}}
+			>
+				<label htmlFor="settings-client-id" className="font-medium">
+					Spotify Client ID
+				</label>
+				<p className="mt-0.5 text-sm text-muted">
+					{envClientId() && !clientId ? "Using the Client ID from this build's .env file." : "From your app in the Spotify Developer Dashboard."} Redirect URI:{" "}
+					<code className="break-all text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
 				</p>
-			) : null}
-		</form>
+				<div className="mt-3 flex flex-col gap-2 sm:flex-row">
+					<div className="relative min-w-0 flex-1">
+						<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
+						<input
+							id="settings-client-id"
+							value={draft}
+							onChange={(e) => setDraft(e.target.value)}
+							spellCheck={false}
+							autoComplete="off"
+							placeholder="32-character Client ID"
+							aria-invalid={invalid || undefined}
+							aria-describedby={invalid ? "settings-client-id-error" : undefined}
+							className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm focus:border-fg focus:outline-none aria-invalid:border-danger"
+						/>
+					</div>
+					<Button type="submit" variant="outline">
+						Save
+					</Button>
+				</div>
+				{invalid ? (
+					<p id="settings-client-id-error" className="mt-2 text-sm text-danger">
+						That Client ID doesn't look right. It should be 32 letters and numbers.
+					</p>
+				) : null}
+			</form>
+			<Dialog
+				open={confirming}
+				onClose={() => setConfirming(false)}
+				title="Change the Client ID?"
+				description="Your sign-in belongs to the current Client ID, so changing it signs you out. Sign in again afterwards to use the new one."
+			>
+				<div className="mt-5 flex flex-wrap justify-end gap-2">
+					<Button variant="ghost" onClick={() => setConfirming(false)}>
+						Keep the current ID
+					</Button>
+					<Button
+						icon={<LogOut aria-hidden className="size-4" />}
+						onClick={() => {
+							setConfirming(false);
+							save();
+							signOut("Client ID changed. Sign in again to use the new one.");
+						}}
+					>
+						Change and sign out
+					</Button>
+				</div>
+			</Dialog>
+		</>
 	);
 }
 

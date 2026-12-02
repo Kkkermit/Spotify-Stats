@@ -233,7 +233,8 @@ Pasted the wrong Client ID, or made a new Spotify app? You can fix it before you
 
 Spotify says *INVALID_CLIENT: Invalid client* for a Client ID it doesn't know, and *Invalid
 redirect URI* when your Spotify app's **Redirect URIs** don't include the address the set-up
-screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**.
+screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**; saving a
+different one there asks first, then signs you out, because your sign-in belongs to the old ID.
 
 ## Other things you can do
 

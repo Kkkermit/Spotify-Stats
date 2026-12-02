@@ -122,6 +122,29 @@ test.describe("signed in", () => {
 		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
 	});
 
+	test("changing the Client ID in Settings asks first, then signs out cleanly", async ({ page }) => {
+		const errors = trackErrors(page);
+		await mockSpotify(page);
+		await page.goto("/settings");
+		const field = page.getByRole("textbox", { name: "Spotify Client ID" });
+		const form = page.locator("form").filter({ has: field });
+		const fresh = "f".repeat(32);
+		await field.fill(fresh);
+		await form.getByRole("button", { name: "Save" }).click();
+		const dialog = page.getByRole("dialog", { name: "Change the Client ID?" });
+		await dialog.getByRole("button", { name: "Keep the current ID" }).click();
+		await expect(dialog).toBeHidden();
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).not.toBeNull();
+
+		await form.getByRole("button", { name: "Save" }).click();
+		await dialog.getByRole("button", { name: "Change and sign out" }).click();
+		// Signed out with the reason, rather than a confusing "session expired" at the next refresh.
+		await expect(page.getByText("Client ID changed. Sign in again to use the new one.")).toBeVisible();
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
+		expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ss.settings") ?? "{}").state?.clientId)).toBe(fresh);
+		expect(errors).toEqual([]);
+	});
+
 	test("playback without Premium explains why", async ({ page }) => {
 		await mockSpotify(page, { premium: false });
 		await page.goto("/now-playing");

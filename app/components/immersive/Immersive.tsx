@@ -16,6 +16,7 @@ import { TiltCover } from "../media/TiltCover";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
 import { IconButton } from "../ui/Button";
 import { Segmented } from "../ui/Controls";
+import { useKeyShortcuts } from "../ui/tips";
 
 const IDLE_MS = 3_000;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -83,6 +84,7 @@ export default function Immersive() {
 	const transparency = useSettings((s) => s.transparency);
 	const seeThrough = useSeeThrough(transparency);
 	const level = useSettings((s) => s.transparencyLevel);
+	const keys = useKeyShortcuts();
 	const { colors, scheme } = useAlbumColors();
 	const motion = useWaveMotion(seeThrough);
 	const lyrics = useLyrics(track);
@@ -176,13 +178,13 @@ export default function Immersive() {
 					value={view}
 					onChange={(v) => switchImmersive(v)}
 					options={[
-						{ value: "cover", label: "Cover" },
-						{ value: "lyrics", label: "Lyrics" },
-						{ value: "both", label: "Both" },
+						{ value: "cover", label: "Cover", shortcut: keys("C") },
+						{ value: "lyrics", label: "Lyrics", shortcut: keys("L") },
+						{ value: "both", label: "Both", shortcut: keys("B") },
 					]}
 				/>
 				<div className="flex-1" />
-				<IconButton label={windowFullscreen ? "Show the window frame" : "Fill the screen"} onClick={() => void toggleWindowFullscreen()}>
+				<IconButton label={windowFullscreen ? "Show the window frame" : "Fill the screen"} onClick={() => void toggleWindowFullscreen()} aria-keyshortcuts={IS_DESKTOP ? "F11" : undefined}>
 					{windowFullscreen ? <Minimize2 aria-hidden className="size-5" /> : <Maximize2 aria-hidden className="size-5" />}
 				</IconButton>
 				<IconButton label="Close full screen" onClick={() => void closeImmersive()} aria-keyshortcuts="Escape">

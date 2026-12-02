@@ -44,6 +44,8 @@ interface SegmentOption<T extends string> {
 	value: T;
 	label: ReactNode;
 	ariaLabel?: string;
+	/** A keyboard shortcut that picks this option (`aria-keyshortcuts`); its tooltip shows the key. */
+	shortcut?: string;
 }
 
 /** Single-choice control (radio group semantics, arrow-key navigation). */
@@ -90,6 +92,9 @@ export function Segmented<T extends string>({
 						role="radio"
 						aria-checked={selected}
 						aria-label={opt.ariaLabel}
+						aria-keyshortcuts={opt.shortcut}
+						// The tip exists only to show the key: the visible label already names the option.
+						data-tip={opt.shortcut ? (opt.ariaLabel ?? (typeof opt.label === "string" ? opt.label : undefined)) : undefined}
 						tabIndex={selected ? 0 : -1}
 						onClick={() => onChange(opt.value)}
 						onKeyDown={(e) => onKey(e, i)}

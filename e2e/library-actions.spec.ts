@@ -259,6 +259,38 @@ test.describe("signed in", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("an add still on its way when the dialog closes neither closes the next one nor fails unseen", async ({ page }) => {
+		const errors = trackErrors(page);
+		const log = await mockSpotify(page, { scope: ALL_SCOPES });
+		let answer: "slow" | "fail" = "slow";
+		await page.route(/\/v1\/playlists\/[^/]+\/items$/, async (route) => {
+			if (route.request().method() !== "POST") return route.fallback();
+			await new Promise((resolve) => setTimeout(resolve, 1_500));
+			if (answer === "fail") return route.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { status: 500, message: "Something broke" } }) });
+			return route.fallback();
+		});
+		await page.goto("/now-playing");
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		const list = dialog.getByRole("list", { name: "Your playlists" });
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		await list.getByRole("button", { name: /^Playlist 2/ }).click();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		// Opened again before Spotify answered the first add: that answer leaves this one open.
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		await expect(page.getByText("Added to “Playlist 2”")).toBeVisible();
+		await expect(dialog).toBeVisible();
+		expect(log.added).toEqual([{ playlist: "playlist1", uris: ["spotify:track:track0"] }]);
+
+		// A failure after closing is said in a message, not in a dialog that's gone.
+		answer = "fail";
+		await list.getByRole("button", { name: /^Playlist 3/ }).click();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Couldn't add the song to “Playlist 3”.")).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
 	test("a sign-in from before these features asks to sign in again, and sends nothing", async ({ page }) => {
 		const log = await mockSpotify(page, { scope: "user-library-read user-top-read playlist-modify-private" });
 		await page.goto("/now-playing");

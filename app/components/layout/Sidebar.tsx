@@ -13,7 +13,7 @@ import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { isSingleKey, useKeyShortcuts } from "../ui/tips";
 import { NAV, sideLinkTone } from "./nav";
-import { SidebarPins } from "./SidebarPins";
+import { SideLabel, SidebarPins } from "./SidebarPins";
 
 const GROUPS = ["Stats", "Music", "App"] as const;
 
@@ -95,12 +95,13 @@ export function Sidebar() {
 													<span
 														aria-hidden
 														className={cn(
-															"absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
-															isActive ? "opacity-100" : "h-0 opacity-0",
+															"absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
+															// Exclusive, so the bar grows in: cn() doesn't merge, and h-5 beside h-0 would win.
+															isActive ? "h-5 opacity-100" : "h-0 opacity-0",
 														)}
 													/>
 													<Icon aria-hidden className={cn("size-5 shrink-0 transition-colors", isActive && "text-accent-text")} />
-													<span className={cn("sr-only truncate", !collapsedSetting && "lg:not-sr-only")}>{label}</span>
+													<SideLabel collapsed={collapsedSetting}>{label}</SideLabel>
 												</>
 											)}
 										</NavLink>
@@ -120,7 +121,8 @@ export function Sidebar() {
 						<Artwork images={me?.images} size={36} round className="size-9" alt="" />
 						<div className={cn("hidden min-w-0 flex-1", !collapsedSetting && "lg:block")}>
 							<p className="truncate text-sm font-semibold">{me?.displayName ?? "Signed in"}</p>
-							<button type="button" onClick={() => signOut()} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+							{/* 24 px tall at least (WCAG 2.5.8), though its text is small: touch laptops get this sidebar too. */}
+							<button type="button" onClick={() => signOut()} className="inline-flex min-h-6 items-center gap-1 text-xs text-muted hover:text-fg">
 								<LogOut aria-hidden className="size-3" /> Sign out
 							</button>
 						</div>

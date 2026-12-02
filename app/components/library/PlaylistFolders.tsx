@@ -133,5 +133,14 @@ export function PlaylistCardMenu({ playlist, folder, onAddToFolder }: { playlist
 		{ label: "Add to folder…", icon: <FolderPlus />, onSelect: onAddToFolder },
 		...(folder ? [{ label: `Remove from ${folder.name}`, icon: <FolderIcon />, onSelect: () => shelf.setInFolder(folder.id, playlist, false) }] : []),
 	];
-	return <Menu label={`More for ${playlist.name}`} items={items} className="size-8 bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 hover:text-white" />;
+	// Its whole look (plain): over the artwork it stays dark in every theme, where the menu's own grey
+	// hover would turn the white icon invisible on Light (cn() doesn't merge, so it can't be overridden).
+	return (
+		<Menu
+			plain
+			label={`More for ${playlist.name}`}
+			items={items}
+			className="inline-grid size-8 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/75 aria-expanded:bg-black/75"
+		/>
+	);
 }

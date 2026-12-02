@@ -27,7 +27,11 @@ export function Menu({
 	label: string;
 	className?: string;
 	trigger?: ReactNode;
-	/** Leave the button's whole look (size, shape, colours) to `className`. */
+	/**
+	 * Leave the button's whole look (size, shape, colours) to `className`. Without it, `className`
+	 * can only add to the round 36 px button: cn() doesn't merge classes, so a size or colour of
+	 * its own may lose to the button's.
+	 */
 	plain?: boolean;
 	/** Told when the menu opens and closes, for items worked out only while it is open. */
 	onOpenChange?: (open: boolean) => void;
@@ -135,7 +139,8 @@ export function Menu({
 				className={
 					plain
 						? className
-						: cn("inline-grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-3 hover:text-fg", open && "bg-surface-3 text-fg", className)
+						: // Open or not, never both: cn() doesn't merge, so text-muted beside text-fg would win.
+							cn("inline-grid size-9 place-items-center rounded-full transition-colors hover:bg-surface-3 hover:text-fg", open ? "bg-surface-3 text-fg" : "text-muted", className)
 				}
 			>
 				{trigger ?? <MoreHorizontal aria-hidden className="size-5" />}

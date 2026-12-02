@@ -71,7 +71,7 @@ test.describe("sign-in", () => {
 		await expect.poll(() => authorize?.searchParams.get("scope") ?? "").not.toBe("");
 		const url = authorize as unknown as URL;
 		const scopes = url.searchParams.get("scope")!.split(" ");
-		for (const unused of ["user-read-email", "user-read-playback-position", "user-follow-modify", "ugc-image-upload"])
+		for (const unused of ["user-read-playback-position", "user-follow-modify", "ugc-image-upload"])
 			expect(scopes).not.toContain(unused);
 		for (const used of [
 			// Saving instant playlists, and adding a song to your private, collaborative and public playlists.
@@ -82,7 +82,9 @@ test.describe("sign-in", () => {
 			"user-top-read",
 			"user-read-recently-played",
 			"user-modify-playback-state",
+			// Spotify's Web Playback SDK refuses a token without both.
 			"streaming",
+			"user-read-email",
 		])
 			expect(scopes).toContain(used);
 		expect(url.searchParams.get("code_challenge_method")).toBe("S256");
@@ -111,6 +113,7 @@ test.describe("sign-in", () => {
 		await expect.poll(opened).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
 		const scopes = new URL(await opened()).searchParams.get("scope")!.split(" ");
 		expect(scopes).not.toContain("streaming");
+		expect(scopes).not.toContain("user-read-email");
 		expect(scopes).toContain("user-modify-playback-state");
 		expect(await desktop.unknown()).toEqual([]);
 	});

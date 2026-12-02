@@ -23,6 +23,12 @@ const COPY: Record<ConsentFeature, { title: string; description: string; could: 
 			"Adding a song needs one more permission from Spotify: to add songs to playlists you own or collaborate on.",
 		could: "add songs to your playlists",
 	},
+	browser: {
+		title: "Allow Statsify to play in this browser",
+		description:
+			"Spotify's web player needs one more permission: your account's email address, which it checks and Statsify never reads.",
+		could: "play in this browser",
+	},
 };
 
 /**

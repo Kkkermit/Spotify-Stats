@@ -709,8 +709,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   secret.
 - **PKCE only, no client secret.** Never add a server, proxy or secret to the sign-in.
 - **Least-privilege scopes:** `SCOPES` in `spotify/auth.ts` asks only for what a feature uses
-  (no email, `streaming` only in the browser build). `playlist-modify-private` saves instant
-  playlists and adds to private and collaborative playlists, `playlist-modify-public` only adds
+  (`streaming` and `user-read-email` only in the browser build, because Spotify's Web Playback
+  SDK refuses a token without them; Statsify never reads the address).
+  `playlist-modify-private` saves instant playlists and adds to private and collaborative playlists, `playlist-modify-public` only adds
   songs to the user's own public playlists (Statsify never creates or publishes a public one),
   and `user-library-modify` likes and unlikes songs. Adding a scope needs a feature that uses it
   and the shared "sign in again" prompt for older sign-ins; `e2e/security.spec.ts` checks the

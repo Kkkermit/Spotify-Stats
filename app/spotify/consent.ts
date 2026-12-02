@@ -10,7 +10,7 @@ import { hasScope, useAuth } from "./auth";
 import { SpotifyError } from "./client";
 
 /** What the person was doing when a permission was missing; the dialog explains it in those words. */
-export type ConsentFeature = "playlists" | "like" | "add";
+export type ConsentFeature = "playlists" | "like" | "add" | "browser";
 
 export const useConsent = create<{ feature: ConsentFeature | null }>(() => ({ feature: null }));
 

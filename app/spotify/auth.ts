@@ -17,6 +17,9 @@ import { codeChallenge, randomString } from "./pkce";
  * Least privilege: only what a feature uses. No email (nothing shows it) and no saved podcast
  * positions (Spotify resumes those itself).
  */
+/** What the browser's own player (Web Playback SDK) needs on top of the other scopes. */
+export const WEB_PLAYER_SCOPES = ["streaming", "user-read-email"];
+
 const SCOPES = [
 	"user-read-private",
 	"user-top-read",
@@ -35,9 +38,10 @@ const SCOPES = [
 	"user-read-playback-state",
 	"user-modify-playback-state",
 	"user-read-currently-playing",
-	// Playing in the browser (Web Playback SDK). The desktop app can't (no DRM in its WebView),
-	// so it never asks for it.
-	...(IS_DESKTOP ? [] : ["streaming"]),
+	// Playing in the browser: Spotify's Web Playback SDK refuses a token without both (its guide
+	// lists streaming, user-read-email and user-read-private). Statsify never reads the address.
+	// The desktop app can't play in its WebView (no DRM), so it asks for neither.
+	...(IS_DESKTOP ? [] : WEB_PLAYER_SCOPES),
 ];
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";

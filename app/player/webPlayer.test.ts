@@ -8,6 +8,8 @@ vi.mock("../spotify/endpoints", async (original) => ({
 }));
 
 const api = await import("../spotify/endpoints");
+const { useAuth } = await import("../spotify/auth");
+const { useConsent } = await import("../spotify/consent");
 const { usePlayer } = await import("./store");
 const { startWebPlayer, stopWebPlayer } = await import("./webPlayer");
 
@@ -35,10 +37,25 @@ Object.assign(window, { Spotify: { Player: FakePlayer } });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("the in-app web player", () => {
+	const signIn = (scope: string) =>
+		useAuth.setState({ status: "signed-in", tokens: { accessToken: "a", refreshToken: "r", expiresAt: Date.now() + 3_600_000, scope } });
+
 	beforeEach(() => {
 		stopWebPlayer();
 		FakePlayer.made = [];
 		vi.clearAllMocks();
+		useConsent.setState({ feature: null });
+		signIn("streaming user-read-email user-read-private user-modify-playback-state");
+	});
+
+	it("asks to sign in again, and loads nothing, when the sign-in lacks the SDK's scopes", async () => {
+		// A sign-in from before the browser player needed the email scope.
+		signIn("streaming user-read-private user-modify-playback-state");
+		await startWebPlayer();
+		await flush();
+		expect(useConsent.getState().feature).toBe("browser");
+		expect(FakePlayer.made).toHaveLength(0);
+		expect(usePlayer.getState().webPlayerStatus).toBe("off");
 	});
 
 	it("becomes the playback device once the SDK is ready", async () => {

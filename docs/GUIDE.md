@@ -72,6 +72,10 @@ The browser version of Statsify can't start apps on your PC. It can play in the 
 Spotify's protected audio needs a browser component (Widevine) that Windows' app WebView doesn't
 include, which is why it starts the Spotify app instead.
 
+Spotify's web player checks one permission the rest of Statsify doesn't use: your account's email
+address (Statsify never reads it). If you signed in before Statsify asked for it, **Play in this
+browser** offers to sign in again first.
+
 ## All time
 
 Spotify's own charts stop at a year. **Top charts → All time** adds up your whole listening history

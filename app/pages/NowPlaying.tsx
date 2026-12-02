@@ -113,7 +113,9 @@ export default function NowPlaying() {
 							<Artwork key={track.id} images={track.album.images} size={448} priority alt={`${track.album.name} cover`} className="aspect-square w-full animate-pop rounded-2xl shadow-pop" />
 						</TiltCover>
 					</div>
-					<p className="eyebrow mt-8 flex items-center gap-2">
+					{/* Muted, not the eyebrow's subtle grey: the cover's shadow reaches this line, and on
+					    Light that takes subtle text under 4.5:1. */}
+					<p className="eyebrow mt-8 flex items-center gap-2 text-muted">
 						{state?.isPlaying ? <Equalizer /> : null}
 						{state?.isPlaying ? "Playing" : "Paused"}
 						{state?.context ? <span className="font-medium tracking-normal normal-case">· from {state.context.type}</span> : null}

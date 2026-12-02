@@ -121,6 +121,15 @@ test.describe("text over the album colours", () => {
 			expect(await contrastBehind(page, description)).toBeGreaterThanOrEqual(4.5);
 		});
 
+		test(`${theme}: the line under the Now Playing cover keeps its contrast over the cover's shadow`, async ({ page }) => {
+			await seedDemo(page, { theme, motion: "reduced" });
+			await page.goto("/now-playing");
+			await expect(page.locator("#main h1")).toBeVisible();
+			await page.waitForTimeout(400);
+			const status = page.locator("#main section p.eyebrow").first();
+			expect(await contrastBehind(page, status)).toBeGreaterThanOrEqual(4.5);
+		});
+
 		test(`${theme}: the full-screen player's text keeps its contrast over its waves`, async ({ page }) => {
 			await seedDemo(page, { theme, motion: "reduced" });
 			await page.goto("/");

@@ -65,9 +65,9 @@ function TrackTitle({ track, playing, compact }: { track: Track; playing: boolea
 	return (
 		<div className="min-w-0">
 			<p className="eyebrow">{playing ? "Now playing" : "Paused"}</p>
-			<h2 className={cn("font-extrabold tracking-tight text-balance", compact ? "mt-2 text-[clamp(1.5rem,2.6vw,2.9rem)] leading-[1.08]" : "mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04]")}>{track.name}</h2>
-			<p className={cn("font-semibold text-muted", compact ? "mt-2 text-[clamp(1rem,1.4vw,1.35rem)]" : "mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)]")}>{artists}</p>
-			<p className="mt-1 text-subtle">
+			<h2 className={cn("font-extrabold tracking-tight text-balance [overflow-wrap:anywhere]", compact ? "mt-2 text-[clamp(1.5rem,2.6vw,2.9rem)] leading-[1.08]" : "mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04]")}>{track.name}</h2>
+			<p className={cn("font-semibold text-muted [overflow-wrap:anywhere]", compact ? "mt-2 text-[clamp(1rem,1.4vw,1.35rem)]" : "mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)]")}>{artists}</p>
+			<p className="mt-1 text-subtle [overflow-wrap:anywhere]">
 				{track.album.name}
 				{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
 			</p>

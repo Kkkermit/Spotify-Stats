@@ -106,10 +106,12 @@ export default function Search() {
 						{local.playlists.length ? (
 							<ul className="mb-6 flex flex-wrap gap-2">
 								{local.playlists.slice(0, 12).map((p) => (
-									<li key={p.id}>
-										<Link to={`/playlist/${p.id}`} className="flex items-center gap-2 rounded-full border border-line-strong py-1 pr-4 pl-1 text-sm font-semibold transition-colors hover:border-fg hover:bg-surface-2">
+									// A name too long for the row (one long word, even) is cut with an ellipsis
+									// rather than pushing the page sideways.
+									<li key={p.id} className="max-w-full min-w-0">
+										<Link to={`/playlist/${p.id}`} className="flex max-w-full items-center gap-2 rounded-full border border-line-strong py-1 pr-4 pl-1 text-sm font-semibold transition-colors hover:border-fg hover:bg-surface-2">
 											<Artwork images={p.images} size={28} className="size-7 rounded-full" />
-											{p.name}
+											<span className="truncate">{p.name}</span>
 										</Link>
 									</li>
 								))}

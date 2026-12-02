@@ -146,3 +146,24 @@ test("the playlist's sort order toggle names itself in its tip and says whether 
 	await toggle.hover();
 	await expect(tip).toHaveText(/Sort descending.*on/);
 });
+
+test("a name that is one very long word never pushes past the screen", async ({ page }) => {
+	// The fifth playlist and the fifth song in the queue are named with 400 letters and no space.
+	await mockSpotify(page, { hostile: true, playlistSizes: [25, 3, 3, 3, 3] });
+	await page.goto("/search?q=Playlist");
+	await expect(page.getByRole("link", { name: /^A{400} Playlist$/ }).first()).toBeVisible();
+	const overflow = await page.evaluate(() => {
+		const main = document.getElementById("main")!;
+		return main.scrollWidth - main.clientWidth;
+	});
+	expect(overflow).toBeLessThanOrEqual(1);
+
+	const player = page.getByRole("region", { name: "Player" });
+	for (let i = 0; i < 4; i++) await player.getByRole("button", { name: "Next", exact: true }).click();
+	await expect(player.getByRole("link", { name: /^A{400} Track/ })).toBeVisible();
+	await page.locator("body").press("f");
+	const title = page.getByRole("dialog").getByRole("heading", { level: 2, name: /^A{400} Track/ });
+	await expect(title).toBeVisible();
+	const box = (await title.boundingBox())!;
+	expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

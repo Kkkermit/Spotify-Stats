@@ -4,7 +4,7 @@
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 
 const TRAY_ID: &str = "main";
 
@@ -78,7 +78,7 @@ fn clip_tooltip(text: &str) -> String {
 
 /// Show the current track in the tray tooltip.
 #[tauri::command]
-pub fn set_tray_tooltip(app: AppHandle, text: String) {
+pub fn set_tray_tooltip<R: Runtime>(app: AppHandle<R>, text: String) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(clip_tooltip(&text)));
     }

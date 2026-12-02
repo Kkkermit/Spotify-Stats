@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 const DONE_PAGE: &str = include_str!("../assets/oauth-done.html");
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -207,7 +207,7 @@ fn retarget(active: &Option<Listener>, expected_state: &str) -> Option<u16> {
     Some(listener.port)
 }
 
-fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, String> {
+fn listen<R: Runtime>(app: AppHandle<R>, port: u16, expected_state: String) -> Result<u16, String> {
     let state = app.state::<OAuthState>();
     // Held until the new listener is registered, so two quick sign-ins can't both bind.
     let mut guard = state
@@ -262,8 +262,8 @@ fn listen(app: AppHandle, port: u16, expected_state: String) -> Result<u16, Stri
 /// Start listening for the OAuth redirect for `expected_state`. Returns the port in use.
 /// Runs on a worker thread: binding may wait briefly for a just-cancelled listener.
 #[tauri::command]
-pub async fn oauth_listen(
-    app: AppHandle,
+pub async fn oauth_listen<R: Runtime>(
+    app: AppHandle<R>,
     port: u16,
     expected_state: String,
 ) -> Result<u16, String> {

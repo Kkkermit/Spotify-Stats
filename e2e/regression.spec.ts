@@ -149,6 +149,29 @@ test("two tabs: a sign-in as someone else in one closes the other's song details
 	await expect(b.getByRole("heading", { level: 1, name: "Streams" })).toBeVisible();
 });
 
+test("two tabs: a playlist being saved from one account's stats isn't made in the account that signs in meanwhile", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	await mockSpotify(a);
+	const log = await mockSpotify(b, { scope: "user-top-read playlist-modify-private" });
+	let slow = false;
+	await b.route("https://api.spotify.com/v1/me", async (route) => {
+		if (slow) await pause(1_500);
+		return route.fallback();
+	});
+	await b.goto("/streams?range=24h");
+	const group = b.getByRole("group", { name: "Top songs as a playlist" });
+	await expect(group).toBeVisible({ timeout: 20_000 });
+	slow = true;
+	await group.getByRole("button", { name: /^Save to Spotify/ }).click();
+	await a.goto("/setup");
+	await a.evaluate(() =>
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "other", refreshToken: "other-r", expiresAt: Date.now() + 3_600_000, scope: "", login: "someone-else" })),
+	);
+	await pause(2_500);
+	expect(log.created).toEqual([]);
+});
+
 test("Alt + arrow on a playlist inside a pinned folder doesn't move the folder", async ({ page }) => {
 	await seedDemo(page);
 	await page.goto("/library");

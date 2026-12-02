@@ -218,7 +218,7 @@ export function Rankings({
 					{kind === "track" ? (
 						<div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
 							<p className="text-sm text-muted">
-								The first {Math.min(rows.length, 50)} in this order, as a playlist
+								{rows.length === 1 ? "This song as a playlist" : `The first ${Math.min(rows.length, 50)} in this order, as a playlist`}
 							</p>
 							<InstantPlaylist
 								title={PLAYLIST_TITLE[sort]}

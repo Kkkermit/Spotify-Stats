@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { errorMessage } from "../../lib/errors";
 import { toast } from "../../lib/notify";
 import { usePlayer } from "../../player/store";
-import { PLAYLIST_SCOPE } from "../../spotify/auth";
+import { currentSession, PLAYLIST_SCOPE } from "../../spotify/auth";
 import { askConsent, ensureScopes, isMissingScope } from "../../spotify/consent";
 import * as api from "../../spotify/endpoints";
 import { queryClient } from "../../spotify/queries";
@@ -49,13 +49,21 @@ export function InstantPlaylist({ title, playlistName, uris }: { title: string; 
 		if (!ensureScopes([PLAYLIST_SCOPE], "playlists")) return;
 		setSaving(key, true);
 		let created: { id: string; name: string } | null = null;
+		// The songs come from this session's history: if another account signs in meanwhile (in
+		// another tab), stop rather than make the playlist in that account.
+		const session = currentSession();
+		const stale = () => currentSession() !== session;
 		try {
 			const me = await api.getMe();
+			if (stale()) return;
 			created = await api.createPlaylist(playlistName, "Made with Statsify from your listening history.", me.id);
+			if (stale()) return;
 			await api.addPlaylistItems(created.id, tracks);
+			if (stale()) return;
 			const { id, name } = created;
 			toast(`Saved “${name}” to your Spotify`, { tone: "success", description: `${tracks.length} ${tracks.length === 1 ? "song" : "songs"}, private`, action: { label: "Open", run: () => navigate(`/playlist/${id}`) } });
 		} catch (err) {
+			if (stale()) return;
 			if (isMissingScope(err)) askConsent("playlists");
 			else {
 				const { title: problem, detail } = errorMessage(err);
@@ -68,7 +76,7 @@ export function InstantPlaylist({ title, playlistName, uris }: { title: string; 
 			}
 		} finally {
 			setSaving(key, false);
-			if (created) void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "playlists" });
+			if (created && !stale()) void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "playlists" });
 		}
 	};
 

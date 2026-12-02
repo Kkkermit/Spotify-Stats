@@ -53,6 +53,7 @@ To turn this off: **Settings → Stats & playback → Start Spotify in the backg
 | "No active Spotify device" | Background start is off, or this isn't the desktop app. Open Spotify, or use **Devices** to pick a phone or speaker. |
 | "Playback control needs Spotify Premium" | Spotify only lets Premium accounts be controlled by other apps. |
 | Music plays on the wrong device | Use the **Devices** button to move it. Statsify picks this PC first when it has to choose. |
+| A device is greyed out: "can't be controlled from here" | Spotify doesn't let other apps control some devices (some TVs, cars and speakers). Start the music on it from Spotify itself, or pick another device. |
 
 Notes:
 
@@ -118,7 +119,7 @@ can't read your account's data in it.
 elements, console, network and performance. In a browser, use the browser's own developer tools.
 
 Right-clicking in a text field keeps the normal menu (cut, copy, paste), and Shift + right-click
-always shows it.
+always shows it. The menu works inside open dialogs too (the shortcuts list, the developer log).
 
 ## Full screen
 
@@ -231,10 +232,10 @@ goes to it. Statsify only ever creates private playlists.
   follows straight away.
 - **Add to a playlist:** **Add to playlist** next to the heart on **Now playing**, or **⋯ → Add to
   playlist…** on any song. Pick one of your playlists (yours and collaborative ones: Spotify
-  doesn't let anyone add to other people's), type in the box to filter a long list, or choose
-  **New playlist** to make a private one that starts with the song. **Open** in the message goes
-  to the playlist. If Statsify has already loaded that playlist and the song is in it, it asks
-  before adding it a second time.
+  doesn't let anyone add to other people's), type to filter a long list (the cursor starts in the
+  box), or choose **New playlist** to make a private one that starts with the song. **Open** in the
+  message goes to the playlist. If Statsify has already loaded that playlist and the song is in it,
+  it asks before adding it a second time.
 
 Statsify only adds: it never removes or reorders songs in your playlists, and never deletes one.
 
@@ -281,7 +282,16 @@ you signed in, so nothing is left behind that you think is gone.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
   podcasts and audiobooks per show. Import the export on the **Import history** page. You can
   import Account data now and the extended streaming history when it arrives: plays in both are
-  counted once and keep the extended history's details (album, device, skips).
+  counted once and keep the extended history's details (album, device, skips). Importing waits
+  until Spotify has said which account you're signed in to (the history is kept per account); the
+  page says so while it checks, and offers **Try again** if Spotify can't be reached.
+- **Charts:** most charts have a **Table** button with the same numbers. Hover a chart, or reach it
+  with <kbd>Tab</kbd> and use <kbd>←</kbd> / <kbd>→</kbd> (<kbd>Home</kbd> / <kbd>End</kbd> for the
+  ends), to read each value; the heatmap and calendar also take <kbd>↑</kbd> / <kbd>↓</kbd>, and
+  <kbd>Enter</kbd> on a calendar day opens its plays on **Streams**. On a phone the calendar opens
+  on its latest weeks; swipe it for earlier ones.
+- **Song lists:** select a song's number (or double-click its row) to play it; its **⋯** menu has
+  the rest. On a phone-wide screen the lists leave out each song's length, so its title has room.
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
   late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
   default for every song is in **Settings → Lyrics → Default timing**.
@@ -290,7 +300,9 @@ you signed in, so nothing is left behind that you think is gone.
 - **Keyboard shortcuts:** press <kbd>?</kbd> for the full list. If you use speech input, or keys
   set things off by accident, turn off **Settings → Keyboard → Single-key shortcuts**: Space,
   letters, <kbd>/</kbd>, <kbd>?</kbd> and <kbd>[</kbd> then do nothing, while <kbd>Shift</kbd>
-  <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working.
+  <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working. The
+  list (the keyboard button in the top bar, or **Keyboard shortcuts** in the right-click menu)
+  then says **Off** next to the ones that don't.
 - **Tooltips:** rest the pointer on a button (or reach it with <kbd>Tab</kbd>) to see what it
   does, its state (**Repeat: all**, **Lyrics: on**) and its keyboard shortcut as keys:
   <kbd>Shift</kbd> <kbd>→</kbd> on Next, <kbd>G</kbd> then <kbd>I</kbd> on Insights in the sidebar.

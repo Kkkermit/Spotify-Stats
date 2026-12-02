@@ -81,3 +81,18 @@ describe("tooltips in a dialog", () => {
 		expect(dialog).not.toContainElement(tip);
 	});
 });
+
+describe("data-autofocus", () => {
+	it("puts focus on the marked field as the dialog opens, not on Close", () => {
+		function Page({ open }: { open: boolean }) {
+			return (
+				<Dialog open={open} onClose={() => undefined} title="New folder">
+					<input aria-label="Folder name" data-autofocus />
+				</Dialog>
+			);
+		}
+		const { rerender } = render(<Page open={false} />);
+		rerender(<Page open />);
+		expect(screen.getByRole("textbox", { name: "Folder name" })).toHaveFocus();
+	});
+});

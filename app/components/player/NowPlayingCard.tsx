@@ -45,20 +45,22 @@ export function NowPlayingCard({ fallbackTracks }: { fallbackTracks?: Track[] })
 						<Artwork images={track.album.images} size={144} priority className="size-36 shadow-pop" />
 					</TiltCover>
 				</Link>
-				<div className="min-w-0 flex-1">
-					<p className="eyebrow flex items-center gap-2">
+				{/* Centred under the centred cover on a phone, like the Now Playing page; beside it, from the left. */}
+				<div className="min-w-0 flex-1 text-center sm:text-left">
+					<p className="eyebrow flex items-center justify-center gap-2 sm:justify-start">
 						{state?.isPlaying ? <Equalizer /> : null}
 						{state?.isPlaying ? "Now playing" : "Paused"}
 						{state?.device ? <span className="font-medium tracking-normal normal-case">· on {state.device.name}</span> : null}
 					</p>
-					<div className="mt-2 flex min-w-0 items-center gap-2">
+					<div className="mt-2 flex min-w-0 items-center justify-center gap-2 sm:justify-start">
 						<h2 className="min-w-0 truncate text-2xl font-extrabold tracking-tight sm:text-3xl">{track.name}</h2>
 						<LikeButton track={track} size="md" />
 					</div>
 					<p className="mt-1 truncate text-muted">
 						<ArtistLinks track={track} /> · <span>{track.album.name}</span>
 					</p>
-					<div className="mt-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-6">
+					{/* Beside the cover the controls start where the text does; under it (a phone) they're centred with it. */}
+					<div className="mt-4 flex flex-col gap-2 sm:items-start lg:flex-row lg:items-center lg:gap-6">
 						<TransportControls />
 						<ProgressBar className="lg:max-w-md" />
 					</div>

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronRight, Folder as FolderIcon, ListMusic, MoreHorizontal, PinOff } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
@@ -20,6 +20,19 @@ function readOpen(): string[] {
 	} catch {
 		return [];
 	}
+}
+
+/**
+ * A sidebar row's name: read out always, shown only in the expanded sidebar, and cut short with an
+ * ellipsis there. An inner box does the cutting: `truncate` next to `lg:not-sr-only` loses to it
+ * (it restores normal wrapping), and a long name would then wrap out of its row.
+ */
+export function SideLabel({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
+	return (
+		<span className={cn("sr-only", !collapsed && "lg:not-sr-only lg:min-w-0 lg:flex-1")}>
+			<span className="block truncate">{children}</span>
+		</span>
+	);
 }
 
 function Thumb({ label, className }: { label?: PlaylistLabel; className?: string }) {
@@ -81,7 +94,7 @@ function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: strin
 			}
 		>
 			<Thumb label={label} className={nested ? "lg:size-5" : undefined} />
-			<span className={cn("sr-only truncate", !collapsed && "lg:not-sr-only")}>{name}</span>
+			<SideLabel collapsed={collapsed}>{name}</SideLabel>
 		</NavLink>
 	);
 }
@@ -126,7 +139,7 @@ function FolderRow({
 					<span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
 						<FolderIcon className="size-3.5" />
 					</span>
-					<span className={cn("sr-only truncate", !collapsed && "lg:not-sr-only")}>{folder.name}</span>
+					<SideLabel collapsed={collapsed}>{folder.name}</SideLabel>
 				</Link>
 				{folder.playlists.length ? (
 					<button

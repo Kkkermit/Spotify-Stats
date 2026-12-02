@@ -3,6 +3,7 @@ import { Children, useLayoutEffect, useRef, useState, type ReactNode, type RefOb
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import type { SpotifyImage } from "../../spotify/types";
+import { Skeleton } from "../ui/Feedback";
 import { Artwork } from "./Artwork";
 import { TILT_LIMITS, usePointerTilt } from "./tilt";
 import { TiltSurface } from "./TiltCover";
@@ -90,6 +91,28 @@ export function CardGrid({ children, dense }: { children: ReactNode; dense?: boo
 	);
 }
 
+/**
+ * Cards on their way, in the same grid as the cards (columns, gaps, padding, title and subtitle
+ * lines), so nothing jumps when they arrive.
+ */
+export function CardGridSkeleton({ count = 12, round, dense }: { count?: number; round?: boolean; dense?: boolean }) {
+	return (
+		<div role="status" aria-label="Loading">
+			<CardGrid dense={dense}>
+				{Array.from({ length: count }, (_, i) => (
+					<div key={i} className="p-3">
+						<Skeleton className={cn("aspect-square w-full", round ? "rounded-full" : "rounded-xl")} />
+						<div className="mt-3 px-1">
+							<Skeleton className="my-1 h-4 w-3/4" />
+							<Skeleton className="mt-1.5 mb-0.5 h-3.5 w-1/2" />
+						</div>
+					</div>
+				))}
+			</CardGrid>
+		</div>
+	);
+}
+
 /** How many columns a CSS grid has right now (auto-fill counts empty ones too), or null when it isn't a grid. */
 function useGridColumns(ref: RefObject<HTMLElement | null>): number | null {
 	const [columns, setColumns] = useState<number | null>(null);
@@ -118,11 +141,14 @@ export function Shelf({ children, label }: { children: ReactNode; label: string 
 	const columns = useGridColumns(ref);
 	const items = Children.toArray(children);
 	return (
+		// Scroll padding as wide as the gutter: snapping lines the first card up with the page's
+		// edge. Without it the row snapped 16 px on loading, the first card against the screen's
+		// edge, and the scroll closed any menu open at the time.
 		<div
 			ref={ref}
 			role="list"
 			aria-label={label}
-			className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto"
+			className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto"
 		>
 			{columns ? items.slice(0, columns) : items}
 		</div>

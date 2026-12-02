@@ -1,5 +1,5 @@
 import { CalendarDays as CalendarIcon } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
 import { dayStart, localDay, type CalendarDays, type HeatmapDetail } from "../../analytics/history";
 import { toDateInput } from "../../analytics/streams";
@@ -118,6 +118,13 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 		const avg = weekdayCount[r] > 1 ? `, about ${formatListening(v / weekdayCount[r])} a week` : "";
 		return `${WEEKDAYS[r]}, ${hourRange(c)}: ${formatListening(v)}, ${pluralize(plays[r][c], "play")}${avg}`;
 	};
+	// On a phone the grid scrolls sideways: keep the cell the arrow keys reach in view.
+	const region = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const el = region.current;
+		if (active && el?.contains(document.activeElement))
+			el.querySelector(`[data-cell="${active.r}-${active.c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [active]);
 	const onKey = (e: KeyboardEvent) => {
 		const next = moveCell(e, active?.r ?? stats.peak.r, active?.c ?? stats.peak.c, 7, 24);
 		if (!next) return;
@@ -128,6 +135,7 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 	return (
 		<div>
 			<div
+				ref={region}
 				role="region"
 				aria-label={`${label}. Use the arrow keys to read each hour.`}
 				tabIndex={0}
@@ -181,6 +189,7 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 									<div
 										key={c}
 										data-tip={describe(r, c).replace(": ", "\n")}
+										data-cell={`${r}-${c}`}
 										onPointerEnter={() => setActive({ r, c })}
 										className={cn(
 											"aspect-square rounded-[4px] transition-transform duration-150",
@@ -222,7 +231,7 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 				<p aria-live="polite" className="min-h-10 text-sm text-muted tabular-nums">
 					{active ? (
 						<>
-							<span className="font-semibold text-fg">
+							<span className="font-semibold whitespace-nowrap text-fg">
 								{WEEKDAYS[active.r]}, {hourRange(active.c)}
 							</span>
 							<br />
@@ -239,13 +248,14 @@ export function WeekHeatmap({ detail, label }: { detail: HeatmapDetail; label: s
 						</>
 					) : (
 						<>
+							{/* Hours and dates never break across lines: "7 PM–" then "8 PM" reads as two things. */}
 							Busiest hour:{" "}
-							<span className="font-semibold text-fg">
+							<span className="font-semibold whitespace-nowrap text-fg">
 								{WEEKDAYS[stats.peak.r]}s, {hourRange(stats.peak.c)}
 							</span>
 							<br />
 							Busiest day: <span className="font-semibold text-fg">{WEEKDAYS[stats.busiestDay]}</span> · busiest time of
-							day: <span className="font-semibold text-fg">{hourRange(stats.busiestHour)}</span>
+							day: <span className="font-semibold whitespace-nowrap text-fg">{hourRange(stats.busiestHour)}</span>
 						</>
 					)}
 				</p>
@@ -346,6 +356,18 @@ export function CalendarHeatmap({ days, label, now }: { days: CalendarDays; labe
 
 	const [focus, setFocus] = useState<number | null>(null);
 	const today = localDay(now);
+	// Where the calendar is wider than the screen (phones), the latest weeks are the ones to see
+	// first: start the latest year scrolled to its end, not on January.
+	const scroller = useRef<HTMLDivElement>(null);
+	const latest = year === null || year === years[0];
+	useLayoutEffect(() => {
+		const el = scroller.current;
+		if (el) el.scrollLeft = latest ? el.scrollWidth : 0;
+		}, [latest, view.weeks]);
+		// ...and keep the day the arrow keys reach in view.
+		useEffect(() => {
+		if (focus !== null) scroller.current?.querySelector(`[data-day="${focus}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		}, [focus]);
 	const dayText = (d: number) =>
 		formatDate(dayStart(d), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 	const describe = (d: number) => {
@@ -393,10 +415,10 @@ export function CalendarHeatmap({ days, label, now }: { days: CalendarDays; labe
 						<>
 							{" "}
 							· best day{" "}
-							<span className="font-semibold text-fg">
+							<span className="font-semibold whitespace-nowrap text-fg">
 								{formatDate(dayStart(view.best), { day: "numeric", month: "short", year: "numeric" })}
 							</span>{" "}
-							({formatListening(days.ms[view.best - days.firstDay])})
+							<span className="whitespace-nowrap">({formatListening(days.ms[view.best - days.firstDay])})</span>
 						</>
 					) : null}
 				</p>
@@ -428,6 +450,7 @@ export function CalendarHeatmap({ days, label, now }: { days: CalendarDays; labe
 				) : null}
 			</div>
 			<div
+				ref={scroller}
 				role="region"
 				aria-label={`${label}. Use the arrow keys to move between days and Enter to see a day's plays.`}
 				tabIndex={0}
@@ -468,6 +491,7 @@ export function CalendarHeatmap({ days, label, now }: { days: CalendarDays; labe
 										tabIndex={-1}
 										key={col}
 										data-tip={describe(d)}
+										data-day={d}
 										onClick={() => openDay(d)}
 										className={cn(
 											"aspect-square w-full rounded-[3px] transition-transform duration-150 hover:z-10 hover:scale-[1.25]",

@@ -29,7 +29,11 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 		next[i] = Math.min(255, Math.max(0, n)) / 255;
 		onChange(rgbToHex(next));
 	};
-	const field = "h-9 rounded-lg border border-line bg-surface-1 px-2.5 text-sm tabular-nums text-fg focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent-text";
+	// Text fields show focus with a strong border, like every other field in the app. (An outline
+	// after `focus:outline-none` would never show: that sets the outline style to none for it too.)
+	const field = "h-9 rounded-lg border border-line bg-surface px-2.5 text-sm tabular-nums text-fg focus:border-fg focus:outline-none aria-invalid:border-danger";
+	// A character no colour code has, or too many: said at once rather than ignored on blur.
+	const hexInvalid = hexDraft !== null && !/^#?[0-9a-f]{0,6}$/i.test(hexDraft.trim());
 
 	return (
 		<div className="mt-4 grid gap-4 rounded-xl border border-line bg-[var(--card-2)] p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
@@ -37,7 +41,7 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 				<Pipette aria-hidden className="size-5 opacity-0 drop-shadow transition-opacity group-hover:opacity-90" style={{ color: l > 0.6 ? "#0a0a0a" : "#ffffff" }} />
 				<input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Colour picker" className="absolute inset-0 size-full cursor-pointer opacity-0" />
 			</label>
-			<div className="min-w-0 space-y-3">
+			<div className="@container min-w-0 space-y-3">
 				<div>
 					<div className="mb-1.5 flex items-baseline justify-between text-sm">
 						<label htmlFor="accent-hue" className="font-medium">
@@ -47,13 +51,16 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 					</div>
 					<input id="accent-hue" type="range" min={0} max={359} step={1} value={Math.round(h)} onChange={(e) => setHue(Number(e.target.value))} className="hue-range w-full" aria-valuetext={`${Math.round(h)} degrees`} />
 				</div>
-				<div className="grid max-w-sm grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] items-end gap-2">
-					<label className="grid gap-1 text-xs font-medium text-muted">
+				{/* Hex on a row of its own where four fields would cut "255" short (a 320 px phone). */}
+				<div className="grid max-w-sm grid-cols-3 items-end gap-2 @3xs:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
+					<label className="col-span-3 grid gap-1 text-xs font-medium text-muted @3xs:col-span-1">
 						Hex
 						<input
 							value={hexDraft ?? value}
 							maxLength={7}
 							spellCheck={false}
+							aria-invalid={hexInvalid || undefined}
+							aria-describedby={hexInvalid ? "accent-hex-error" : undefined}
 							onChange={(e) => {
 								setHexDraft(e.target.value);
 								const hex = normalizeHex(e.target.value);
@@ -70,6 +77,11 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 						</label>
 					))}
 				</div>
+				{hexInvalid ? (
+					<p id="accent-hex-error" className="text-xs text-danger">
+						A hex colour is # and six of <span className="whitespace-nowrap">0–9</span> and <span className="whitespace-nowrap">A–F</span>, like #7ED957.
+					</p>
+				) : null}
 			</div>
 		</div>
 	);

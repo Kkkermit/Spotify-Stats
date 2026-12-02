@@ -275,6 +275,23 @@ DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery,
 `null` and the UI explains why). Heavy views compute in deferred renders and mark themselves
 `aria-busy` meanwhile.
 
+The pages that show the history (Streams, All time, Insights, Import) ask `useHistoryPhase()`
+(`components/history/`) whether it is open yet: it is kept per account, so it opens once Spotify
+has said who is signed in, and when that request fails they show the error with a retry rather
+than loading for ever. Until it has opened nothing claims there is no history (no "import your
+history" yet). While it loads they show `HistorySkeleton`: the stat tiles and first chart they
+open with.
+
+**Charts** (`components/charts/`): `ChartFrame` is the card with the "Table" twin; `AreaChart`,
+`ColumnChart`, `BarList`, `SplitBar`, `Meter` and the heatmaps (`Heatmaps.tsx`) draw in the theme's
+chart and heat tokens. The area and column charts take focus and follow the arrow keys, and say
+what they pick through `ChartStatus`, a live region beside the chart (an image's contents are never
+read out). A column chart labels only as many columns as fit on one line each (`labelStep` in
+`scale.ts`); axes over months label them `Oct ’23` (`monthTick`), because `Oct 23` is how a day
+axis reads. `BarList` measures bars against the longest (`max` to set another scale) and takes
+`ranked={false}` for lists that aren't rankings. The heatmaps keep the cell the arrow keys reach
+in view, and the calendar opens on its latest weeks where it scrolls sideways.
+
 ### Player
 
 - `player/store.ts` is the remote control: playback state, devices, queue and the actions (play,
@@ -339,7 +356,7 @@ is the theme's neutral canvas at the chosen transparency with the waves mixed in
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
 neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit
 crests are far brighter than the canvas, so it keeps its contrast through veils measured in pixels
-(`backgrounds.spec.ts`): the canvas keeps 45 % over the backdrop, the full-screen player has
+(`backgrounds.spec.ts`): the canvas keeps 55 % over the backdrop (the waves start from a random phase, so it holds for the brightest crests of any), the full-screen player has
 `.immersive-veil`, and subtle text takes the muted colour on both, and on see-through glass, whose
 tint and the window's material lighten it (`index.css`); a new view on the
 waves needs the same. A see-through window is the same glass
@@ -488,7 +505,9 @@ start-up.
 Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
 `previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
 focuses the running app (single-instance plugin), and window size and position are remembered.
-The window is frameless and transparent; `TitleBar` draws the controls and drag region.
+The window is frameless and transparent; `TitleBar` draws the controls and drag region (its
+buttons touch the window's edges, so their focus rings are drawn inside them; Close takes Windows'
+caption red, `--caption-close`, under the pointer or focus).
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
@@ -579,12 +598,26 @@ The code works around these; don't "fix" code that looks odd without checking th
   in components; add or reuse a token in `styles/index.css` (and, for accent-derived colours,
   `settings/accent.ts`) so every theme and accent keeps its contrast.
 - Shared component classes live in `styles/index.css` (`card`, `chrome`, `eyebrow`, `num`,
-  `skeleton`, ...); `cn()` merges class names.
+  `skeleton`, ...); `cn()` joins class names (clsx) but **doesn't merge Tailwind classes**: of two
+  classes for the same property (`h-11` from a size, `h-12` passed in), the one the stylesheet
+  lists last wins, whatever their order in `className`. A `className` can add to a primitive, not
+  change what it already sets: give the override `!` (`!h-12`), use the primitive's own option
+  (`Menu`'s `plain`), or make the alternatives exclusive (`open ? "text-fg" : "text-muted"`).
+  Likewise `focus-visible:outline-*` after `focus:outline-none` draws nothing (that sets the
+  outline style to none): text fields show focus with `focus:border-fg`.
 - Layouts must work from 320 px phones to 4K, with no horizontal page scroll (the page or
   `<main>`, which is the scroll container); the e2e tests check this. Use container-friendly
-  layouts and the `xs`/`3xl` breakpoints when needed. A grid that gains columns at a breakpoint
+  layouts and the `xs`/`3xl` breakpoints when needed. A component whose layout depends on its own
+  room rather than the window's (the sidebar and page padding take a different share at each size)
+  uses a container query: `@container` on it, `@3xl:`-style variants inside (the rankings' columns,
+  song rows). A grid that gains columns at a breakpoint
   starts from `grid-cols-1`: an implicit column grows to fit unwrappable content (a long name, a
-  row of buttons) and pushes the page sideways on phones.
+  row of buttons) and pushes the page sideways on phones. Short windows count too: the `short:`
+  variant (480 px high or less: a phone on its side, 200 % zoom) slims the shell's bars to 48 px,
+  and sheets and menus never grow past the window (they scroll inside).
+- The top bar shares the page's gutters and maximum width (`Page` in `ui/Layout.tsx`), and both it
+  and `<main>` keep a scrollbar's room (`scrollbar-gutter: stable`), so its controls line up with
+  the page's edges at every width; keep them in step.
 - Rows that scroll sideways with a hidden scrollbar (segmented controls, chip rows) use
   `useScrollMore` (`lib/hooks.ts`): it fades the edge that hides more and keeps the chosen
   option in view.
@@ -622,8 +655,12 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   hovered or focused, and sit in one polite live region (no live roles of their own).
 - **Modal dialogs** (`ui/Dialog.tsx`, the only way to open one) sit in the browser's top layer and
   make the rest of the page inert: app-wide layers draw inside the open dialog meanwhile (toasts
-  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog). Use
-  the same for any new layer; a portal to `document.body` would be hidden under the dialog.
+  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog, the
+  right-click menu). Use the same for any new layer; a portal to `document.body` would be hidden
+  under the dialog. A dialog's buttons go in `DialogActions` (they wrap on a 320 px phone, with
+  the same space above them in every dialog); a field that should have focus when its dialog
+  opens takes `data-autofocus` (React's `autoFocus` runs before the dialog opens, and opening
+  focuses Close).
 - **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
   `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
   only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it
@@ -639,7 +676,10 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
 ### Loading, empty and error states
 
 Every data view handles all three, using `components/ui/Feedback.tsx`: `Skeleton*` or `Spinner`
-while loading, `EmptyState` (what's missing and what to do: import history, play something...)
+while loading (song lists and card grids use `TrackListSkeleton` and `CardGridSkeleton` from
+`components/media/`, stat tiles and chart cards `StatTileSkeleton` and `ChartFrameSkeleton` from
+`components/charts/`, the same rows, grid and cards as what arrives, so nothing jumps; a page heading still
+waiting for its name says what's coming to screen readers), `EmptyState` (what's missing and what to do: import history, play something...)
 and `ErrorState` (friendly title and explanation from `lib/errors.ts`, a Retry button). Toasts
 (`lib/notify.ts`) for transient results; error toasts link to the developer log. Features Spotify
 no longer provides say so instead of showing zeros.
@@ -728,6 +768,21 @@ modules that need context are welcome.
   - `ux.spec.ts`: what people notice in use: choices and new pins kept in view, whole values
     rather than clipped ones, loading states that don't claim "nothing", the import nudge while
     only synced plays exist, and the import summary's wording.
+  - `music.spec.ts`: the music pages and the player as people see them: song titles given room
+    on a phone, loading shapes where songs and covers arrive, the Now Playing song in view on a
+    laptop, section buttons under their title on a phone, very long names, disabled sliders, and
+    headers that read evenly.
+  - `stats.spec.ts`: the stats and history pages at the sizes and in the states where their layout
+    gave way: names and figures given room on tablets and 320 px phones (rankings, every play, the
+    saved log, the detail sheet), chart labels on one line, month axes, the calendar on a phone,
+    the top lists' grid, the import figures, and loading, failing and empty states that say what
+    is happening (the listening clock, offline history pages, Insights before the history opens,
+    Top genres), shaped like what arrives.
+  - `shell.spec.ts`: the app shell, the pages outside it and shared overlays as laid out: the
+    More sheet and menus on short screens, the top bar against the page's edges up to 2560 px,
+    slimmer bars at 384 px high, long pin names, Settings rows spaced alike, field errors and
+    focus, dialog buttons on a 320 px phone, the right-click menu over dialogs, toasts, the
+    sign-in wait taking focus, and the desktop title bar's focus rings and Close.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).
@@ -747,13 +802,21 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     failure, e2e screenshots (`e2e-failures`). Also callable (`workflow_call`).
   - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code changes;
     also callable. Pre-release versions skip the MSI (WiX accepts numeric versions only).
-  - `release.yml`: on `v*.*.*` tags, checks the version (`scripts/set-version.mjs --check`, and
-    that a full release is on `main`), calls `ci.yml` and `desktop.yml`, packages the files with
-    `SHA256SUMS.txt` and drafts a GitHub Release with generated notes. Changes to it run a dry run.
+  - `release-on-main.yml`: on every push to `main`, reads the version from `package.json` and,
+    when `v<version>` has no tag yet, calls `release.yml` for that commit; otherwise it stops
+    there. Releasing is setting the version (`npm run version:set`) and merging it.
+  - `release.yml`: called by `release-on-main.yml`, or on a pushed `v*.*.*` tag. It checks the
+    version (`scripts/set-version.mjs --check`, and that a full release is on `main`), calls
+    `ci.yml` and `desktop.yml`, packages the files with `SHA256SUMS.txt` and publishes a GitHub
+    Release with generated notes, creating the tag on the commit when it doesn't exist. The
+    "release tags" ruleset must let GitHub Actions create `v*` tags for that (RELEASING.md,
+    One-time set-up); otherwise the release is left as a draft for an admin to publish. Changes
+    to it run a dry run.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
-    release notes group by those labels (`.github/release.yml`). Uses `pull_request_target`, so it
-    must never check out or run the pull request's code.
+    release notes group by those labels (`.github/release.yml`). Runs on `pull_request` (GitHub
+    blocks `pull_request_target` on public repositories by default) and skips pull requests from
+    forks, whose token can't add labels; it never checks out or runs the pull request's code.
   - Concurrency groups include `github.workflow`, so a called run and a push run of the same
     branch don't cancel each other; keep that when adding callable workflows.
 

@@ -42,7 +42,11 @@ export function TitleBar() {
 	}, []);
 
 	if (!IS_DESKTOP || fullscreen) return null;
-	const btn = "grid h-full w-12 place-items-center text-muted transition-colors hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3";
+	// The buttons touch the window's edges, so their focus ring is drawn inside them (outside, the
+	// screen edge would cut it off). Close takes Windows' red instead of the grey; cn() doesn't
+	// merge classes, so the two colourings are kept apart rather than one overriding the other.
+	const btn = "grid h-full w-12 place-items-center text-muted transition-colors focus-visible:-outline-offset-2";
+	const grey = "hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3 focus-visible:text-fg";
 	return (
 		<div data-tauri-drag-region className="chrome relative z-50 flex h-9 shrink-0 items-center justify-between border-b border-line">
 			<div data-tauri-drag-region className="flex items-center gap-2 pl-3 text-xs font-semibold text-muted">
@@ -50,17 +54,23 @@ export function TitleBar() {
 				<span data-tauri-drag-region>Statsify</span>
 			</div>
 			<div className="flex h-full">
-				<button type="button" aria-label="Minimise" data-tip="Minimise" className={btn} onClick={() => void windowControl("minimize")}>
+				<button type="button" aria-label="Minimise" data-tip="Minimise" className={cn(btn, grey)} onClick={() => void windowControl("minimize")}>
 					<Minus aria-hidden className="size-4" />
 				</button>
-				<button type="button" aria-label={maximized ? "Restore" : "Maximise"} data-tip={maximized ? "Restore" : "Maximise"} className={btn} onClick={() => void windowControl("toggleMaximize")}>
+				<button
+					type="button"
+					aria-label={maximized ? "Restore" : "Maximise"}
+					data-tip={maximized ? "Restore" : "Maximise"}
+					className={cn(btn, grey)}
+					onClick={() => void windowControl("toggleMaximize")}
+				>
 					{maximized ? <Copy aria-hidden className="size-3.5 -scale-x-100" /> : <Square aria-hidden className="size-3.5" />}
 				</button>
 				<button
 					type="button"
 					aria-label={closeToTray ? "Close to tray" : "Close"}
 					data-tip={closeToTray ? "Close to tray" : "Close"}
-					className={cn(btn, "hover:bg-[#c42b1c] hover:text-white focus-visible:bg-[#c42b1c] focus-visible:text-white")}
+					className={cn(btn, "hover:bg-close hover:text-close-ink focus-visible:bg-close focus-visible:text-close-ink focus-visible:outline-close-ink")}
 					onClick={() => void windowControl(closeToTray ? "hide" : "close")}
 				>
 					<X aria-hidden className="size-4" />

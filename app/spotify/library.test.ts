@@ -103,7 +103,9 @@ describe("the demo library", () => {
 	});
 
 	it("likes and unlikes songs, and Liked Songs follows, newest first", async () => {
-		const before = await getSavedTracks();
+		// The demo answers each page after a simulated network delay: only one read needs every page.
+		const firstPage = { max: 50 };
+		const before = await getSavedTracks(firstPage);
 		const liked = before.items[0].track.uri;
 		const cat = demoCatalog();
 		const notLiked = cat.tracks.find((t) => !cat.saved.some((s) => s.trackId === t.id))?.uri as string;
@@ -120,10 +122,10 @@ describe("the demo library", () => {
 
 		// Saving twice keeps one copy; unknown and malformed URIs are ignored, like Spotify does.
 		await saveToLibrary([notLiked, "spotify:track:doesnotexist", "not a uri"]);
-		expect((await getSavedTracks()).total).toBe(before.total);
+		expect((await getSavedTracks(firstPage)).total).toBe(before.total);
 		await removeFromLibrary([notLiked]);
 		await saveToLibrary([liked]);
-	});
+	}, 15_000);
 
 	it("holds requests to Spotify's limits", async () => {
 		await expect(libraryContains(uris(41).slice(0, 40))).resolves.toHaveLength(40);

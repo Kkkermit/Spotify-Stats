@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Artwork } from "../components/media/Artwork";
 import { CardGrid, MediaCard } from "../components/media/Cards";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
-import { EmptyState, ErrorState, SkeletonRows, Spinner } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { formatNumber } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
@@ -106,10 +106,12 @@ export default function Search() {
 						{local.playlists.length ? (
 							<ul className="mb-6 flex flex-wrap gap-2">
 								{local.playlists.slice(0, 12).map((p) => (
-									<li key={p.id}>
-										<Link to={`/playlist/${p.id}`} className="flex items-center gap-2 rounded-full border border-line-strong py-1 pr-4 pl-1 text-sm font-semibold transition-colors hover:border-fg hover:bg-surface-2">
+									// A name too long for the row (one long word, even) is cut with an ellipsis
+									// rather than pushing the page sideways.
+									<li key={p.id} className="max-w-full min-w-0">
+										<Link to={`/playlist/${p.id}`} className="flex max-w-full items-center gap-2 rounded-full border border-line-strong py-1 pr-4 pl-1 text-sm font-semibold transition-colors hover:border-fg hover:bg-surface-2">
 											<Artwork images={p.images} size={28} className="size-7 rounded-full" />
-											{p.name}
+											<span className="truncate">{p.name}</span>
 										</Link>
 									</li>
 								))}
@@ -119,7 +121,7 @@ export default function Search() {
 							<TrackList label="Matching tracks in your library" tracks={local.tracks} onPlay={(t) => void playTracks(local.tracks, t)} />
 						) : [s1, s2, s3, recent, playlists].some((query) => query.isPending) ? (
 							// Not "nothing matches" before your library has even arrived.
-							<SkeletonRows rows={3} />
+							<TrackListSkeleton rows={3} />
 						) : (
 							<EmptyState icon={<Library />} title="Nothing in your library matches" className="py-8" />
 						)}
@@ -127,7 +129,7 @@ export default function Search() {
 
 					<Section id="spotify-results" title="On Spotify">
 						{remote.isPending ? (
-							<SkeletonRows rows={5} />
+							<TrackListSkeleton rows={5} />
 						) : remote.isError ? (
 							<ErrorState error={remote.error} onRetry={() => void remote.refetch()} />
 						) : r && (r.tracks.length || r.artists.length || r.albums.length || r.playlists.length) ? (

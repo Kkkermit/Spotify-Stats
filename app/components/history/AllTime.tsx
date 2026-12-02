@@ -11,8 +11,10 @@ import { useTopArtists } from "../../spotify/queries";
 import { ChartFrame } from "../charts/ChartFrame";
 import { BarList, ColumnChart, StatTile } from "../charts/Charts";
 import { ButtonLink } from "../ui/Button";
-import { EmptyState, SkeletonRows } from "../ui/Feedback";
+import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
 import { Rankings } from "./Rankings";
+import { HistorySkeleton } from "./HistorySkeleton";
+import { useHistoryPhase } from "./useHistoryPhase";
 
 type AllTimeKind = "tracks" | "artists" | "albums" | "genres";
 
@@ -112,8 +114,9 @@ function Genres({ ds, genres }: { ds: Dataset; genres: ReturnType<typeof useAllT
  */
 export function AllTime({ kind }: { kind: AllTimeKind }) {
 	const dataset = useHistory((s) => s.dataset);
-	const status = useHistory((s) => s.status);
-	if (status !== "ready") return <SkeletonRows rows={8} />;
+	const history = useHistoryPhase();
+	if (history.phase === "error") return <ErrorState error={history.error} onRetry={history.retry} />;
+	if (history.phase === "loading") return <HistorySkeleton />;
 	if (!dataset?.ts.length) {
 		return (
 			<EmptyState

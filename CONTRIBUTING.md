@@ -131,8 +131,8 @@ Keep pull requests focused; a small PR gets reviewed sooner. Describe what chang
 you tested it, and include screenshots for visible changes.
 
 **Title the pull request like a commit** (`feat(lyrics): ...`, `fix: ...`). A bot labels it from
-that type and from the files it changes, and the release notes group changes by those labels;
-the maintainer may adjust them.
+that type and from the files it changes (a maintainer labels pull requests from forks), and the
+release notes group changes by those labels; the maintainer may adjust them.
 
 **What CI checks.** Every pull request runs:
 
@@ -147,8 +147,8 @@ artifact has screenshots of the failure.
 
 ## Releases
 
-Maintainers release by tagging `main`; the pipeline builds, checks and drafts everything. See
-[docs/RELEASING.md](docs/RELEASING.md).
+A new version merged into `main` releases itself: the pipeline checks, builds and publishes
+everything. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Code style
 

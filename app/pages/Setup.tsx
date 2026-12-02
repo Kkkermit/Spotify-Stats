@@ -161,46 +161,52 @@ export default function Setup() {
 					</ol>
 
 					<form onSubmit={submit} className="card mt-4 p-5 sm:p-6" noValidate>
-						<div className="flex min-h-8 items-center justify-between gap-3">
+						{/* As tall as the button, so the field doesn't move when the button comes and goes. */}
+						<div className="flex min-h-9 items-center justify-between gap-3">
 							<label htmlFor="client-id" className="font-bold">
 								Client ID
 							</label>
 							{/* Signed in, the session needs this ID to stay valid: it changes in Settings instead. */}
 							{saved && status !== "signed-in" && !signingIn ? (
-								<Button variant="ghost" size="sm" className="h-8 px-3" onClick={clear}>
+								// Its text lines up with the field's right edge, as the label does on the left.
+								<Button variant="ghost" size="sm" className="-mr-4" onClick={clear}>
 									Clear saved ID
 								</Button>
 							) : null}
 						</div>
-						<div className="mt-2 flex flex-col gap-3 sm:flex-row">
-							<div className="relative min-w-0 flex-1">
-								<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
-								<input
-									ref={fieldRef}
-									id="client-id"
-									value={value}
-									onChange={(e) => setValue(e.target.value)}
-									onBlur={() => setTouched(true)}
-									autoComplete="off"
-									spellCheck={false}
-									inputMode="text"
-									placeholder="32 characters, e.g. 1a2b3c…"
-									aria-invalid={touched && !valid}
-									aria-describedby="client-id-help"
-									className="h-12 w-full rounded-xl border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm text-fg placeholder:font-sans placeholder:text-subtle focus:border-accent-text focus:outline-none aria-invalid:border-danger"
-								/>
+						{/* The message sits right under the field, above the button when they stack on a phone. */}
+						<div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start">
+							<div className="min-w-0 flex-1">
+								<div className="relative">
+									<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
+									<input
+										ref={fieldRef}
+										id="client-id"
+										value={value}
+										onChange={(e) => setValue(e.target.value)}
+										onBlur={() => setTouched(true)}
+										autoComplete="off"
+										spellCheck={false}
+										inputMode="text"
+										placeholder="32 characters, e.g. 1a2b3c…"
+										aria-invalid={touched && !valid}
+										aria-describedby="client-id-help"
+										className="h-12 w-full rounded-xl border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm text-fg placeholder:font-sans placeholder:text-subtle focus:border-accent-text focus:outline-none aria-invalid:border-danger"
+									/>
+								</div>
+								<p id="client-id-help" className={touched && !valid ? "mt-2 text-sm text-danger" : "mt-2 text-sm text-subtle"}>
+									{touched && !valid
+										? "That doesn't look right. A Client ID is 32 letters and numbers."
+										: buildId && !value.trim()
+											? `Leave it empty to use this build's Client ID (${maskClientId(buildId)}).`
+											: "Stored only on this device. You can change it here, or in Settings once you're signed in."}
+								</p>
 							</div>
-							<Button type="submit" size="lg" className="h-12" disabled={signingIn}>
+							{/* As tall as the field beside it: `!` because cn() doesn't merge, and size's own height would win. */}
+							<Button type="submit" size="lg" className="!h-12" disabled={signingIn}>
 								Save and sign in
 							</Button>
 						</div>
-						<p id="client-id-help" className={touched && !valid ? "mt-2 text-sm text-danger" : "mt-2 text-sm text-subtle"}>
-							{touched && !valid
-								? "That doesn't look right. A Client ID is 32 letters and numbers."
-								: buildId && !value.trim()
-									? `Leave it empty to use this build's Client ID (${maskClientId(buildId)}).`
-									: "Stored only on this device. You can change it here, or in Settings once you're signed in."}
-						</p>
 						{signingIn ? (
 							<div className="mt-4">
 								<SigningIn className="!max-w-none" onChangeClientId={editField} />

@@ -1,15 +1,19 @@
 name: Release
 
-# Pushing a version tag (v1.2.0, or v1.2.0-beta.1 for a pre-release) checks that the tag matches
-# the version in the code, runs every CI check, builds the desktop installers on Windows, Linux
-# and macOS plus the web app, and drafts a GitHub Release with them, their SHA-256 checksums and
-# notes generated from the merged pull requests (grouped by label, see .github/release.yml).
-# Nothing is published until you read the draft and press Publish. docs/RELEASING.md has the
-# whole process.
+# Builds and publishes a release: checks that the version matches in the code, runs every CI
+# check, builds the desktop installers on Windows, Linux and macOS plus the web app, and
+# publishes a GitHub Release tagged v<version> with them, their SHA-256 checksums and notes
+# generated from the merged pull requests (grouped by label, see .github/release.yml).
+#
+# What starts a release:
+# - a version reaching main: release-on-main.yml calls this workflow when the version on main
+#   has no tag yet, and the release is tagged on that commit;
+# - pushing a version tag by hand (v1.2.0, or v1.2.0-beta.1 for a pre-release from any branch).
 #
 # Everything else is a dry run that builds and packages the release without creating one: pull
 # requests and feature-branch pushes that change this workflow or the version script, and runs
-# started by hand from a branch. (Started by hand from a tag, it drafts that tag's release.)
+# started by hand from a branch. (Started by hand from a tag, it releases that tag.)
+# docs/RELEASING.md has the whole process.
 on:
   push:
     tags: ["v*.*.*"]
@@ -22,14 +26,21 @@ on:
       - ".github/workflows/release.yml"
       - "scripts/set-version.mjs"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to release the calling commit as (v<version>).
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  # Never stop a release half-way; a newer dry run replaces an older one.
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # github.workflow is the caller's name when release-on-main.yml runs this, so the two never wait
+  # on each other. Only dry runs give way to a newer one: a release is never stopped half-way.
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/feature/') }}
 
 jobs:
   version:
@@ -37,26 +48,40 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The whole history, to check that a release tag is on main.
+          # The whole history, to check that a release is on main.
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       - id: version
+        env:
+          # Set when release-on-main.yml calls this workflow; empty otherwise.
+          CALLED_TAG: ${{ inputs.tag }}
         run: |
           version=$(node scripts/set-version.mjs --print)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          tag=""
+          if [[ -n "$CALLED_TAG" ]]; then
+            tag="$CALLED_TAG"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          if [[ -n "$tag" ]]; then
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::$tag isn't a version tag (v1.2.0 or v1.2.0-beta.1)."
+              exit 1
+            fi
             # package.json, the lockfile, tauri.conf.json, Cargo.toml and Cargo.lock must all
             # say the tag's version, or the installers would carry another number.
-            node scripts/set-version.mjs --check "$GITHUB_REF_NAME"
+            node scripts/set-version.mjs --check "$tag"
             if [[ "$version" != *-* ]] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-              echo "::error::$GITHUB_REF_NAME isn't on main. Release from main (pre-releases such as v1.2.0-beta.1 may come from any branch)."
+              echo "::error::$tag isn't on main. Release from main (pre-releases such as v1.2.0-beta.1 may come from any branch)."
               exit 1
             fi
             echo "release=true" >> "$GITHUB_OUTPUT"
@@ -65,6 +90,7 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag:-v$version}" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
 
   ci:
@@ -115,7 +141,7 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Draft the GitHub release
+    name: Publish the GitHub release
     needs: [version, package]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
@@ -126,20 +152,29 @@ jobs:
         with:
           name: release
           path: release
-      - name: Draft the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          # gh creates a release as a draft, uploads the files, then publishes it, and publishing
+          # creates the tag when there is none. The repository's "release tags" ruleset can refuse
+          # GitHub Actions that tag: the draft is then ready, and an admin can publish it.
+          refused() {
+            echo "::error::$TAG is ready as a draft release, but publishing it would create the tag $TAG, which the repository's rules don't let GitHub Actions do. Publish the draft from the Releases page, or let GitHub Actions create release tags (docs/RELEASING.md, One-time set-up) and re-run this job."
+            exit 1
+          }
           if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
             if [[ "$draft" != true ]]; then
               echo "::error::$TAG is already published. Release a new version instead of changing its files."
               exit 1
             fi
-            # A re-run: replace the files on the draft and keep its notes.
+            # A run that stopped after creating the release: replace its files, keep its notes,
+            # and publish it.
             gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY" || refused
             exit 0
           fi
           v="$VERSION"
@@ -159,6 +194,17 @@ jobs:
           The installers aren't code-signed yet; the [README](https://github.com/${GITHUB_REPOSITORY}#install) says how to open them on each system. \`SHA256SUMS.txt\` lists every file's checksum (\`sha256sum -c SHA256SUMS.txt\`).
 
           EOF
-          flags=(--draft --verify-tag --generate-notes --notes-file notes.md --title "Statsify ${VERSION}")
+          flags=(--generate-notes --notes-file notes.md --title "Statsify ${VERSION}")
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          # A pushed tag is released as it is; from main, the tag is created on the released commit.
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --silent 2> /dev/null; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          if ! gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"; then
+            if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null)" == true ]]; then
+              refused
+            fi
+            exit 1
+          fi

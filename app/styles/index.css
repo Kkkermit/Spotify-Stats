@@ -13,6 +13,10 @@
 /* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
+/* `short:` for windows 480 px high or less (a phone on its side, a laptop at 200 % zoom): the
+   shell's bars slim down there so the page between them keeps room to show something. */
+@custom-variant short (@media (max-height: 30rem));
+
 /*
  * `tilt:` styles a cover while it leans toward the pointer (usePointerTilt in
  * components/media/tilt.ts sets data-tilt and the --tilt-* variables on the element under the
@@ -56,6 +60,8 @@
 	--color-tip-line: var(--tip-line);
 	--color-tip-key: var(--tip-key);
 	--color-tip-key-line: var(--tip-key-line);
+	--color-close: var(--caption-close);
+	--color-close-ink: var(--caption-close-ink);
 
 	--radius-card: 1rem;
 
@@ -261,6 +267,13 @@
 	--tip-key-line: #ffffff;
 }
 
+/* The desktop title bar's Close button turns Windows' caption red under the pointer or keyboard
+   focus, in every theme, as every Windows app's does (white on it: 5.6:1). */
+:root {
+	--caption-close: #c42b1c;
+	--caption-close-ink: #ffffff;
+}
+
 /* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any
  * colour) is turned into these same tokens for the current theme by settings/accent.ts,
  * contrast-checked against that theme's surfaces, and set on <html>. */
@@ -459,9 +472,15 @@
 		border-radius: 999px;
 		background: linear-gradient(to right, var(--text) var(--fill), var(--track) var(--fill));
 	}
-	.range:hover::-webkit-slider-runnable-track,
+	.range:not(:disabled):hover::-webkit-slider-runnable-track,
 	.range:focus-visible::-webkit-slider-runnable-track {
 		background: linear-gradient(to right, var(--accent) var(--fill), var(--track) var(--fill));
+	}
+	/* A slider that does nothing (no device, or one without volume control) looks it, like the
+	   buttons beside it, instead of lighting up under the pointer. */
+	.range:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
 	}
 	.range::-webkit-slider-thumb {
 		-webkit-appearance: none;
@@ -477,7 +496,7 @@
 			opacity 120ms ease,
 			transform 120ms ease;
 	}
-	.range:hover::-webkit-slider-thumb,
+	.range:not(:disabled):hover::-webkit-slider-thumb,
 	.range:focus-visible::-webkit-slider-thumb,
 	.range[data-always-thumb="true"]::-webkit-slider-thumb {
 		opacity: 1;
@@ -720,13 +739,14 @@
  * colour through. Transparent: the backdrop is the see-through background (the theme's canvas,
  * tinted with the album's colours), so the app's own canvas steps aside.
  *
- * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas:
- * the canvas keeps 45 % (measured: muted text stays 4.5:1 over the brightest crests, in every
- * theme), and subtle text takes the muted colour, since no veil that still shows the colours could
- * keep it 4.5:1. Panels over the waves get both for free.
+ * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas,
+ * and which start from a random phase each time: the canvas keeps 55 %. Measured over the
+ * brightest crests of many phases, muted text stays at 5.4:1 or more in every theme (Midnight is
+ * the lowest); at 45 % it fell to 4.5:1 and below. Subtle text takes the muted colour, since no
+ * veil that still shows the colours could keep it 4.5:1. Panels over the waves get both for free.
  */
 [data-backdrop="album"]:not([data-transparent="true"]) {
-	--bg-alpha: 0.45 !important;
+	--bg-alpha: 0.55 !important;
 	--surface-alpha: 0.8 !important;
 	--text-subtle: var(--text-muted);
 }

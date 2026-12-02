@@ -35,7 +35,8 @@ export function ArtistLinks({ track }: { track: Track }) {
 				if (link.right <= box.right) return;
 				// The "…" stays where layout put it, over the text, unless clipping takes its place.
 				line.style.textOverflow = "clip";
-				line.scrollLeft += link.right - box.right + 4;
+				// The whole link when it fits; a name wider than the line (a 320 px phone) shows its start.
+				line.scrollLeft += link.width <= box.width - 4 ? link.right - box.right + 4 : link.left - box.left;
 			}}
 			onBlur={(e) => {
 				const line = clippingLine(e.target);
@@ -118,7 +119,8 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 			)}
 		>
 			<div role="cell" className="relative grid h-10 place-items-center">
-				<span className={cn("flex flex-col items-center text-sm tabular-nums text-muted group-hover:opacity-0 group-focus-within:opacity-0", current && "text-accent-text")}>
+				{/* One colour or the other, never both: cn() doesn't merge classes, and text-muted would win. */}
+				<span className={cn("flex flex-col items-center text-sm tabular-nums group-hover:opacity-0 group-focus-within:opacity-0", current ? "text-accent-text" : "text-muted")}>
 					{isCurrentPlaying ? <Equalizer /> : position}
 					<Movement value={movement} />
 				</span>
@@ -188,7 +190,9 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 						</span>
 					</span>
 				) : null}
-				<span className="w-12 text-right text-sm text-muted tabular-nums">{formatDuration(track.durationMs)}</span>
+				{/* Not in a phone-wide list: the title needs the room more (on a 320 px screen it was cut
+				    to six letters). */}
+				<span className="hidden w-12 text-right text-sm text-muted tabular-nums @sm:block">{formatDuration(track.durationMs)}</span>
 				<Menu label={`More options for ${track.name}`} items={menuItems} onOpenChange={setMenuOpen} />
 			</div>
 		</div>

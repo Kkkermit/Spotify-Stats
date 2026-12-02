@@ -4,6 +4,9 @@ import { cn } from "../../lib/cn";
 import { pickImage } from "../../lib/images";
 import type { SpotifyImage } from "../../spotify/types";
 
+/** A rounding class of its own, without a variant ("rounded-2xl", not only "md:rounded-2xl"). */
+const OWN_ROUNDING = /(^|\s)rounded(-\S+)?(?=\s|$)/;
+
 /**
  * Lazy-loaded cover art sized for the slot it's shown in (see pickImage). Falls back to a
  * themed placeholder if there's no image or it fails to load.
@@ -28,7 +31,9 @@ export function Artwork({
 	// Remembered per URL: the same slot often shows another picture next (the player bar, a new song).
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const [loaded, setLoaded] = useState(false);
-	const shape = round ? "rounded-full" : size >= 120 ? "rounded-xl" : "rounded-md";
+	// A rounding passed in replaces the default one rather than competing with it: cn() doesn't merge
+	// classes, and of two roundings the one the stylesheet lists last would win, whatever was asked.
+	const shape = OWN_ROUNDING.test(className ?? "") ? null : round ? "rounded-full" : size >= 120 ? "rounded-xl" : "rounded-md";
 	if (!src || failedSrc === src) {
 		return (
 			<div aria-hidden={alt ? undefined : true} role={alt ? "img" : undefined} aria-label={alt || undefined} className={cn("grid shrink-0 place-items-center bg-surface-3 text-subtle", shape, className)}>

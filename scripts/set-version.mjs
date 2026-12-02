@@ -80,5 +80,5 @@ if (args[0] === "--print") {
 		process.exit(1);
 	}
 	set(version);
-	console.log(`Set version ${version} in ${Object.keys(versions).length} places. Now commit, then tag v${version}.`);
+	console.log(`Set version ${version} in ${Object.keys(versions).length} places. Commit it and merge it into main: the Release workflow then publishes v${version}.`);
 }

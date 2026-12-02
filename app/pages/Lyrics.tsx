@@ -51,7 +51,9 @@ export default function Lyrics() {
 	return (
 		// Fills the whole scrolling area (the top bar sits above it, the player bar below), so the
 		// artwork background reaches the player; the lyrics scroll inside it, under a fixed header.
-		<div className="relative isolate flex h-full min-h-[24rem] flex-col overflow-hidden">
+		// In a short window, with the header slimmed to one row, it fits the space it's given rather
+		// than making the main area scroll too.
+		<div className="relative isolate flex h-full min-h-[24rem] flex-col overflow-hidden short:min-h-0">
 			{art && !perf && !seeThrough ? (
 				<img src={art} alt="" aria-hidden data-testid="lyrics-backdrop" className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-[90px] saturate-150" />
 			) : null}
@@ -59,10 +61,15 @@ export default function Lyrics() {
 				<div aria-hidden data-testid="lyrics-shade" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "linear-gradient(to bottom, rgb(var(--scrim) / 0.3), rgb(var(--scrim) / 0.7))" }} />
 			)}
 
-			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10">
-				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" /> : null}
+			{/* One slim row in a short window (a phone on its side, 200 % zoom), where two or three rows
+			    of header left the lyrics a line or two. */}
+			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10 short:flex-nowrap short:pt-2 short:pb-2">
+				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14 short:!size-10" /> : null}
 				<div className="min-w-0 flex-[1_1_14rem]">
-					<p className="eyebrow">Lyrics</p>
+					{/* Over the song's name; with nothing playing the heading itself says "Lyrics". */}
+					{/* Muted, not the eyebrow's subtle grey: it sits on the blurred cover, which a bright
+					    one lightens until subtle text falls under 4.5:1. */}
+					{track ? <p className="eyebrow text-muted short:hidden">Lyrics</p> : null}
 					<h1 tabIndex={-1} data-page-heading className="truncate text-lg font-extrabold tracking-tight outline-none sm:text-xl">
 						{track?.name ?? "Lyrics"}
 					</h1>
@@ -72,8 +79,9 @@ export default function Lyrics() {
 						</p>
 					) : null}
 				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<LyricsBadge state={lyrics} />
+				<div className="flex flex-wrap items-center gap-2 short:flex-nowrap">
+					{/* What kind of lyrics these are can go when a short window is narrow too. */}
+					<LyricsBadge state={lyrics} className="max-md:short:hidden" />
 					{synced ? <LyricsTiming /> : null}
 					{track ? (
 						<Button variant="outline" size="sm" icon={<Maximize2 aria-hidden className="size-4" />} onClick={() => void openImmersive("lyrics")}>
@@ -83,7 +91,9 @@ export default function Lyrics() {
 				</div>
 			</header>
 
-			<div className="relative min-h-0 flex-1">
+			{/* Lyrics scroll inside themselves; a message taller than a short phone's space (lyrics
+			    turned off, with its note and button) scrolls here instead of being cut off. */}
+			<div className="relative min-h-0 flex-1 overflow-y-auto">
 				{!loaded ? (
 					<LyricsSkeleton variant="full" />
 				) : !track ? (

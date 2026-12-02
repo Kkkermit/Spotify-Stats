@@ -162,7 +162,8 @@ export function AppShell() {
 						<div className="flex min-w-0 flex-1 flex-col">
 							{/* Outside the scroller, so pages never slide under a see-through bar. */}
 							<TopBar onShortcuts={() => setShortcutsOpen(true)} />
-							<main ref={scrollRef} id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none">
+							{/* A scrollbar's room kept always, as the top bar keeps it: pages line up with the bar, scrolling or not. */}
+							<main ref={scrollRef} id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] focus:outline-none">
 								<Suspense
 									fallback={
 										<div className="grid h-[60vh] place-items-center">

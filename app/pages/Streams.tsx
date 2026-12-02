@@ -3,13 +3,16 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ColumnChart, StatTile, type Column } from "../components/charts/Charts";
 import { ChartFrame } from "../components/charts/ChartFrame";
+import { monthTick } from "../components/charts/bucketLabels";
 import { SaveStatus } from "../components/history/SaveStatus";
+import { HistorySkeleton } from "../components/history/HistorySkeleton";
+import { useHistoryPhase } from "../components/history/useHistoryPhase";
 import { EntityArt } from "../components/history/EntitySheet";
 import { openEntity } from "../components/history/sheetStore";
 import { Rankings } from "../components/history/Rankings";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { EmptyState, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
 import {
 	bucketFor,
@@ -53,7 +56,8 @@ const tickLabel: Record<StreamBucket, (t: number) => string> = {
 	hour: (t) => formatDate(t, { hour: "numeric" }),
 	day: (t) => formatDate(t, { day: "numeric", month: "short" }),
 	week: (t) => formatDate(t, { day: "numeric", month: "short" }),
-	month: (t) => formatDate(t, { month: "short" }),
+	// With the year: a year or more of months repeats their names.
+	month: monthTick,
 };
 
 const isRangeId = (v: string | null): v is StreamRangeId => STREAM_RANGES.some((r) => r.id === v);
@@ -74,6 +78,10 @@ function describeWindow(id: StreamRangeId, w: Window): string {
 function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; window: Window; range: Range; rangeLabel: string; now: number }) {
 	const [shown, setShown] = useState(PAGE);
 	const plays = useMemo(() => playsInWindow(ds, w, shown), [ds, w, shown]);
+	const when = (ts: number) =>
+		now - ts < 86_400_000
+			? formatRelative(ts, now)
+			: formatDate(ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 	return (
 		<section aria-labelledby="plays-heading" className="card mt-6 p-5 sm:p-6">
 			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -117,9 +125,15 @@ function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; windo
 							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-sm font-semibold text-fg">{play.name}</p>
-								<p className="truncate text-xs text-muted">
-									{play.artist}
-									{play.album ? ` · ${play.album}` : ""}
+								<p className="flex min-w-0 gap-1 text-xs text-muted">
+									<span className="truncate">
+										{play.artist}
+										{play.album ? ` · ${play.album}` : ""}
+									</span>
+									{/* On phones the time joins this line, so the song's name keeps the row's width. */}
+									<time dateTime={new Date(play.ts).toISOString()} className="shrink-0 whitespace-nowrap tabular-nums sm:hidden">
+										· {when(play.ts)}
+									</time>
 								</p>
 							</div>
 							<div className="hidden shrink-0 items-center gap-2 text-xs text-muted sm:flex">
@@ -142,12 +156,10 @@ function PlayLog({ ds, window: w, range, rangeLabel, now }: { ds: Dataset; windo
 							</div>
 							<time
 								dateTime={new Date(play.ts).toISOString()}
-								className="min-w-24 shrink-0 text-right text-xs whitespace-nowrap text-muted tabular-nums"
+								className="hidden min-w-24 shrink-0 text-right text-xs whitespace-nowrap text-muted tabular-nums sm:block"
 								data-tip={formatDate(play.ts, { dateStyle: "full", timeStyle: "short" })}
 							>
-								{now - play.ts < 86_400_000
-									? formatRelative(play.ts, now)
-									: formatDate(play.ts, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+								{when(play.ts)}
 							</time>
 						</button>
 					</li>
@@ -335,9 +347,8 @@ function StreamsView({ ds }: { ds: Dataset }) {
 
 export default function Streams() {
 	const dataset = useHistory((s) => s.dataset);
-	const status = useHistory((s) => s.status);
+	const history = useHistoryPhase();
 	const storageError = useHistory((s) => s.storageError);
-	const loading = status !== "ready";
 
 	return (
 		<Page title="Streams">
@@ -348,8 +359,10 @@ export default function Streams() {
 			>
 				<SaveStatus />
 			</PageHeader>
-			{loading ? (
-				<SkeletonRows rows={6} />
+			{history.phase === "error" ? (
+				<ErrorState error={history.error} onRetry={history.retry} />
+			) : history.phase === "loading" ? (
+				<HistorySkeleton />
 			) : dataset && dataset.ts.length > 0 ? (
 				<StreamsView ds={dataset} />
 			) : storageError ? null : (

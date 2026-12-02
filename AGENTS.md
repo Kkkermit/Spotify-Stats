@@ -626,7 +626,8 @@ modules that need context are welcome.
     timing, dragging and keyboard-moving pins.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
     storage, going offline and back, requests that never answer, quick full-screen toggling,
-    focus while a page's code is still downloading, page code prefetched once on hover and idle.
+    a seek set without pointer or keys (a screen reader), focus while a page's code is still
+    downloading, page code prefetched once on hover and idle.
   - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
     extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
     full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,

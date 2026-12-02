@@ -172,6 +172,21 @@ test("pressing F quickly never leaves the window full screen with the player clo
 	expect(errors).toEqual([]);
 });
 
+test("a seek set without a pointer or keys (as a screen reader does) is sent, and the bar keeps moving", async ({ page }) => {
+	await seedDemo(page);
+	await page.goto("/now-playing");
+	const main = page.locator("#main");
+	const seek = main.getByRole("slider", { name: "Seek" });
+	await expect(seek).toBeVisible();
+	// fill() sets the value and fires input and change, with no pointer or key events.
+	await seek.fill("100000");
+	await main.getByRole("button", { name: "Play", exact: true }).click();
+	await expect(main.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+	// Playing on from 1:40, where the seek went, rather than stuck on it.
+	await expect.poll(async () => Number(await seek.inputValue()), { timeout: 8_000 }).toBeGreaterThan(101_000);
+	expect(Number(await seek.inputValue())).toBeLessThan(110_000);
+});
+
 test("a token refresh lost on a dropped connection doesn't freeze the app", async ({ page }) => {
 	await mockSpotify(page, { expired: true });
 	let refreshes = 0;

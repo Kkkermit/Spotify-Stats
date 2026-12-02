@@ -1,7 +1,8 @@
 # Releasing Statsify
 
-Releases are built by GitHub Actions from a version tag. You set the version, merge, tag, and
-read the draft the pipeline makes. Nothing is published until you press **Publish**.
+Releases are built and published by GitHub Actions. You set the version on a branch and merge it
+into `main`; the pipeline notices the new version, checks and builds everything, and publishes the
+release.
 
 ## Versions
 
@@ -33,41 +34,53 @@ npm run version:set -- --print         # show the current version
    Pull requests are labelled automatically from their files and their title's type (`feat:` →
    _New features_, `fix:` → _Bug fixes_); add `security`, `accessibility`, `bug` or `enhancement`
    by hand where that missed, and `skip-changelog` to leave one out.
-3. **Set the version** on a branch and merge it:
+3. **Set the version** on a branch and open a pull request (or make it the last commit of the
+   pull request that finishes the release):
 
    ```bash
    git switch -c feature/release-1-3-0
    npm run version:set -- 1.3.0
    npm run check
    git commit -am "chore(release): 1.3.0"
-   git push -u origin feature/release-1-3-0   # then open and merge a pull request
+   git push -u origin feature/release-1-3-0   # then open a pull request
    ```
 
-4. **Tag the merged commit on `main`** and push the tag:
-
-   ```bash
-   git switch main && git pull
-   git tag -a v1.3.0 -m "Statsify 1.3.0"
-   git push origin v1.3.0
-   ```
-
-5. **Wait for the [Release workflow](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/release.yml)**
-   (about half an hour). It:
-   - checks that the tag matches the version in all six places and, for a full release, that the
-     tagged commit is on `main`;
+4. **Merge it.** The [Release on main workflow](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/release-on-main.yml)
+   runs on every push to `main`. When `v<version>` has no tag yet, it runs the
+   [Release workflow](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/release.yml) on
+   the merged commit (about half an hour), which:
+   - checks that the version matches in all six places;
    - runs all of CI (tests, end-to-end and accessibility checks, Rust checks);
    - builds the installers on Windows, Linux and macOS, and the web app;
-   - collects the files with their SHA-256 checksums and drafts a GitHub Release with notes.
-6. **Read the draft** under [Releases](https://github.com/Kkkermit/Spotify-Stats/releases): the
-   notes, and the files listed below. Install it once: a fresh install, an upgrade over the last
-   version (history and settings must carry over), the demo, and signing in.
-7. **Publish** it.
+   - publishes a GitHub Release tagged `v1.3.0` on the merged commit, with the files, their
+     SHA-256 checksums and the generated notes.
+
+   When the tag already exists, the run stops after its first step: merges that don't change the
+   version release nothing.
+
+5. **Try the release** from [Releases](https://github.com/Kkkermit/Spotify-Stats/releases): a
+   fresh install, an upgrade over the last version (history and settings must carry over), the
+   demo, and signing in. If something is wrong, fix it and release a patch version.
 
 ### Pre-releases
 
-The same steps with a pre-release version: `npm run version:set -- 1.3.0-beta.1`, then tag
-`v1.3.0-beta.1`. A pre-release may be tagged on any branch. It has no `.msi`: Windows Installer
-only accepts numeric versions, so pre-releases ship the `-setup.exe` and the portable `.exe`.
+A pre-release version (`npm run version:set -- 1.3.0-beta.1`) merged into `main` is released the
+same way, marked as a pre-release. To publish one from a branch without merging it, push its tag
+(below). A pre-release has no `.msi`: Windows Installer only accepts numeric versions, so
+pre-releases ship the `-setup.exe` and the portable `.exe`.
+
+### Releasing a tag by hand
+
+Pushing a version tag releases that commit the same way:
+
+```bash
+git tag -a v1.3.0 -m "Statsify 1.3.0"
+git push origin v1.3.0
+```
+
+A full release's tag must be on `main`; a pre-release's may be on any branch. The repository's
+**release tags** ruleset lets only admins create, move or delete `v*` tags, and GitHub Actions,
+so that merges into `main` can tag their release.
 
 ### What a release contains
 
@@ -89,16 +102,17 @@ their own, and the app asks for it on first run.
 
 ## When something goes wrong
 
-- **The version check fails:** the tag doesn't match the code. Delete the tag, fix the version,
-  merge, and tag again:
-  `git push --delete origin v1.3.0 && git tag -d v1.3.0`.
+- **The version check fails:** the six places disagree. Fix them on a branch
+  (`npm run version:set -- 1.3.0`) and merge; nothing was tagged, so the next push to `main`
+  tries again.
 - **A build or test fails for a passing reason** (a network blip): open the run and choose
-  **Re-run failed jobs**. Drafting again replaces the draft's files and keeps its notes.
-- **The draft is wrong:** delete the draft release, and the tag if the code must change, then
-  start again from the step that needs it.
+  **Re-run failed jobs**. A run that stopped while uploading leaves a draft release; the re-run
+  replaces its files and publishes it.
 - **A published release has a bug:** release a patch version. Never move or reuse a published
   tag: people's checksums and links depend on it. The pipeline refuses to change the files of a
   published release.
+- **A merge shouldn't be released yet:** leave the version as it is. Only a version without a
+  tag is released.
 
 ## Trying the pipeline
 
@@ -106,7 +120,8 @@ The Release workflow does a **dry run**, building and packaging everything witho
 when a pull request or a push to a `feature/**` branch changes it or the version script. You can
 also start one from **Actions → Release → Run workflow** on any branch. The run's `release`
 artifact holds exactly the files a release would have. Started from a tag instead of a branch,
-it drafts that tag's release.
+it releases that tag. Release on main only runs on `main`; all it does itself is read the version
+and look for its tag.
 
 ## Code signing and updates (not set up yet)
 

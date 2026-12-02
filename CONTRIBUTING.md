@@ -147,8 +147,8 @@ artifact has screenshots of the failure.
 
 ## Releases
 
-Maintainers release by tagging `main`; the pipeline builds, checks and drafts everything. See
-[docs/RELEASING.md](docs/RELEASING.md).
+A new version merged into `main` releases itself: the pipeline checks, builds and publishes
+everything. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Code style
 

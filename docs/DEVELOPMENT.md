@@ -212,13 +212,14 @@ checks above cover it. Elsewhere, `rustup target add x86_64-pc-windows-msvc` and
 Every workflow is in `.github/workflows/`. Actions are pinned to commit SHAs; Dependabot updates
 them, and npm and Cargo dependencies, every week (`.github/dependabot.yml`).
 
-| Workflow                                | When                                                               | What it does                                                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| **CI** (`ci.yml`)                       | Pushes to `main` and `feature/**`, pull requests                   | Typecheck, lint, unit tests, build, end-to-end tests with axe, then `cargo fmt`, `clippy` and `cargo test`     |
-| **Desktop app** (`desktop.yml`)         | Pushes and pull requests that change the app                       | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days         |
-| **Release** (`release.yml`)             | Version tags (`v1.2.0`); dry runs when the workflow itself changes | Checks the version, runs CI and the desktop builds, and drafts a GitHub Release ([RELEASING.md](RELEASING.md)) |
-| **CodeQL** (`codeql.yml`)               | Pushes to `main` and `feature/**`, pull requests, weekly           | Security scanning of the TypeScript, the Rust and the workflows                                                |
-| **Label pull requests** (`labeler.yml`) | Pull requests                                                      | Labels each pull request by its files and its title's type, for the release notes                              |
+| Workflow                                    | When                                                                                          | What it does                                                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **CI** (`ci.yml`)                           | Pushes to `main` and `feature/**`, pull requests                                              | Typecheck, lint, unit tests, build, end-to-end tests with axe, then `cargo fmt`, `clippy` and `cargo test`        |
+| **Desktop app** (`desktop.yml`)             | Pushes and pull requests that change the app                                                  | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days            |
+| **Release on main** (`release-on-main.yml`) | Pushes to `main`                                                                              | Releases the version in `package.json` when it has no tag yet, by running **Release** on that commit              |
+| **Release** (`release.yml`)                 | Called by Release on main, version tags (`v1.2.0`); dry runs when the workflow itself changes | Checks the version, runs CI and the desktop builds, and publishes a GitHub Release ([RELEASING.md](RELEASING.md)) |
+| **CodeQL** (`codeql.yml`)                   | Pushes to `main` and `feature/**`, pull requests, weekly                                      | Security scanning of the TypeScript, the Rust and the workflows                                                   |
+| **Label pull requests** (`labeler.yml`)     | Pull requests                                                                                 | Labels each pull request by its files and its title's type, for the release notes                                 |
 
 A failed end-to-end run uploads its screenshots as the `e2e-failures` artifact, and every CI run
 keeps the web build as `statsify-web`.

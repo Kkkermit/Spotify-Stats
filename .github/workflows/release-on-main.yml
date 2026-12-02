@@ -1,0 +1,63 @@
+name: Release on main
+
+# Every push to main (a merged pull request) checks whether the version in the code has been
+# released. If v<version> has no tag yet, release.yml builds, checks and publishes it, tagged on
+# this commit. If it has one, nothing else runs. So releasing is: set the version on a branch
+# (npm run version:set -- 1.2.0), and merge it. docs/RELEASING.md has the whole process.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One at a time, in order: a second merge waits, then sees the tag the first one created.
+  group: release-on-main
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Is this version released?
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::package.json's version isn't a version number: $version"
+            exit 1
+          fi
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Tags starting with $tag (v1.2.0 also matches v1.2.0-beta.1), then this exact one. An
+          # empty list means there is none; a request that fails stops the run rather than
+          # passing for "not released".
+          found=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${tag}" \
+            --jq "[.[] | select(.ref == \"refs/tags/${tag}\")] | length")
+          if [[ "$found" -gt 0 ]]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "$tag isn't released yet: releasing it from this commit." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release:
+    name: Release
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    permissions:
+      # Creating the tag and the release (only release.yml's publish job uses it).
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}

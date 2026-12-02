@@ -802,9 +802,14 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     failure, e2e screenshots (`e2e-failures`). Also callable (`workflow_call`).
   - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code changes;
     also callable. Pre-release versions skip the MSI (WiX accepts numeric versions only).
-  - `release.yml`: on `v*.*.*` tags, checks the version (`scripts/set-version.mjs --check`, and
-    that a full release is on `main`), calls `ci.yml` and `desktop.yml`, packages the files with
-    `SHA256SUMS.txt` and drafts a GitHub Release with generated notes. Changes to it run a dry run.
+  - `release-on-main.yml`: on every push to `main`, reads the version from `package.json` and,
+    when `v<version>` has no tag yet, calls `release.yml` for that commit; otherwise it stops
+    there. Releasing is setting the version (`npm run version:set`) and merging it.
+  - `release.yml`: called by `release-on-main.yml`, or on a pushed `v*.*.*` tag. It checks the
+    version (`scripts/set-version.mjs --check`, and that a full release is on `main`), calls
+    `ci.yml` and `desktop.yml`, packages the files with `SHA256SUMS.txt` and publishes a GitHub
+    Release with generated notes, creating the tag on the commit when it doesn't exist (the
+    "release tags" ruleset lets GitHub Actions create `v*` tags). Changes to it run a dry run.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
     release notes group by those labels (`.github/release.yml`). Uses `pull_request_target`, so it

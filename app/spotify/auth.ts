@@ -368,6 +368,13 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 	const tokens = useAuth.getState().tokens;
 	if (!tokens) throw new AuthError("Not signed in", "expired");
 	if (!forceRefresh && tokens.expiresAt - Date.now() > 60_000) return tokens.accessToken;
+	// Another tab may have refreshed this sign-in already (a tab the browser froze misses the
+	// news): use its token rather than spend a refresh token that Spotify may since have replaced.
+	const shared = refreshing ? null : storedTokens();
+	if (shared && sameLogin(shared, tokens) && shared.accessToken !== tokens.accessToken && shared.expiresAt - Date.now() > 60_000) {
+		useAuth.setState({ tokens: shared });
+		return shared.accessToken;
+	}
 	if (!refreshing || refreshing.epoch !== sessionEpoch) {
 		const epoch = sessionEpoch;
 		const promise = refresh(tokens, epoch).finally(() => {

@@ -224,12 +224,28 @@ describe("auth across tabs", () => {
 
 	it("a refresh beaten by another tab's refresh carries on with that tab's tokens instead of signing out", async () => {
 		signedInWith(tokens(1, "L1", -1000));
-		// The other tab refreshed first; Spotify rotates refresh tokens, so refresh-1 is spent.
-		localStorage.setItem("ss.auth", JSON.stringify(tokens(2)));
-		vi.stubGlobal("fetch", vi.fn(async () => json({ error: "invalid_grant" }, { status: 400 })));
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				// The other tab's refresh with the same token got there first; Spotify rotates refresh
+				// tokens, so refresh-1 is spent by the time this one arrives.
+				localStorage.setItem("ss.auth", JSON.stringify(tokens(2)));
+				return json({ error: "invalid_grant" }, { status: 400 });
+			}),
+		);
 		expect(await getAccessToken()).toBe("access-2");
 		expect(useAuth.getState().status).toBe("signed-in");
 		expect(useAuth.getState().tokens?.refreshToken).toBe("refresh-2");
+	});
+
+	it("uses a token another tab already refreshed instead of refreshing again", async () => {
+		signedInWith(tokens(1, "L1", -1000));
+		// This tab missed the storage event (the browser had frozen it).
+		localStorage.setItem("ss.auth", JSON.stringify(tokens(2)));
+		const fetchMock = vi.fn(async () => json({ error: "invalid_grant" }, { status: 400 }));
+		vi.stubGlobal("fetch", fetchMock);
+		expect(await getAccessToken()).toBe("access-2");
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it("refreshes with the Client ID that issued the tokens, after a new one is saved to sign in with", async () => {

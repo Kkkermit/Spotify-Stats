@@ -325,7 +325,9 @@ where colour is the point (full-screen player, opaque waves), except while a fir
 being read or the player hasn't answered yet (`waiting`): those views show no waves until the
 colours are known and then fade them in, so the greens never glide into the cover's colours. `AlbumWaves.tsx` renders a domain-warped, lit
 wave field in WebGL at a fraction of the resolution, at most 24 fps, paused when hidden, still for
-reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop.tsx` puts the
+reduced motion or performance mode, with a CSS gradient fallback; its canvas keeps an alpha
+channel, so the compositor still draws the theme's canvas under it and a missing frame is never a
+hole through a solid window to the desktop. `AlbumBackdrop.tsx` puts the
 colours behind the app (full screen, always, or never; never in High contrast). Whether it shows is
 `backdropShown` (`backdrop.ts`): see-through, "Album colours when see-through" decides; otherwise
 the opaque choice does, whatever the transparency setting, so a full-screen desktop window (never

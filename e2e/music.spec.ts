@@ -230,3 +230,58 @@ test("on a phone the Overview's Now Playing card centres the song under its cent
 	});
 	expect(Math.abs(centres.line - centres.cover)).toBeLessThanOrEqual(4);
 });
+
+test("the playing song's number takes the accent colour, as its title does", async ({ page }) => {
+	// The fake player has the playlist's first song loaded (paused), so it shows its number.
+	await mockSpotify(page);
+	await page.goto("/playlist/playlist0");
+	const rows = page.getByRole("table").getByRole("row");
+	await expect(rows.first()).toBeVisible();
+	const colours = (row: number) =>
+		rows.nth(row).evaluate((el) => {
+			const [numberCell, titleCell] = el.querySelectorAll('[role="cell"]');
+			return {
+				number: getComputedStyle(numberCell.querySelector("span")!).color,
+				title: getComputedStyle(titleCell.querySelector("p")!).color,
+			};
+		});
+	const playing = await colours(0);
+	const other = await colours(1);
+	expect(playing.number).toBe(playing.title);
+	expect(playing.number).not.toBe(other.number);
+});
+
+test("covers keep the rounding they're given, and the sheen over them follows it", async ({ page }) => {
+	await seedDemo(page, { motion: "reduced" });
+	const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+
+	// Now Playing: a 2xl cover in a 2xl leaning frame, the sheen on top rounded the same.
+	await page.goto("/now-playing");
+	const cover = page.locator("#main").getByRole("img", { name: /cover$/ });
+	await expect(cover).toBeVisible();
+	const now = await cover.evaluate((img) => {
+		const r = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+		return { cover: r(img), sheen: r(img.parentElement!.querySelector("span[aria-hidden]")!) };
+	});
+	expect(now.cover).toBe(16);
+	expect(now.sheen).toBe(now.cover);
+
+	// The Lyrics header's small cover: rounded-lg, not the default for its size.
+	await page.goto("/lyrics");
+	const art = page.locator("#main header img").first();
+	await expect(art).toBeVisible();
+	expect(await art.evaluate(radius)).toBe(8);
+
+	// Search's playlist chips: round pictures in round chips.
+	await page.goto("/search?q=drive");
+	const chip = page.getByRole("link", { name: "Late Night Drive" }).first();
+	await expect(chip).toBeVisible();
+	const round = await chip.evaluate((link) => {
+		const img = link.querySelector("img")!;
+		return {
+			radius: parseFloat(getComputedStyle(img).borderTopLeftRadius),
+			half: img.getBoundingClientRect().width / 2,
+		};
+	});
+	expect(round.radius).toBeGreaterThanOrEqual(round.half);
+});

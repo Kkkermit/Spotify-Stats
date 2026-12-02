@@ -112,6 +112,9 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
 }
 
 async function request(path: string, params: Record<string, string | undefined>, signal?: AbortSignal): Promise<unknown> {
+	// Cancelled already (the song changed while the cache was read, or between two tries): an
+	// abort listener added now would never fire, and the request would run for a song long gone.
+	if (signal?.aborted) throw signal.reason ?? new DOMException("The lyrics lookup was cancelled.", "AbortError");
 	const url = new URL(`${API}${path}`);
 	for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
 	const controller = new AbortController();

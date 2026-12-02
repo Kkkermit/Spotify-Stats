@@ -111,8 +111,9 @@ followOtherTabs(useResume);
  * would ask Spotify for a song that doesn't exist.
  */
 useAuth.subscribe((s, prev) => {
-	if (s.status === prev.status) return;
-	if (s.status === "signed-out" || s.status === "demo" || prev.status === "demo") useResume.getState().clear();
+	if (s.status === prev.status && s.session === prev.session) return;
+	// A new session (another tab may sign in as someone else without the status changing here).
+	if (s.session !== prev.session || s.status === "signed-out" || s.status === "demo" || prev.status === "demo") useResume.getState().clear();
 });
 
 /**

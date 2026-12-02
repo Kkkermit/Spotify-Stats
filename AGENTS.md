@@ -110,7 +110,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | Path                        | What it is                                                                                                                       |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.rs`               | Entry point; hides the console window in Windows release builds                                                                  |
-| `src/lib.rs`                | `run()`: plugins, managed state, command registration, tray and history-path set-up; `app_info`, `open_devtools`                 |
+| `src/lib.rs`                | `run()`: plugins, tray and history-path set-up; `with_commands` (every command and its state); `app_info`, `open_devtools`      |
 | `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
@@ -118,7 +118,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases        |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, every command refusing remote origins |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -143,8 +143,8 @@ error boundary. `App.tsx` sets up TanStack Query, Framer Motion (globally reduce
 asks), the router, the tooltip layer, the right-click menu and the developer-log panel. Routes
 other than `/setup` and `/callback` sit behind a session guard (signed-out users see the landing
 page). A **session boundary** clears the query cache, history, sync status, player, web player
-and artwork session whenever the auth status changes, so one account's data never leaks into
-another's (or into the demo).
+and artwork session whenever the session changes (status, or `session` in the auth store), so
+one account's data never leaks into another's (or into the demo).
 
 `AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
 loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
@@ -173,7 +173,8 @@ Save-Data or on 2G. Nothing of this runs before the first paint.
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
   callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state`. If no browser opens, the UI shows the link to copy.
+  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
+  link to copy.
 - **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
   landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
   offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
@@ -185,10 +186,17 @@ Save-Data or on 2G. Nothing of this runs before the first paint.
 - `completeLogin` trusts nothing in the callback URL until its `state` matches the pending login,
   maps OAuth error codes to fixed messages (attacker text is never shown), and exchanges the code
   with the verifier. There is no client secret anywhere.
-- Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
+- Tokens live in `localStorage` (`ss.auth`), with the Client ID that issued them: refreshes use
+  that one, so saving another ID to sign in with leaves the current sign-in working until the new
+  one completes. `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
   other async work, which reads it with `currentSession()`) that started before a sign-out or
-  account switch. A rejected refresh signs the user out with a message.
+  account switch. A rejected refresh signs the user out with a message, unless another tab has
+  already refreshed the same sign-in (Spotify rotates refresh tokens): then its tokens are used.
+- **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
+  `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
+  the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
+  tokens. Otherwise a tab left open wrote its tokens back after a sign-out elsewhere.
 
 ### Spotify API client and query layer
 
@@ -243,8 +251,11 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   all work on a blocking worker thread so the window never freezes.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
-  at a time with size caps (zip-bomb safe), type-checked field by field, de-duplicated against
-  existing plays (an exported play replaces the recorded one).
+  at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
+  entries; `LIMITS` in `parse.ts`), type-checked field by field, de-duplicated against existing
+  plays (an exported play replaces the recorded one, and an extended-history play the same play
+  from Account data, whichever was imported first; one import reads extended files first). One
+  unreadable file never stops the others.
 - **Sync** (`history/sync.ts`): Spotify only shares the last 50 plays, so `AppShell` saves
   "recently played" on start-up, when the window becomes visible, every 10 minutes (also hidden or
   in the tray) and 45 s after each song change.
@@ -428,7 +439,7 @@ start-up.
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
 | `oauth_cancel`          | Stop a pending listener                                     |                                                     |
-| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 characters                           |
+| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
 | `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
@@ -443,8 +454,8 @@ The window is frameless and transparent; `TitleBar` draws the controls and drag 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, effects, full screen),
 webview zoom, and opening `https://` and `spotify:` links. App commands need no entry (there is
-no app manifest), but only the app's own origin can call them; tests check that remote origins
-are rejected. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
+no app manifest), but only the app's own origin can call them; `tests/remote_origins_ipc.rs` checks
+that every registered command refuses remote origins under the shipped config. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
 Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
 frames to `open.spotify.com` (preview embeds). The web build gets an equivalent CSP from
 `vite.config.ts` (hash for the inline script, plus Spotify's SDK hosts). A `<meta>` CSP can't set
@@ -567,6 +578,10 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   2.1.4); check the setting in any new one.
 - **Content on hover** (tooltips) can be hovered and dismissed with Esc (1.4.13); toasts wait while
   hovered or focused, and sit in one polite live region (no live roles of their own).
+- **Modal dialogs** (`ui/Dialog.tsx`, the only way to open one) sit in the browser's top layer and
+  make the rest of the page inert: app-wide layers draw inside the open dialog meanwhile (toasts
+  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog). Use
+  the same for any new layer; a portal to `document.body` would be hidden under the dialog.
 - **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
   `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
   only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it
@@ -757,7 +772,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
 
 1. Write `#[tauri::command]` in the relevant `src-tauri/src/` module. Validate every argument,
    return `Result<T, String>`, and make it `async` with `spawn_blocking` if it does any I/O or
-   waits. Register it in `generate_handler!` in `lib.rs`.
+   waits. Register it in `with_commands` in `lib.rs` (take `AppHandle<R>` / `WebviewWindow<R>`
+   generic over `R: Runtime`, so the IPC tests can call it), and add it to the list in
+   `tests/remote_origins_ipc.rs`.
 2. Call it from the UI through a function in `lib/platform.ts` (or a module using
    `invokeDesktop`) that degrades in the browser; summarise large arguments in `summarizeArgs`
    so the developer log stays small and private.

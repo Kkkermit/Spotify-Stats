@@ -101,6 +101,25 @@ test.describe("every theme, see-through or not, with any accent", () => {
 });
 
 test.describe("overlays", () => {
+	test("a toast from inside a dialog shows on top of it, is in it for screen readers, and can be dismissed there", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await page.keyboard.press("Control+Shift+L");
+		const dialog = page.getByRole("dialog", { name: "Developer log" });
+		// In a browser this answers with a toast: use the browser's own tools.
+		await dialog.getByRole("button", { name: "Developer tools" }).click();
+		const toast = dialog.locator("[data-toast]").filter({ hasText: "Use your browser's developer tools" });
+		await expect(toast).toBeVisible();
+		await expect.poll(() => toast.evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+		})).toBe(true);
+		await toast.getByRole("button", { name: "Dismiss notification" }).click();
+		await expect(toast).toHaveCount(0);
+		await expect(dialog).toBeVisible();
+	});
+
 	for (const theme of ["midnight", "light"] as const) {
 		test(`${theme}: dialogs, menus, sheets and the full-screen player pass axe`, async ({ page }) => {
 			test.setTimeout(120_000);
@@ -486,6 +505,41 @@ test.describe("pointer", () => {
 		await expect(table).not.toHaveAttribute("aria-describedby");
 	});
 
+	test("in a dialog, tips show on top of it, its close button stays round, and a drag out of a field keeps it open", async ({ page }) => {
+		// Full motion: the dialog pops in, and a tip shown meanwhile must still land beside its button.
+		await seedDemo(page);
+		await page.goto("/library");
+		await page.getByRole("button", { name: "New folder" }).first().click();
+		const dialog = page.getByRole("dialog", { name: "New folder" });
+		const close = dialog.getByRole("button", { name: "Close" });
+		await close.hover();
+		const tip = page.getByRole("tooltip", { includeHidden: true });
+		await expect(tip).toHaveText("CloseEsc");
+		// Painted above the dialog (a modal dialog covers anything drawn outside it), right above the button.
+		await expect.poll(() => tip.evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+		})).toBe(true);
+		const [t, c] = [(await tip.boundingBox())!, (await close.boundingBox())!];
+		expect(t.y + t.height).toBeLessThanOrEqual(c.y);
+		expect(t.y + t.height).toBeGreaterThan(c.y - 16);
+		expect(c.width).toBe(c.height);
+
+		// Selecting the name by dragging past the dialog's edge ends on the backdrop: no close.
+		const field = dialog.getByRole("textbox", { name: "Folder name" });
+		await field.fill("Road trip");
+		const f = (await field.boundingBox())!;
+		await page.mouse.move(f.x + f.width - 4, f.y + f.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(4, f.y + f.height / 2, { steps: 8 });
+		await page.mouse.up();
+		await expect(dialog).toBeVisible();
+		await expect(field).toHaveValue("Road trip");
+		// A plain click on the backdrop still closes it.
+		await page.mouse.click(4, 4);
+		await expect(dialog).toBeHidden();
+	});
+
 	test("tooltips stay readable in every theme, see-through or not", async ({ page }) => {
 		const tip = page.getByRole("tooltip", { includeHidden: true });
 		for (const theme of THEMES) {
@@ -524,5 +578,29 @@ test.describe("pointer", () => {
 		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Lyrics" }).first().tap();
 		await page.waitForTimeout(800);
 		await expect(page.getByRole("tooltip", { includeHidden: true })).toHaveCount(0);
+	});
+});
+
+test.describe("below the fold", () => {
+	test("ranking rows: each name holds all the words its row shows, and the whole row shows focus [all sizes]", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		// axe judges only what is on screen: a tall window puts the whole list there.
+		await page.setViewportSize({ width: page.viewportSize()!.width, height: 3000 });
+		await page.goto("/streams");
+		const list = page.getByRole("list", { name: /^Your songs/ });
+		await expect(list).toBeVisible();
+		await settled(page);
+		await noSeriousA11y(page, "streams rankings");
+
+		const row = list.getByRole("listitem").first();
+		const open = row.getByRole("button", { name: /\. Show details$/ });
+		await expect(open).toHaveAccessibleName(/: \d+ streams?, .+, first listened .+, last listened .+\. Show details$/);
+		await open.focus();
+		expect(await open.evaluate((b) => b.matches(":focus-visible"))).toBe(true);
+		expect(await row.evaluate((li) => getComputedStyle(li.firstElementChild!).outlineStyle)).toBe("solid");
+		// The figures are part of the row: a click on them opens the details too.
+		const box = (await row.boundingBox())!;
+		await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2);
+		await expect(page.getByRole("dialog")).toBeVisible();
 	});
 });

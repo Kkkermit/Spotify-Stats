@@ -57,17 +57,29 @@ export function resetSyncStatus(): void {
 	useSyncStatus.setState({ lastSync: null, lastAdded: 0, syncing: false, error: null });
 }
 
-let syncing = false;
+/** The sync in flight and the history session it belongs to (one at a time per session). */
+let inFlight: { session: number; promise: Promise<number> } | null = null;
 
 /**
  * Fetch recently played and merge it into `owner`'s history. Returns how many plays were new.
  * Spotify only shares the last 50 plays, so this runs on start-up, every few minutes and after
  * each song while the app is open (including in the tray), and a history export fills older gaps.
  */
-export async function syncRecentPlays(owner: string): Promise<number> {
-	if (syncing || owner === "demo") return 0;
-	syncing = true;
+export function syncRecentPlays(owner: string): Promise<number> {
+	if (owner === "demo") return Promise.resolve(0);
 	const session = historySession();
+	// Asked again while one runs ("Save new plays now" during an automatic sync): its answer is
+	// this one's too, not "nothing new". One still finishing for the previous account doesn't hold
+	// up the new one's: it can only end in StaleSessionError now.
+	if (inFlight?.session === session) return inFlight.promise;
+	const promise = runSync(owner, session).finally(() => {
+		if (inFlight?.promise === promise) inFlight = null;
+	});
+	inFlight = { session, promise };
+	return promise;
+}
+
+async function runSync(owner: string, session: number): Promise<number> {
 	useSyncStatus.setState({ syncing: true });
 	try {
 		const plays = await getRecentlyPlayed();
@@ -84,7 +96,6 @@ export async function syncRecentPlays(owner: string): Promise<number> {
 		if (historySession() === session) useSyncStatus.setState({ error: err instanceof Error ? err.message : String(err) });
 		throw err;
 	} finally {
-		syncing = false;
 		if (historySession() === session) useSyncStatus.setState({ syncing: false });
 	}
 }

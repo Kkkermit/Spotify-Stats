@@ -6,7 +6,7 @@ import { TasteInsights } from "../components/insights/TasteInsights";
 import { Segmented } from "../components/ui/Controls";
 import { Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
-import { hasImportedHistory } from "../history/dataset";
+import { hasImportedHistory, hasListening } from "../history/dataset";
 import { useHistory } from "../history/store";
 
 type Tab = "history" | "taste";
@@ -14,7 +14,7 @@ type Tab = "history" | "taste";
 export default function Insights() {
 	const dataset = useHistory((s) => s.dataset);
 	const status = useHistory((s) => s.status);
-	const has = Boolean(dataset && dataset.ts.length);
+	const has = hasListening(dataset);
 	const [tab, setTab] = useState<Tab>("history");
 	const active: Tab = has ? tab : "taste";
 

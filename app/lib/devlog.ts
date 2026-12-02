@@ -267,12 +267,42 @@ function sourceOf(url: string): string {
 	}
 }
 
+/** Most of a response body the log copies. */
+const MAX_BODY_CHARS = 512_000;
+
+/**
+ * The body as text, or null once it passes `max` characters. The log reads its own copy of every
+ * response (a `clone()`), and reading a copy whole would undo the caller's own limit: LRCLIB's
+ * answers are cut off at 2 MB as they arrive, but their copy would keep downloading without end.
+ */
+async function readUpTo(response: Response, max: number): Promise<string | null> {
+	const reader = response.body?.getReader();
+	if (!reader) return response.text().then((text) => (text.length > max ? null : text));
+	const decoder = new TextDecoder();
+	let text = "";
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return text + decoder.decode();
+		text += decoder.decode(value, { stream: true });
+		if (text.length > max) {
+			void reader.cancel().catch(() => undefined);
+			return null;
+		}
+	}
+}
+
 async function bodyPreview(response: Response): Promise<unknown> {
 	const type = response.headers.get("content-type") ?? "";
 	const length = Number(response.headers.get("content-length") ?? "0");
-	if (response.status === 204 || length > 512_000) return length ? `[${length} bytes]` : undefined;
-	if (!/json|text/.test(type)) return type ? `[${type}]` : undefined;
-	const text = await response.text();
+	const skip = response.status === 204 || length > MAX_BODY_CHARS || !/json|text/.test(type);
+	if (skip) {
+		// Unread, the copy would hold on to everything the caller reads.
+		void response.body?.cancel().catch(() => undefined);
+		if (response.status === 204 || length > MAX_BODY_CHARS) return length ? `[${length} bytes]` : undefined;
+		return type ? `[${type}]` : undefined;
+	}
+	const text = await readUpTo(response, MAX_BODY_CHARS);
+	if (text === null) return `[more than ${MAX_BODY_CHARS.toLocaleString("en")} characters]`;
 	if (!text) return undefined;
 	if (/json/.test(type)) {
 		try {

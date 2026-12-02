@@ -242,13 +242,22 @@ redirect URI* when your Spotify app's **Redirect URIs** don't include the addres
 screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**; saving a
 different one there asks first, then signs you out, because your sign-in belongs to the old ID.
 
+## Several tabs
+
+In a browser, every Statsify tab shares one sign-in. Signing out in one signs out all of them,
+and signing in (or opening the demo) in one does the same in the others. **Sign out and erase
+data** only erases once the history has loaded; if Spotify can't be reached it says so and keeps
+you signed in, so nothing is left behind that you think is gone.
+
 ## Other things you can do
 
 - **Streams:** how much you listened in the last 24 hours, week, month, 6 months, year or any dates.
   Rank songs, artists or albums by most or fewest streams or minutes, first or last listened, or name.
 - **Details:** select any song, artist or album for streams, time, rank, first and last listen and more.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
-  podcasts and audiobooks per show. Import the export on the **Import history** page.
+  podcasts and audiobooks per show. Import the export on the **Import history** page. You can
+  import Account data now and the extended streaming history when it arrives: plays in both are
+  counted once and keep the extended history's details (album, device, skips).
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
   late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
   default for every song is in **Settings → Lyrics → Default timing**.

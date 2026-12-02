@@ -71,6 +71,18 @@ function Picker({ track }: { track: Track }) {
 	const listRef = useRef<HTMLDivElement>(null);
 	/** Where focus goes back to when the list shows again (a playlist's id, or "new"). */
 	const returnTo = useRef<string | null>(null);
+	/**
+	 * Whether this opening of the dialog is still on screen. It can be closed (Esc) while Spotify is
+	 * still answering, and opened again for another song: what comes back then mustn't close that
+	 * one, and a failure is said in a toast instead of in a dialog nobody sees.
+	 */
+	const open = useRef(true);
+	useEffect(() => {
+		open.current = true;
+		return () => {
+			open.current = false;
+		};
+	}, []);
 
 	const addable = useMemo(() => addablePlaylists(playlists.data ?? [], me.data), [playlists.data, me.data]);
 	const matching = useMemo(() => {
@@ -91,12 +103,13 @@ function Picker({ track }: { track: Track }) {
 
 	const failed = (err: unknown, what: string) => {
 		if (isMissingScope(err)) {
-			closeAddToPlaylist();
+			if (open.current) closeAddToPlaylist();
 			askConsent("add");
 			return;
 		}
 		const { title, detail } = errorMessage(err);
-		setProblem(`${what} ${title}. ${detail}`);
+		if (open.current) setProblem(`${what} ${title}. ${detail}`);
+		else toast(what, { tone: "error", description: `${track.name}: ${title}. ${detail}` });
 	};
 
 	const add = async (playlist: Playlist) => {
@@ -104,7 +117,7 @@ function Picker({ track }: { track: Track }) {
 		setProblem(null);
 		try {
 			if (!(await addToPlaylist(playlist, track))) return;
-			closeAddToPlaylist();
+			if (open.current) closeAddToPlaylist();
 			toast(`Added to “${playlist.name}”`, {
 				tone: "success",
 				description: track.name,
@@ -131,7 +144,7 @@ function Picker({ track }: { track: Track }) {
 			const meId = me.data?.id ?? (await getMe()).id;
 			const made = await createPlaylistWith(name, track, meId);
 			if (!made) return;
-			closeAddToPlaylist();
+			if (open.current) closeAddToPlaylist();
 			toast(`Added to “${made.name}”`, {
 				tone: "success",
 				description: `New private playlist, with ${track.name}`,
@@ -140,7 +153,7 @@ function Picker({ track }: { track: Track }) {
 		} catch (err) {
 			if (err instanceof PartlyCreatedError) {
 				const made = err.playlist;
-				closeAddToPlaylist();
+				if (open.current) closeAddToPlaylist();
 				const { title, detail } = errorMessage(err.reason);
 				toast(`“${made.name}” was created, but the song couldn't be added`, {
 					tone: "error",

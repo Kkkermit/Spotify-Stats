@@ -84,6 +84,94 @@ test("two tabs: changing the theme in one doesn't get undone by the other", asyn
 	await expect(a.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("two tabs: signing out in one signs out the other, whose token refresh can't sign the browser back in", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	const logs = [await mockSpotify(a), await mockSpotify(b)];
+	await a.goto("/settings");
+	await b.goto("/");
+	await expect(b.getByRole("heading", { level: 1, name: /good (morning|afternoon|evening)|up late/i })).toBeVisible();
+	await a.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+	await expect(a.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+	// The other tab leaves the account too, and says why.
+	await expect(b.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+	await expect(b.getByRole("alert")).toContainText("Your session ended in another Statsify tab.");
+	// Nothing in it asks Spotify for anything any more, a new token least of all.
+	const requests = logs[1].requests.length;
+	await pause(1_500);
+	expect(logs[1].requests.length).toBe(requests);
+	expect(logs[1].tokenRequests).toHaveLength(0);
+	expect(await b.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
+	await a.reload();
+	await expect(a.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+});
+
+test("two tabs: a token refreshed in one is used by the other, which stays signed in", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	const [logA, logB] = [await mockSpotify(a), await mockSpotify(b)];
+	for (const tab of [a, b]) {
+		await tab.goto("/");
+		await expect(tab.getByRole("heading", { level: 1, name: /good (morning|afternoon|evening)|up late/i })).toBeVisible();
+	}
+	// Tab A's next request finds its token expired, so it refreshes.
+	let expire = true;
+	await a.route("https://api.spotify.com/v1/me/top/**", (route) => {
+		if (!expire) return route.fallback();
+		expire = false;
+		return route.fulfill({ status: 401, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { status: 401, message: "The access token expired" } }) });
+	});
+	await a.getByRole("navigation").getByRole("link", { name: "Top charts" }).first().click();
+	await expect(a.getByRole("heading", { level: 1, name: "Top tracks" })).toBeVisible();
+	await expect.poll(() => logA.tokenRequests.length).toBe(1);
+	// Tab B carries on with the new token, without a refresh of its own.
+	await b.getByRole("navigation").getByRole("link", { name: "Top charts" }).first().click();
+	await expect(b.getByRole("heading", { level: 1, name: "Top tracks" })).toBeVisible();
+	await expect.poll(() => logB.requests.at(-1)?.auth).toBe("Bearer access-2");
+	expect(logB.tokenRequests).toHaveLength(0);
+});
+
+test("two tabs: a sign-in as someone else in one closes the other's song details", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	await mockSpotify(a);
+	await mockSpotify(b);
+	await b.goto("/streams?range=24h");
+	await b.getByRole("region", { name: /your songs/i }).getByRole("button").filter({ hasText: /\w/ }).first().click();
+	const details = b.getByRole("dialog");
+	await expect(details.getByText("First listened", { exact: true })).toBeVisible();
+	// Another account signs in in tab A: tab B's open details were about a song of the first one.
+	await a.goto("/setup");
+	await a.evaluate(() =>
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "other", refreshToken: "other-r", expiresAt: Date.now() + 3_600_000, scope: "", login: "someone-else" })),
+	);
+	await expect(details).toBeHidden();
+	await expect(b.getByRole("heading", { level: 1, name: "Streams" })).toBeVisible();
+});
+
+test("two tabs: a playlist being saved from one account's stats isn't made in the account that signs in meanwhile", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	await mockSpotify(a);
+	const log = await mockSpotify(b, { scope: "user-top-read playlist-modify-private" });
+	let slow = false;
+	await b.route("https://api.spotify.com/v1/me", async (route) => {
+		if (slow) await pause(1_500);
+		return route.fallback();
+	});
+	await b.goto("/streams?range=24h");
+	const group = b.getByRole("group", { name: "Top songs as a playlist" });
+	await expect(group).toBeVisible({ timeout: 20_000 });
+	slow = true;
+	await group.getByRole("button", { name: /^Save to Spotify/ }).click();
+	await a.goto("/setup");
+	await a.evaluate(() =>
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "other", refreshToken: "other-r", expiresAt: Date.now() + 3_600_000, scope: "", login: "someone-else" })),
+	);
+	await pause(2_500);
+	expect(log.created).toEqual([]);
+});
+
 test("Alt + arrow on a playlist inside a pinned folder doesn't move the folder", async ({ page }) => {
 	await seedDemo(page);
 	await page.goto("/library");

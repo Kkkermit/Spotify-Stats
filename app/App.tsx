@@ -7,6 +7,7 @@ import { ContextMenu } from "./components/devlog/ContextMenu";
 import { DevlogPanel } from "./components/devlog/DevlogPanel";
 import { TooltipLayer } from "./components/ui/Tooltips";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
+import { useEntitySheet } from "./components/history/sheetStore";
 import { useHistory } from "./history/store";
 import { pages } from "./routes";
 import { resetArtSession } from "./media/art";
@@ -84,9 +85,13 @@ const router = createBrowserRouter([
 	},
 ]);
 
-/** Wipe per-account state whenever the session changes (sign in/out, demo on/off). */
+/**
+ * Wipe per-account state whenever the session changes (sign in/out, demo on/off), including a
+ * change that keeps the status: another tab signing in as someone else.
+ */
 function useSessionBoundary() {
 	const status = useAuth((s) => s.status);
+	const session = useAuth((s) => s.session);
 	useEffect(() => {
 		return () => {
 			queryClient.clear();
@@ -95,8 +100,10 @@ function useSessionBoundary() {
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
 			resetArtSession();
+			// Its songs are positions in this session's history, which mean other songs in the next one.
+			useEntitySheet.getState().close();
 		};
-	}, [status]);
+	}, [status, session]);
 }
 
 export default function App() {

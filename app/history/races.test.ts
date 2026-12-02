@@ -82,6 +82,33 @@ describe("history concurrency", () => {
 		expect((await loadDataset("A"))?.ts.length ?? 0).toBe(0);
 	});
 
+	it("a sync still in flight for the previous account doesn't hold up the next account's", async () => {
+		await useHistory.getState().load("old");
+		const gate = deferred<RecentPlay[]>();
+		vi.mocked(ep.getRecentlyPlayed).mockReturnValueOnce(gate.promise);
+		const stale = syncRecentPlays("old");
+		useHistory.getState().reset();
+		await useHistory.getState().load("next");
+		vi.mocked(ep.getRecentlyPlayed).mockResolvedValueOnce([recent(Date.now() - 60_000, "first")]);
+		expect(await syncRecentPlays("next")).toBe(1);
+		gate.resolve([recent(Date.now() - 60_000, "late")]);
+		expect(await stale).toBe(0);
+		expect((await loadDataset("next"))?.ts.length).toBe(1);
+		expect((await loadDataset("old"))?.ts.length ?? 0).toBe(0);
+	});
+
+	it("saving now while a sync runs answers with that sync's result, from one request", async () => {
+		await useHistory.getState().load("now");
+		const gate = deferred<RecentPlay[]>();
+		vi.mocked(ep.getRecentlyPlayed).mockReturnValueOnce(gate.promise);
+		const automatic = syncRecentPlays("now");
+		const pressed = syncRecentPlays("now");
+		gate.resolve([recent(Date.now() - 60_000, "a"), recent(Date.now() - 600_000, "b")]);
+		expect(await pressed).toBe(2);
+		expect(await automatic).toBe(2);
+		expect(ep.getRecentlyPlayed).toHaveBeenCalledTimes(1);
+	});
+
 	it("deleting history while a sync is in flight stays deleted", async () => {
 		await seed("del", 10);
 		await useHistory.getState().load("del");

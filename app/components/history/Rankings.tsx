@@ -218,7 +218,7 @@ export function Rankings({
 					{kind === "track" ? (
 						<div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
 							<p className="text-sm text-muted">
-								The first {Math.min(rows.length, 50)} in this order, as a playlist
+								{rows.length === 1 ? "This song as a playlist" : `The first ${Math.min(rows.length, 50)} in this order, as a playlist`}
 							</p>
 							<InstantPlaylist
 								title={PLAYLIST_TITLE[sort]}
@@ -269,17 +269,27 @@ function RankRow({
 				: pluralize(row.streams, "stream");
 	return (
 		<li>
-			<button
-				type="button"
-				onClick={onOpen}
-				aria-label={`${row.name}${row.artist ? `, ${row.artist}` : ""}: ${pluralize(row.streams, "stream")}, ${formatListening(row.ms)}. Show details`}
-				className="grid w-full grid-cols-[2rem_2.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem]"
-			>
-				<span className="text-right text-xs text-subtle tabular-nums">{rank}</span>
+			{/* The button holds just the row's label (its title and the line under it) and covers the
+			    whole row, so the row shows its keyboard focus. The figures beside it are data, not
+			    label, so they stay outside it: WCAG 2.5.3 wants every word inside a control in its
+			    name, and the name says the figures in words instead ("6 streams", not "6"). */}
+			<div className="relative grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2 has-[[data-row-button]:focus-visible]:bg-surface-2 has-[[data-row-button]:focus-visible]:outline-2 has-[[data-row-button]:focus-visible]:-outline-offset-2 has-[[data-row-button]:focus-visible]:outline-accent-text md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem]">
+				<span aria-hidden className="text-right text-xs text-subtle tabular-nums">
+					{rank}
+				</span>
 				<EntityArt row={row} size={44} className="size-11 rounded-md" />
 				<span className="min-w-0">
-					<span className="block truncate text-sm font-semibold text-fg">{row.name}</span>
-					<span className="block truncate text-xs text-muted">{sub}</span>
+					<button
+						type="button"
+						data-row-button
+						onClick={onOpen}
+						aria-label={`${row.name}${sub ? `, ${sub}` : ""}: ${pluralize(row.streams, "stream")}, ${formatListening(row.ms)}, first listened ${dateCell(row.firstTs, now)}, last listened ${dateCell(row.lastTs, now)}. Show details`}
+						className="block w-full min-w-0 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
+					>
+						{/* The space keeps the two lines apart in text read from the content (checkers join blocks). */}
+						<span className="block truncate text-sm font-semibold text-fg">{row.name}</span>{" "}
+						<span className="block truncate text-xs text-muted">{sub}</span>
+					</button>
 					{!byFirst && !byLast ? (
 						<span aria-hidden className="mt-1.5 block h-1 rounded-full bg-surface-3">
 							<span
@@ -289,8 +299,11 @@ function RankRow({
 						</span>
 					) : null}
 				</span>
-				<span className="text-right text-xs text-muted tabular-nums md:hidden">{mobile}</span>
+				<span aria-hidden className="text-right text-xs text-muted tabular-nums md:hidden">
+					{mobile}
+				</span>
 				<span
+					aria-hidden
 					className={cn(
 						"hidden text-right text-sm tabular-nums md:block",
 						!byTime && !byFirst && !byLast ? "font-semibold text-fg" : "text-muted",
@@ -299,6 +312,7 @@ function RankRow({
 					{formatNumber(row.streams)}
 				</span>
 				<span
+					aria-hidden
 					className={cn(
 						"hidden text-right text-sm tabular-nums md:block",
 						byTime ? "font-semibold text-fg" : "text-muted",
@@ -307,6 +321,7 @@ function RankRow({
 					{formatListening(row.ms)}
 				</span>
 				<span
+					aria-hidden
 					className={cn(
 						"hidden text-right text-xs tabular-nums md:block",
 						byFirst ? "font-semibold text-fg" : "text-muted",
@@ -315,6 +330,7 @@ function RankRow({
 					{dateCell(row.firstTs, now)}
 				</span>
 				<span
+					aria-hidden
 					className={cn(
 						"hidden text-right text-xs tabular-nums md:block",
 						byLast ? "font-semibold text-fg" : "text-muted",
@@ -322,7 +338,7 @@ function RankRow({
 				>
 					{dateCell(row.lastTs, now)}
 				</span>
-			</button>
+			</div>
 		</li>
 	);
 }

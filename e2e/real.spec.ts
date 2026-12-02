@@ -145,6 +145,60 @@ test.describe("signed in", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("erasing local data erases it before signing out, and says so when it can't", async ({ page }) => {
+		let meDown = true;
+		await mockSpotify(page);
+		// Spotify can't say who is signed in (offline, an outage), so no history is loaded yet.
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			meDown ? route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }) : route.fallback(),
+		);
+		await page.goto("/settings");
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		const dialog = page.getByRole("dialog", { name: "Sign out and erase local data?" });
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(dialog.getByRole("alert")).toContainText("Couldn't erase it, so you're still signed in.");
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).not.toBeNull();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+
+		// Once Spotify answers, the plays saved meanwhile are what goes.
+		meDown = false;
+		await page.reload();
+		await page.getByRole("navigation").getByRole("link", { name: "Import history" }).first().click();
+		await expect(page.getByText("Your saved history")).toBeVisible();
+		await page.getByRole("navigation").getByRole("link", { name: "Settings" }).first().click();
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(page.getByText("You're signed out, and this account's listening history was removed from this device.")).toBeVisible();
+		const left = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const req = indexedDB.open("spotify-stats");
+					req.onsuccess = () => {
+						const count = req.result.transaction("datasets").objectStore("datasets").count();
+						count.onsuccess = () => resolve(count.result);
+					};
+				}),
+		);
+		expect(left).toBe(0);
+	});
+
+	test("a history dropped before Spotify says who you are is refused with a reason", async ({ page }) => {
+		await mockSpotify(page);
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }),
+		);
+		await page.goto("/import");
+		await expect(page.getByRole("button", { name: "Choose files" })).toBeDisabled();
+		const files = await page.evaluateHandle(() => {
+			const data = new DataTransfer();
+			const record = { ts: "2025-05-01T10:00:00Z", ms_played: 200_000, master_metadata_track_name: "Song", master_metadata_album_artist_name: "Band" };
+			data.items.add(new File([JSON.stringify([record])], "Streaming_History_Audio_2025.json", { type: "application/json" }));
+			return data;
+		});
+		await page.getByText("Drop your Spotify data here").dispatchEvent("drop", { dataTransfer: files });
+		await expect(page.getByText("Statsify can't tell yet which account to add this to")).toBeVisible();
+	});
+
 	test("playback without Premium explains why", async ({ page }) => {
 		await mockSpotify(page, { premium: false });
 		await page.goto("/now-playing");
@@ -213,6 +267,36 @@ test.describe("hostile data", () => {
 		expect(opened.filter((u) => !/^(https|spotify):/i.test(u))).toEqual([]);
 		expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 		expect(errors).toEqual([]);
+	});
+
+	test("on a 320 px phone, names that are one long word wrap instead of running off the screen", async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+		const page = await context.newPage();
+		const errors = trackErrors(page);
+		await mockSpotify(page, { hostile: true });
+		const sideways = () =>
+			page.evaluate(() => {
+				const main = document.getElementById("main")!;
+				return Math.max(document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth);
+			});
+		// Each page's title is a name from Spotify; `onerror="window.__xss=1">` has no break in it.
+		for (const path of ["/playlist/playlist0", "/artist/artist0", "/album/album0", "/now-playing"]) {
+			await page.goto(path);
+			await expect(page.getByRole("heading", { level: 1, name: /onerror/ })).toBeVisible();
+			await page.waitForLoadState("networkidle");
+			expect(await sideways(), path).toBeLessThanOrEqual(1);
+		}
+		// A toast quoting a long name the person typed stays inside the screen.
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await dialog.getByRole("button", { name: "New playlist" }).click();
+		await dialog.getByRole("textbox", { name: "Name of the new playlist" }).fill("W".repeat(100));
+		await dialog.getByRole("button", { name: "Create" }).click();
+		const toast = page.getByText(`Added to “${"W".repeat(100)}”`);
+		await expect(toast).toBeVisible();
+		expect(await toast.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+		expect(errors).toEqual([]);
+		await context.close();
 	});
 });
 

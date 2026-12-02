@@ -84,6 +84,53 @@ test("two tabs: changing the theme in one doesn't get undone by the other", asyn
 	await expect(a.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("two tabs: signing out in one signs out the other, whose token refresh can't sign the browser back in", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	const logs = [await mockSpotify(a), await mockSpotify(b)];
+	await a.goto("/settings");
+	await b.goto("/");
+	await expect(b.getByRole("heading", { level: 1, name: /good (morning|afternoon|evening)|up late/i })).toBeVisible();
+	await a.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+	await expect(a.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+	// The other tab leaves the account too, and says why.
+	await expect(b.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+	await expect(b.getByRole("alert")).toContainText("Your session ended in another Statsify tab.");
+	// Nothing in it asks Spotify for anything any more, a new token least of all.
+	const requests = logs[1].requests.length;
+	await pause(1_500);
+	expect(logs[1].requests.length).toBe(requests);
+	expect(logs[1].tokenRequests).toHaveLength(0);
+	expect(await b.evaluate(() => localStorage.getItem("ss.auth"))).toBeNull();
+	await a.reload();
+	await expect(a.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
+});
+
+test("two tabs: a token refreshed in one is used by the other, which stays signed in", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	const [logA, logB] = [await mockSpotify(a), await mockSpotify(b)];
+	for (const tab of [a, b]) {
+		await tab.goto("/");
+		await expect(tab.getByRole("heading", { level: 1, name: /good (morning|afternoon|evening)|up late/i })).toBeVisible();
+	}
+	// Tab A's next request finds its token expired, so it refreshes.
+	let expire = true;
+	await a.route("https://api.spotify.com/v1/me/top/**", (route) => {
+		if (!expire) return route.fallback();
+		expire = false;
+		return route.fulfill({ status: 401, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { status: 401, message: "The access token expired" } }) });
+	});
+	await a.getByRole("navigation").getByRole("link", { name: "Top charts" }).first().click();
+	await expect(a.getByRole("heading", { level: 1, name: "Top tracks" })).toBeVisible();
+	await expect.poll(() => logA.tokenRequests.length).toBe(1);
+	// Tab B carries on with the new token, without a refresh of its own.
+	await b.getByRole("navigation").getByRole("link", { name: "Top charts" }).first().click();
+	await expect(b.getByRole("heading", { level: 1, name: "Top tracks" })).toBeVisible();
+	await expect.poll(() => logB.requests.at(-1)?.auth).toBe("Bearer access-2");
+	expect(logB.tokenRequests).toHaveLength(0);
+});
+
 test("Alt + arrow on a playlist inside a pinned folder doesn't move the folder", async ({ page }) => {
 	await seedDemo(page);
 	await page.goto("/library");

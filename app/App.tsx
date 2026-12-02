@@ -84,9 +84,13 @@ const router = createBrowserRouter([
 	},
 ]);
 
-/** Wipe per-account state whenever the session changes (sign in/out, demo on/off). */
+/**
+ * Wipe per-account state whenever the session changes (sign in/out, demo on/off), including a
+ * change that keeps the status: another tab signing in as someone else.
+ */
 function useSessionBoundary() {
 	const status = useAuth((s) => s.status);
+	const session = useAuth((s) => s.session);
 	useEffect(() => {
 		return () => {
 			queryClient.clear();
@@ -96,7 +100,7 @@ function useSessionBoundary() {
 			usePlayer.getState().resetAll();
 			resetArtSession();
 		};
-	}, [status]);
+	}, [status, session]);
 }
 
 export default function App() {

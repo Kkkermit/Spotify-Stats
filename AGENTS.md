@@ -143,8 +143,8 @@ error boundary. `App.tsx` sets up TanStack Query, Framer Motion (globally reduce
 asks), the router, the tooltip layer, the right-click menu and the developer-log panel. Routes
 other than `/setup` and `/callback` sit behind a session guard (signed-out users see the landing
 page). A **session boundary** clears the query cache, history, sync status, player, web player
-and artwork session whenever the auth status changes, so one account's data never leaks into
-another's (or into the demo).
+and artwork session whenever the session changes (status, or `session` in the auth store), so
+one account's data never leaks into another's (or into the demo).
 
 `AppShell` (in `components/layout/`) wires the long-running behaviour: playback polling, history
 loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the detail sheet, the
@@ -188,7 +188,12 @@ Save-Data or on 2G. Nothing of this runs before the first paint.
 - Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
   other async work, which reads it with `currentSession()`) that started before a sign-out or
-  account switch. A rejected refresh signs the user out with a message.
+  account switch. A rejected refresh signs the user out with a message, unless another tab has
+  already refreshed the same sign-in (Spotify rotates refresh tokens): then its tokens are used.
+- **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
+  `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
+  the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
+  tokens. Otherwise a tab left open wrote its tokens back after a sign-out elsewhere.
 
 ### Spotify API client and query layer
 

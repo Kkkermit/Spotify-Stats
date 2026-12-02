@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
-import { completeLogin, enterDemo, getAccessToken, signOut, useAuth } from "./auth";
+import { completeLogin, currentSession, enterDemo, getAccessToken, signOut, useAuth } from "./auth";
 import { buildPath, collectPages, REQUEST_TIMEOUT_MS, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
@@ -167,6 +167,76 @@ describe("auth", () => {
 		await expect(getAccessToken()).rejects.toMatchObject({ code: "expired" });
 		expect(useAuth.getState().status).toBe("signed-out");
 		expect(useAuth.getState().error).toMatch(/expired/);
+	});
+});
+
+describe("auth across tabs", () => {
+	const tokens = (n: number, login = "L1", expiresInMs = 3_600_000) => ({ accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresAt: Date.now() + expiresInMs, scope: "", login });
+	/** This tab signed in with `t`, as stored. */
+	const signedInWith = (t: ReturnType<typeof tokens>) => {
+		localStorage.setItem("ss.auth", JSON.stringify(t));
+		useAuth.setState({ status: "signed-in", tokens: t, error: null });
+	};
+	/** What another tab does to storage: the change, then the event this tab gets. */
+	const otherTab = (key: string, value: unknown) => {
+		if (value === null) localStorage.removeItem(key);
+		else localStorage.setItem(key, JSON.stringify(value));
+		window.dispatchEvent(new StorageEvent("storage", { key, newValue: value === null ? null : JSON.stringify(value) }));
+	};
+
+	it("a sign-out in another tab signs this tab out, and its next refresh can't sign the browser back in", async () => {
+		signedInWith(tokens(1));
+		const session = currentSession();
+		otherTab("ss.auth", null);
+		expect(useAuth.getState().status).toBe("signed-out");
+		expect(useAuth.getState().tokens).toBeNull();
+		expect(currentSession()).not.toBe(session);
+		const fetchMock = vi.fn(async () => json({ access_token: "access-9", refresh_token: "refresh-9", expires_in: 3600 }));
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(getAccessToken(true)).rejects.toMatchObject({ code: "expired" });
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(localStorage.getItem("ss.auth")).toBeNull();
+	});
+
+	it("takes the same sign-in's refreshed tokens from another tab, in the same session", () => {
+		signedInWith(tokens(1));
+		const session = currentSession();
+		otherTab("ss.auth", tokens(2));
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", tokens: { accessToken: "access-2", refreshToken: "refresh-2" } });
+		expect(currentSession()).toBe(session);
+	});
+
+	it("another tab signing in as someone else starts a new session here", () => {
+		signedInWith(tokens(1));
+		const before = useAuth.getState().session;
+		otherTab("ss.auth", tokens(5, "L2"));
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", tokens: { accessToken: "access-5" } });
+		expect(useAuth.getState().session).not.toBe(before);
+	});
+
+	it("follows another tab into and out of the demo", () => {
+		signOut();
+		otherTab("ss.demo", true);
+		expect(useAuth.getState().status).toBe("demo");
+		otherTab("ss.demo", null);
+		expect(useAuth.getState().status).toBe("signed-out");
+	});
+
+	it("a refresh beaten by another tab's refresh carries on with that tab's tokens instead of signing out", async () => {
+		signedInWith(tokens(1, "L1", -1000));
+		// The other tab refreshed first; Spotify rotates refresh tokens, so refresh-1 is spent.
+		localStorage.setItem("ss.auth", JSON.stringify(tokens(2)));
+		vi.stubGlobal("fetch", vi.fn(async () => json({ error: "invalid_grant" }, { status: 400 })));
+		expect(await getAccessToken()).toBe("access-2");
+		expect(useAuth.getState().status).toBe("signed-in");
+		expect(useAuth.getState().tokens?.refreshToken).toBe("refresh-2");
+	});
+
+	it("keeps the sign-in it belongs to through a refresh", async () => {
+		signedInWith(tokens(1, "L1", 0));
+		vi.stubGlobal("fetch", vi.fn(async () => json({ access_token: "access-3", refresh_token: "refresh-3", expires_in: 3600 })));
+		await getAccessToken();
+		expect(JSON.parse(localStorage.getItem("ss.auth") ?? "{}")).toMatchObject({ refreshToken: "refresh-3", login: "L1" });
 	});
 });
 

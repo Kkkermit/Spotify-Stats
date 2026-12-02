@@ -34,7 +34,7 @@ export function closeAddToPlaylist(): void {
 
 // The dialog belongs to the account that opened it.
 useAuth.subscribe((state, previous) => {
-	if (state.status !== previous.status) closeAddToPlaylist();
+	if (state.status !== previous.status || state.session !== previous.session) closeAddToPlaylist();
 });
 
 /**

@@ -38,5 +38,5 @@ export const isMissingScope = (err: unknown): boolean =>
 
 // A question about the previous account (or the demo) is no question for the next one.
 useAuth.subscribe((state, previous) => {
-	if (state.status !== previous.status) closeConsent();
+	if (state.status !== previous.status || state.session !== previous.session) closeConsent();
 });

@@ -72,7 +72,8 @@ export function Toasts() {
 						transition={{ duration: 0.2 }}
 						className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line-strong bg-surface-2 p-3.5 shadow-pop"
 					>
-						<span aria-hidden className="mt-0.5 shrink-0">
+						{/* The icon and the close button sit centred on the title's line (20 px high). */}
+						<span aria-hidden className="shrink-0">
 							{t.tone === "success" ? (
 								<CircleCheck className="size-5 text-accent-text" />
 							) : t.tone === "error" ? (
@@ -102,7 +103,7 @@ export function Toasts() {
 							) : null}
 						</div>
 						{/* In a dialog, Esc closes the dialog instead. */}
-						<button type="button" aria-label="Dismiss notification" data-tip="Dismiss" aria-keyshortcuts={dialog ? undefined : "Escape"} onClick={() => close(t.id)} className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
+						<button type="button" aria-label="Dismiss notification" data-tip="Dismiss" aria-keyshortcuts={dialog ? undefined : "Escape"} onClick={() => close(t.id)} className="-my-1 -mr-1 grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
 							<X aria-hidden className="size-4" />
 						</button>
 					</m.div>
@@ -122,21 +123,25 @@ export function LiveAnnouncer() {
 	);
 }
 
-const SHORTCUTS: [string[], string][] = [
-	[["Space"], "Play / pause"],
-	[["Shift", "→"], "Next track"],
-	[["Shift", "←"], "Previous track"],
-	[["S"], "Toggle shuffle"],
-	[["R"], "Cycle repeat"],
-	[["L"], "Show or hide lyrics"],
-	[["F"], "Full-screen player (C / L / B: cover, lyrics, both)"],
-	[["F11"], "Full-screen window (desktop app)"],
-	[["["], "Collapse or expand the sidebar"],
-	[["Ctrl", "+ / −"], "Bigger or smaller interface (desktop app; Ctrl 0 resets)"],
+/**
+ * `keys`: what to press (entries with a space are words between the keys). `withoutSingle`: what
+ * still works while single-key shortcuts are off; `null` for nothing, left out when all of it does.
+ */
+const SHORTCUTS: { keys: string[]; what: string; withoutSingle?: string[] | null }[] = [
+	{ keys: ["Space"], what: "Play / pause", withoutSingle: null },
+	{ keys: ["Shift", "→"], what: "Next track" },
+	{ keys: ["Shift", "←"], what: "Previous track" },
+	{ keys: ["S"], what: "Toggle shuffle", withoutSingle: null },
+	{ keys: ["R"], what: "Cycle repeat", withoutSingle: null },
+	{ keys: ["L"], what: "Show or hide lyrics", withoutSingle: null },
+	{ keys: ["F"], what: "Full-screen player (C / L / B: cover, lyrics, both)", withoutSingle: null },
+	{ keys: ["F11"], what: "Full-screen window (desktop app)" },
+	{ keys: ["["], what: "Collapse or expand the sidebar", withoutSingle: null },
+	{ keys: ["Ctrl", "+ / −"], what: "Bigger or smaller interface (desktop app; Ctrl 0 resets)" },
 	// One row with both keys: two rows both called "Search" read like a mistake.
-	[["/", " or ", "Ctrl", "K"], "Search"],
-	[["G", "then O / T / R / I / L / S"], "Go to Overview, Top, Recent, Insights, Library, Settings"],
-	[["?"], "Show this list"],
+	{ keys: ["/", " or ", "Ctrl", "K"], what: "Search", withoutSingle: ["Ctrl", "K"] },
+	{ keys: ["G", "then O / T / R / I / L / S"], what: "Go to Overview, Top, Recent, Insights, Library, Settings", withoutSingle: null },
+	{ keys: ["?"], what: "Show this list", withoutSingle: null },
 ];
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -153,14 +158,19 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
 			}
 		>
 			<dl className="divide-y divide-line">
-				{SHORTCUTS.map(([keys, what]) => (
-					<div key={what + keys.join()} className="flex items-center justify-between gap-4 py-2.5">
-						<dt className="text-sm text-muted">{what}</dt>
-						<dd className="flex shrink-0 items-center gap-1">
-							{keys.map((k) => (k.includes(" ") ? <span key={k} className="text-xs text-subtle">{k}</span> : <Kbd key={k}>{k}</Kbd>))}
-						</dd>
-					</div>
-				))}
+				{SHORTCUTS.map(({ keys: all, what, withoutSingle }) => {
+					// While single-key shortcuts are off, the list shows what still works: keys that do
+					// nothing would read as a promise (tooltips and aria-keyshortcuts leave them out too).
+					const keys = singleKeys || withoutSingle === undefined ? all : withoutSingle;
+					return (
+						<div key={what} className="flex items-center justify-between gap-4 py-2.5">
+							<dt className="text-sm text-muted">{what}</dt>
+							<dd className="flex shrink-0 items-center gap-1">
+								{keys ? keys.map((k) => (k.includes(" ") ? <span key={k} className="text-xs text-subtle">{k}</span> : <Kbd key={k}>{k}</Kbd>)) : <span className="text-xs text-subtle">Off</span>}
+							</dd>
+						</div>
+					);
+				})}
 			</dl>
 		</Dialog>
 	);

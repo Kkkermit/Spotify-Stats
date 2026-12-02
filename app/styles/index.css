@@ -13,6 +13,10 @@
 /* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
+/* `short:` for windows 480 px high or less (a phone on its side, a laptop at 200 % zoom): the
+   shell's bars slim down there so the page between them keeps room to show something. */
+@custom-variant short (@media (max-height: 30rem));
+
 /*
  * `tilt:` styles a cover while it leans toward the pointer (usePointerTilt in
  * components/media/tilt.ts sets data-tilt and the --tilt-* variables on the element under the
@@ -56,6 +60,8 @@
 	--color-tip-line: var(--tip-line);
 	--color-tip-key: var(--tip-key);
 	--color-tip-key-line: var(--tip-key-line);
+	--color-close: var(--caption-close);
+	--color-close-ink: var(--caption-close-ink);
 
 	--radius-card: 1rem;
 
@@ -259,6 +265,13 @@
 	--tip-line: #ffffff;
 	--tip-key: #000000;
 	--tip-key-line: #ffffff;
+}
+
+/* The desktop title bar's Close button turns Windows' caption red under the pointer or keyboard
+   focus, in every theme, as every Windows app's does (white on it: 5.6:1). */
+:root {
+	--caption-close: #c42b1c;
+	--caption-close-ink: #ffffff;
 }
 
 /* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any

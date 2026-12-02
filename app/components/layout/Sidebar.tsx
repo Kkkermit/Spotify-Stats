@@ -13,7 +13,7 @@ import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { isSingleKey, useKeyShortcuts } from "../ui/tips";
 import { NAV, sideLinkTone } from "./nav";
-import { SidebarPins } from "./SidebarPins";
+import { SideLabel, SidebarPins } from "./SidebarPins";
 
 const GROUPS = ["Stats", "Music", "App"] as const;
 
@@ -44,7 +44,7 @@ export function Sidebar() {
 				collapsedSetting ? "lg:w-[4.75rem]" : "lg:w-64",
 			)}
 		>
-			<div className={cn("flex h-16 items-center gap-2.5 px-4", collapsedSetting ? "lg:justify-center lg:px-0" : "lg:px-5", "justify-center")}>
+			<div className={cn("flex h-16 shrink-0 items-center gap-2.5 px-4 short:h-12", collapsedSetting ? "lg:justify-center lg:px-0" : "lg:px-5", "justify-center")}>
 				<NavLink to="/" aria-label="Statsify home" className="flex items-center gap-2.5 rounded-lg">
 					<Logo className="size-9 transition-transform duration-500 hover:rotate-[8deg]" title={null} />
 					<span className={cn("hidden text-lg font-extrabold tracking-tight", !collapsedSetting && "lg:inline")}>
@@ -61,7 +61,7 @@ export function Sidebar() {
 				aria-keyshortcuts={keys("[")}
 				data-tip={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
 				data-tip-side="bottom"
-				className="absolute top-5 -right-3.5 z-30 hidden size-7 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
+				className="absolute top-5 -right-3.5 z-30 hidden size-7 short:top-2.5 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
 			>
 				<ChevronsLeft aria-hidden className={cn("size-4 transition-transform duration-300", collapsedSetting && "rotate-180")} />
 			</button>
@@ -95,12 +95,13 @@ export function Sidebar() {
 													<span
 														aria-hidden
 														className={cn(
-															"absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
-															isActive ? "opacity-100" : "h-0 opacity-0",
+															"absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300",
+															// Exclusive, so the bar grows in: cn() doesn't merge, and h-5 beside h-0 would win.
+															isActive ? "h-5 opacity-100" : "h-0 opacity-0",
 														)}
 													/>
 													<Icon aria-hidden className={cn("size-5 shrink-0 transition-colors", isActive && "text-accent-text")} />
-													<span className={cn("sr-only truncate", !collapsedSetting && "lg:not-sr-only")}>{label}</span>
+													<SideLabel collapsed={collapsedSetting}>{label}</SideLabel>
 												</>
 											)}
 										</NavLink>
@@ -120,7 +121,8 @@ export function Sidebar() {
 						<Artwork images={me?.images} size={36} round className="size-9" alt="" />
 						<div className={cn("hidden min-w-0 flex-1", !collapsedSetting && "lg:block")}>
 							<p className="truncate text-sm font-semibold">{me?.displayName ?? "Signed in"}</p>
-							<button type="button" onClick={() => signOut()} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+							{/* 24 px tall at least (WCAG 2.5.8), though its text is small: touch laptops get this sidebar too. */}
+							<button type="button" onClick={() => signOut()} className="inline-flex min-h-6 items-center gap-1 text-xs text-muted hover:text-fg">
 								<LogOut aria-hidden className="size-3" /> Sign out
 							</button>
 						</div>

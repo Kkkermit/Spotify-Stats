@@ -119,7 +119,7 @@ can't read your account's data in it.
 elements, console, network and performance. In a browser, use the browser's own developer tools.
 
 Right-clicking in a text field keeps the normal menu (cut, copy, paste), and Shift + right-click
-always shows it.
+always shows it. The menu works inside open dialogs too (the shortcuts list, the developer log).
 
 ## Full screen
 
@@ -300,7 +300,9 @@ you signed in, so nothing is left behind that you think is gone.
 - **Keyboard shortcuts:** press <kbd>?</kbd> for the full list. If you use speech input, or keys
   set things off by accident, turn off **Settings → Keyboard → Single-key shortcuts**: Space,
   letters, <kbd>/</kbd>, <kbd>?</kbd> and <kbd>[</kbd> then do nothing, while <kbd>Shift</kbd>
-  <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working.
+  <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd> <kbd>K</kbd> and <kbd>Esc</kbd> keep working. The
+  list (the keyboard button in the top bar, or **Keyboard shortcuts** in the right-click menu)
+  then says **Off** next to the ones that don't.
 - **Tooltips:** rest the pointer on a button (or reach it with <kbd>Tab</kbd>) to see what it
   does, its state (**Repeat: all**, **Lyrics: on**) and its keyboard shortcut as keys:
   <kbd>Shift</kbd> <kbd>→</kbd> on Next, <kbd>G</kbd> then <kbd>I</kbd> on Insights in the sidebar.

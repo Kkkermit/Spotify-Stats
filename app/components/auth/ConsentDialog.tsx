@@ -2,7 +2,7 @@ import { announce } from "../../lib/notify";
 import { closeConsent, useConsent, type ConsentFeature } from "../../spotify/consent";
 import { useSignIn } from "../../spotify/useSignIn";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
+import { Dialog, DialogActions } from "../ui/Dialog";
 
 const COPY: Record<ConsentFeature, { title: string; description: string; could: string }> = {
 	playlists: {
@@ -45,7 +45,7 @@ export function ConsentDialog() {
 				You signed in before Statsify could {copy.could}, so Spotify hasn't given it that permission yet. Sign in again
 				and approve it; nothing else changes, and your stats stay as they are.
 			</p>
-			<div className="mt-5 flex flex-wrap justify-end gap-2">
+			<DialogActions>
 				<Button variant="ghost" onClick={closeConsent}>
 					Not now
 				</Button>
@@ -58,7 +58,7 @@ export function ConsentDialog() {
 				>
 					Sign in again
 				</Button>
-			</div>
+			</DialogActions>
 		</Dialog>
 	);
 }

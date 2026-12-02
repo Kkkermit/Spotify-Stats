@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { devlog, openDevlog } from "../../lib/devlog";
 import { IS_DESKTOP } from "../../lib/platform";
+import { useTopDialog } from "../ui/openDialogs";
 import { openDevTools } from "./devtools";
 
 interface Item {
@@ -30,6 +31,9 @@ function refocus(el: HTMLElement | null): void {
  */
 export function ContextMenu() {
 	const [menu, setMenu] = useState<{ x: number; y: number; items: Item[] } | null>(null);
+	// Over a modal dialog the menu is drawn inside it: anywhere else it would be under the dialog
+	// and inert, so a right-click there would show nothing at all.
+	const dialog = useTopDialog();
 	const boxRef = useRef<HTMLDivElement>(null);
 	// Where focus was before the menu took it; it goes back there unless the user clicked away.
 	const returnTo = useRef<HTMLElement | null>(null);
@@ -89,11 +93,13 @@ export function ContextMenu() {
 		};
 	}, [menu]);
 
-	// Keep it on screen, then put focus on the first item for keyboard use.
+	// Keep it on screen, then put focus on the first item for keyboard use. Its layout size, not
+	// its box on screen: it pops in from a little smaller, which would leave it short of the edge.
 	useLayoutEffect(() => {
 		const box = boxRef.current;
 		if (!menu || !box) return;
-		const { width, height } = box.getBoundingClientRect();
+		const width = box.offsetWidth;
+		const height = box.offsetHeight;
 		box.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - width - 4))}px`;
 		box.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - height - 4))}px`;
 		box.style.visibility = "visible";
@@ -145,6 +151,6 @@ export function ContextMenu() {
 			))}
 			{!IS_DESKTOP ? <p className="border-t border-line px-2.5 pt-1.5 pb-1 text-[11px] text-subtle">Shift + right-click for the browser's menu</p> : null}
 		</div>,
-		document.body,
+		dialog ?? document.body,
 	);
 }

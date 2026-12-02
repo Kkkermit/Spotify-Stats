@@ -22,13 +22,15 @@ function FolderNameForm({ initial, submitLabel, onSubmit }: { initial?: string; 
 			<label className="min-w-0 flex-1">
 				<span className="sr-only">Folder name</span>
 				<input
-					// The form only exists while its dialog is open, so this focuses it on opening.
+					// Focused as its dialog opens (data-autofocus), or as it appears in one already open
+					// (autoFocus: "New folder" in Add to folder).
 					autoFocus
+					data-autofocus
 					value={name}
 					maxLength={60}
 					onChange={(e) => setName(e.target.value)}
 					placeholder="Folder name"
-					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none focus-visible:outline-2 focus-visible:outline-accent-text"
+					className="h-10 w-full rounded-xl border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle focus:border-fg focus:outline-none"
 				/>
 			</label>
 			<Button type="submit" disabled={!name.trim()}>
@@ -133,5 +135,14 @@ export function PlaylistCardMenu({ playlist, folder, onAddToFolder }: { playlist
 		{ label: "Add to folder…", icon: <FolderPlus />, onSelect: onAddToFolder },
 		...(folder ? [{ label: `Remove from ${folder.name}`, icon: <FolderIcon />, onSelect: () => shelf.setInFolder(folder.id, playlist, false) }] : []),
 	];
-	return <Menu label={`More for ${playlist.name}`} items={items} className="size-8 bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 hover:text-white" />;
+	// Its whole look (plain): over the artwork it stays dark in every theme, where the menu's own grey
+	// hover would turn the white icon invisible on Light (cn() doesn't merge, so it can't be overridden).
+	return (
+		<Menu
+			plain
+			label={`More for ${playlist.name}`}
+			items={items}
+			className="inline-grid size-8 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/75 aria-expanded:bg-black/75"
+		/>
+	);
 }

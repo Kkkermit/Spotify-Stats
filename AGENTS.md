@@ -505,7 +505,9 @@ start-up.
 Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
 `previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
 focuses the running app (single-instance plugin), and window size and position are remembered.
-The window is frameless and transparent; `TitleBar` draws the controls and drag region.
+The window is frameless and transparent; `TitleBar` draws the controls and drag region (its
+buttons touch the window's edges, so their focus rings are drawn inside them; Close takes Windows'
+caption red, `--caption-close`, under the pointer or focus).
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
@@ -596,7 +598,13 @@ The code works around these; don't "fix" code that looks odd without checking th
   in components; add or reuse a token in `styles/index.css` (and, for accent-derived colours,
   `settings/accent.ts`) so every theme and accent keeps its contrast.
 - Shared component classes live in `styles/index.css` (`card`, `chrome`, `eyebrow`, `num`,
-  `skeleton`, ...); `cn()` merges class names.
+  `skeleton`, ...); `cn()` joins class names (clsx) but **doesn't merge Tailwind classes**: of two
+  classes for the same property (`h-11` from a size, `h-12` passed in), the one the stylesheet
+  lists last wins, whatever their order in `className`. A `className` can add to a primitive, not
+  change what it already sets: give the override `!` (`!h-12`), use the primitive's own option
+  (`Menu`'s `plain`), or make the alternatives exclusive (`open ? "text-fg" : "text-muted"`).
+  Likewise `focus-visible:outline-*` after `focus:outline-none` draws nothing (that sets the
+  outline style to none): text fields show focus with `focus:border-fg`.
 - Layouts must work from 320 px phones to 4K, with no horizontal page scroll (the page or
   `<main>`, which is the scroll container); the e2e tests check this. Use container-friendly
   layouts and the `xs`/`3xl` breakpoints when needed. A component whose layout depends on its own
@@ -604,7 +612,12 @@ The code works around these; don't "fix" code that looks odd without checking th
   uses a container query: `@container` on it, `@3xl:`-style variants inside (the rankings' columns,
   song rows). A grid that gains columns at a breakpoint
   starts from `grid-cols-1`: an implicit column grows to fit unwrappable content (a long name, a
-  row of buttons) and pushes the page sideways on phones.
+  row of buttons) and pushes the page sideways on phones. Short windows count too: the `short:`
+  variant (480 px high or less: a phone on its side, 200 % zoom) slims the shell's bars to 48 px,
+  and sheets and menus never grow past the window (they scroll inside).
+- The top bar shares the page's gutters and maximum width (`Page` in `ui/Layout.tsx`), and both it
+  and `<main>` keep a scrollbar's room (`scrollbar-gutter: stable`), so its controls line up with
+  the page's edges at every width; keep them in step.
 - Rows that scroll sideways with a hidden scrollbar (segmented controls, chip rows) use
   `useScrollMore` (`lib/hooks.ts`): it fades the edge that hides more and keeps the chosen
   option in view.
@@ -642,8 +655,12 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   hovered or focused, and sit in one polite live region (no live roles of their own).
 - **Modal dialogs** (`ui/Dialog.tsx`, the only way to open one) sit in the browser's top layer and
   make the rest of the page inert: app-wide layers draw inside the open dialog meanwhile (toasts
-  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog). Use
-  the same for any new layer; a portal to `document.body` would be hidden under the dialog.
+  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog, the
+  right-click menu). Use the same for any new layer; a portal to `document.body` would be hidden
+  under the dialog. A dialog's buttons go in `DialogActions` (they wrap on a 320 px phone, with
+  the same space above them in every dialog); a field that should have focus when its dialog
+  opens takes `data-autofocus` (React's `autoFocus` runs before the dialog opens, and opening
+  focuses Close).
 - **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
   `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
   only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it
@@ -761,6 +778,11 @@ modules that need context are welcome.
     the top lists' grid, the import figures, and loading, failing and empty states that say what
     is happening (the listening clock, offline history pages, Insights before the history opens,
     Top genres), shaped like what arrives.
+  - `shell.spec.ts`: the app shell, the pages outside it and shared overlays as laid out: the
+    More sheet and menus on short screens, the top bar against the page's edges up to 2560 px,
+    slimmer bars at 384 px high, long pin names, Settings rows spaced alike, field errors and
+    focus, dialog buttons on a 320 px phone, the right-click menu over dialogs, toasts, the
+    sign-in wait taking focus, and the desktop title bar's focus rings and Close.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).

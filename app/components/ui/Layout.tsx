@@ -64,8 +64,10 @@ export function Section({
 	const headingId = id ? `${id}-heading` : undefined;
 	return (
 		<section aria-labelledby={headingId} className={cn("mt-10 first:mt-0 lg:mt-12", className)}>
-			<div className="mb-4 flex items-end justify-between gap-4">
-				<div className="min-w-0">
+			{/* The action goes under the title when both don't fit side by side (a phone), rather than
+			    squeezing the title into a narrow column beside a button. */}
+			<div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+				<div className="min-w-0 flex-[1_1_16rem]">
 					<h2 id={headingId} className="text-xl font-bold tracking-tight sm:text-2xl">
 						{title}
 					</h2>

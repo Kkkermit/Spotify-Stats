@@ -82,6 +82,19 @@ test("songs and covers arrive where their loading shapes were", async ({ page })
 	expect(Math.abs(card.x - loadingCard!.x)).toBeLessThanOrEqual(1);
 });
 
+test("on a phone a section's button goes under its title instead of squeezing it", async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 667 });
+	await enterDemo(page, "/search?q=the");
+	const title = page.getByRole("heading", { name: "In your library" });
+	const action = page.getByRole("button", { name: "Include liked songs" });
+	await expect(action).toBeVisible();
+	const [t, a] = [(await title.boundingBox())!, (await action.boundingBox())!];
+	// One line of heading, with the button on a line of its own below, not in a column beside it.
+	expect(t.height).toBeLessThanOrEqual(36);
+	expect(a.y).toBeGreaterThanOrEqual(t.y + t.height);
+	expect(Math.abs(a.x - t.x)).toBeLessThanOrEqual(1);
+});
+
 test("an album's artists read as a list, without a gap before each comma", async ({ page }) => {
 	await mockSpotify(page);
 	const artists = [

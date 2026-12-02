@@ -1,15 +1,20 @@
 import { AnimatePresence, m } from "framer-motion";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useAnnouncer, useToasts } from "../../lib/notify";
 import { useSettings } from "../../settings/store";
 import { Kbd } from "../ui/Controls";
 import { Dialog } from "../ui/Dialog";
+import { useTopDialog } from "../ui/openDialogs";
 
 export function Toasts() {
 	const toasts = useToasts((s) => s.toasts);
 	const dismiss = useToasts((s) => s.dismiss);
 	const hold = useToasts((s) => s.hold);
+	// While a dialog is open the toasts show inside it: anywhere else they would be under it, and
+	// inert, so neither seen nor read out ("Copied" in the developer log, say).
+	const dialog = useTopDialog();
 	const stackRef = useRef<HTMLDivElement>(null);
 	const focusInside = () => Boolean(stackRef.current?.contains(document.activeElement));
 	// A toast removed under the pointer sends no pointerleave: let go unless focus is still in
@@ -30,17 +35,18 @@ export function Toasts() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [toasts.length, dismiss]);
 
-	/** Close a toast from its own button; keyboard focus goes to the next toast, or the page. */
+	/** Close a toast from its own button; keyboard focus goes to the next toast, or the page (or dialog). */
 	const close = (id: number) => {
 		if (stackRef.current?.querySelector(`[data-toast="${id}"]`)?.contains(document.activeElement)) {
 			const next = toasts.find((x) => x.id !== id);
 			const target = next ? stackRef.current.querySelector<HTMLElement>(`[data-toast="${next.id}"] button`) : null;
-			(target ?? document.getElementById("main"))?.focus({ preventScroll: true });
+			const back = dialog ? dialog.querySelector<HTMLElement>("button, [href], input, select, textarea") : document.getElementById("main");
+			(target ?? back)?.focus({ preventScroll: true });
 		}
 		dismiss(id);
 	};
 
-	return (
+	const stack = (
 		// One polite live region for the stack. The toasts inside carry no live role of their own:
 		// nested live regions get a toast (an error especially) read out twice.
 		<div
@@ -95,7 +101,8 @@ export function Toasts() {
 								</button>
 							) : null}
 						</div>
-						<button type="button" aria-label="Dismiss notification" data-tip="Dismiss" aria-keyshortcuts="Escape" onClick={() => close(t.id)} className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
+						{/* In a dialog, Esc closes the dialog instead. */}
+						<button type="button" aria-label="Dismiss notification" data-tip="Dismiss" aria-keyshortcuts={dialog ? undefined : "Escape"} onClick={() => close(t.id)} className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
 							<X aria-hidden className="size-4" />
 						</button>
 					</m.div>
@@ -103,6 +110,7 @@ export function Toasts() {
 			</AnimatePresence>
 		</div>
 	);
+	return dialog ? createPortal(stack, dialog) : stack;
 }
 
 export function LiveAnnouncer() {

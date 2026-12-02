@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { toast, useToasts } from "../../lib/notify";
+import { Dialog } from "../ui/Dialog";
 import { Toasts } from "./Overlays";
 
 afterEach(() => {
@@ -30,6 +31,32 @@ describe("Toasts", () => {
 		expect(liveRegionsAround(error)).toHaveLength(1);
 		// Errors say so in words, not only with a red icon.
 		expect(error.closest("p")).toHaveTextContent("Error: Couldn't save");
+	});
+
+	it("show inside an open dialog, where they can be seen and heard, and leave it with the dialog", () => {
+		function Page({ open }: { open: boolean }) {
+			return (
+				<>
+					<Dialog open={open} onClose={() => undefined} title="Developer log">
+						<button type="button">Copy</button>
+					</Dialog>
+					<Toasts />
+				</>
+			);
+		}
+		const { rerender } = render(<Page open />);
+		act(() => {
+			toast("Copied");
+		});
+		const dialog = screen.getByRole("dialog", { name: "Developer log" });
+		// A modal dialog covers the page and makes it inert: the toast has to be in the dialog.
+		expect(dialog).toContainElement(screen.getByText("Copied"));
+		expect(liveRegionsAround(screen.getByText("Copied"))).toHaveLength(1);
+		// Esc closes the dialog there, so the toast doesn't offer it.
+		expect(screen.getByRole("button", { name: "Dismiss notification" })).not.toHaveAttribute("aria-keyshortcuts");
+		rerender(<Page open={false} />);
+		expect(dialog).not.toContainElement(screen.getByText("Copied"));
+		expect(screen.getByRole("button", { name: "Dismiss notification" })).toHaveAttribute("aria-keyshortcuts", "Escape");
 	});
 
 	it("hand keyboard focus to the next toast, or the page, when closed from inside", () => {

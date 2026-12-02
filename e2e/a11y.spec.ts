@@ -101,6 +101,25 @@ test.describe("every theme, see-through or not, with any accent", () => {
 });
 
 test.describe("overlays", () => {
+	test("a toast from inside a dialog shows on top of it, is in it for screen readers, and can be dismissed there", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await page.keyboard.press("Control+Shift+L");
+		const dialog = page.getByRole("dialog", { name: "Developer log" });
+		// In a browser this answers with a toast: use the browser's own tools.
+		await dialog.getByRole("button", { name: "Developer tools" }).click();
+		const toast = dialog.locator("[data-toast]").filter({ hasText: "Use your browser's developer tools" });
+		await expect(toast).toBeVisible();
+		await expect.poll(() => toast.evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+		})).toBe(true);
+		await toast.getByRole("button", { name: "Dismiss notification" }).click();
+		await expect(toast).toHaveCount(0);
+		await expect(dialog).toBeVisible();
+	});
+
 	for (const theme of ["midnight", "light"] as const) {
 		test(`${theme}: dialogs, menus, sheets and the full-screen player pass axe`, async ({ page }) => {
 			test.setTimeout(120_000);

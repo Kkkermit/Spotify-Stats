@@ -556,6 +556,10 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   2.1.4); check the setting in any new one.
 - **Content on hover** (tooltips) can be hovered and dismissed with Esc (1.4.13); toasts wait while
   hovered or focused, and sit in one polite live region (no live roles of their own).
+- **Modal dialogs** (`ui/Dialog.tsx`, the only way to open one) sit in the browser's top layer and
+  make the rest of the page inert: app-wide layers draw inside the open dialog meanwhile (toasts
+  through `useTopDialog()` in `ui/openDialogs.ts`, tooltips inside their control's dialog). Use
+  the same for any new layer; a portal to `document.body` would be hidden under the dialog.
 - **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
   `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
   only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it

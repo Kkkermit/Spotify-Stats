@@ -11,7 +11,7 @@ import { clientId as activeClientId, signOut, useAuth } from "../../spotify/auth
 import { queryClient, useMe } from "../../spotify/queries";
 import { useSignIn } from "../../spotify/useSignIn";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
+import { Dialog, DialogActions } from "../ui/Dialog";
 import { Notice } from "../ui/Feedback";
 import { SettingRow, SettingsGroup } from "./SettingsLayout";
 
@@ -27,9 +27,10 @@ function ClientIdForm() {
 		toast("Client ID saved", { tone: "success" });
 	};
 	return (
-		<>
+		// One row of the group, its dialog included: a dialog beside the form would be a row of its
+		// own (closed, but still the last child), leaving a divider and padding under the form.
+		<div className="py-4">
 			<form
-				className="py-4"
 				onSubmit={(e) => {
 					e.preventDefault();
 					if (!isValidClientId(draft)) {
@@ -46,37 +47,41 @@ function ClientIdForm() {
 					else save();
 				}}
 			>
-				<label htmlFor="settings-client-id" className="font-medium">
+				<label htmlFor="settings-client-id" className="block font-medium">
 					Spotify Client ID
 				</label>
 				<p className="mt-0.5 text-sm text-muted">
 					{envClientId() && !clientId ? "Using the Client ID from this build's .env file." : "From your app in the Spotify Developer Dashboard."} Redirect URI:{" "}
-					<code className="break-all text-fg">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
+					{/* Breaks only if it can't fit on a line of its own, not wherever a line ends. */}
+					<code className="text-fg [overflow-wrap:anywhere]">{IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri()}</code>
 				</p>
-				<div className="mt-3 flex flex-col gap-2 sm:flex-row">
-					<div className="relative min-w-0 flex-1">
-						<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
-						<input
-							id="settings-client-id"
-							value={draft}
-							onChange={(e) => setDraft(e.target.value)}
-							spellCheck={false}
-							autoComplete="off"
-							placeholder="32-character Client ID"
-							aria-invalid={invalid || undefined}
-							aria-describedby={invalid ? "settings-client-id-error" : undefined}
-							className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm focus:border-fg focus:outline-none aria-invalid:border-danger"
-						/>
+				{/* The error sits right under the field, above the button when they stack on a phone. */}
+				<div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+					<div className="min-w-0 flex-1">
+						<div className="relative">
+							<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
+							<input
+								id="settings-client-id"
+								value={draft}
+								onChange={(e) => setDraft(e.target.value)}
+								spellCheck={false}
+								autoComplete="off"
+								placeholder="32-character Client ID"
+								aria-invalid={invalid || undefined}
+								aria-describedby={invalid ? "settings-client-id-error" : undefined}
+								className="h-11 w-full rounded-full border border-line-strong bg-surface-2 pr-4 pl-10 font-mono text-sm placeholder:font-sans placeholder:text-subtle focus:border-fg focus:outline-none aria-invalid:border-danger"
+							/>
+						</div>
+						{invalid ? (
+							<p id="settings-client-id-error" className="mt-2 text-sm text-danger">
+								That Client ID doesn't look right. It should be 32 letters and numbers.
+							</p>
+						) : null}
 					</div>
 					<Button type="submit" variant="outline">
 						Save
 					</Button>
 				</div>
-				{invalid ? (
-					<p id="settings-client-id-error" className="mt-2 text-sm text-danger">
-						That Client ID doesn't look right. It should be 32 letters and numbers.
-					</p>
-				) : null}
 			</form>
 			<Dialog
 				open={confirming}
@@ -84,7 +89,7 @@ function ClientIdForm() {
 				title="Change the Client ID?"
 				description="Your sign-in belongs to the current Client ID, so changing it signs you out. Sign in again afterwards to use the new one."
 			>
-				<div className="mt-5 flex flex-wrap justify-end gap-2">
+				<DialogActions>
 					<Button variant="ghost" onClick={() => setConfirming(false)}>
 						Keep the current ID
 					</Button>
@@ -98,9 +103,9 @@ function ClientIdForm() {
 					>
 						Change and sign out
 					</Button>
-				</div>
+				</DialogActions>
 			</Dialog>
-		</>
+		</div>
 	);
 }
 
@@ -137,18 +142,18 @@ function EraseDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
 			description="Removes this account's imported and tracked listening history from this device, then signs out. Your Spotify account is not affected."
 		>
 			{failed ? (
-				<p role="alert" className="mb-4 text-sm text-danger">
+				<p role="alert" className="text-sm text-danger">
 					Couldn't erase it, so you're still signed in. {failed}
 				</p>
 			) : null}
-			<div className="flex justify-end gap-2">
+			<DialogActions>
 				<Button variant="ghost" onClick={close}>
 					Cancel
 				</Button>
 				<Button variant="danger" icon={<Trash2 aria-hidden className="size-4" />} disabled={erasing} onClick={() => void eraseAndSignOut()}>
 					{erasing ? "Erasing…" : "Erase and sign out"}
 				</Button>
-			</div>
+			</DialogActions>
 		</Dialog>
 	);
 }

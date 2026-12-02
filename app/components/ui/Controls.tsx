@@ -127,7 +127,7 @@ export function Switch({
 }) {
 	const id = useId();
 	return (
-		<div className="flex items-center justify-between gap-6 py-3">
+		<div className="flex items-center justify-between gap-6 py-4">
 			<div className="min-w-0">
 				<label htmlFor={id} className="block font-medium text-fg">
 					{label}
@@ -221,7 +221,8 @@ export function Slider({
 		<input
 			ref={ref}
 			type="range"
-			className={cn("range w-full", className)}
+			// A block of its own: inline, it would sit on a line of text with room below for descenders.
+			className={cn("range block w-full", className)}
 			style={{ ["--fill" as string]: `${pct}%` }}
 			min={min}
 			max={max}

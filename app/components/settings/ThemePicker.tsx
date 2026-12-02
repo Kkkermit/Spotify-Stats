@@ -25,7 +25,7 @@ export function ThemePicker() {
 	};
 
 	return (
-		<div className="pb-5">
+		<div className="py-4">
 			<p id="theme-label" className="mb-3 font-medium">
 				Theme
 			</p>

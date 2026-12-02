@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { desktopOnlyUnlessAllSizes, seedDemo } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
@@ -124,5 +124,96 @@ test.describe("sidebar", () => {
 			})
 			.toBe(true);
 		expect((await box(button)).width).toBe(32);
+	});
+});
+
+test.describe("settings", () => {
+	/** Per group: heading to first row, between rows, and last row to the card's edge (px). */
+	const spacing = (page: Page) =>
+		page.locator("#main").evaluate((main) => {
+			// What a row shows: text, controls and boxes with a fill or border of their own.
+			const content = (row: Element) => {
+				let top = Infinity;
+				let bottom = -Infinity;
+				const visit = (el: Element) => {
+					const r = el.getBoundingClientRect();
+					if (!r.width || !r.height || el.closest(".sr-only")) return;
+					const cs = getComputedStyle(el);
+					const boxy =
+						cs.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+						parseFloat(cs.borderTopWidth) > 0 ||
+						["BUTTON", "INPUT"].includes(el.tagName);
+					if (boxy || !el.children.length) {
+						top = Math.min(top, r.top);
+						bottom = Math.max(bottom, r.bottom);
+					} else Array.from(el.children).forEach(visit);
+				};
+				Array.from(row.children).forEach(visit);
+				return { top, bottom };
+			};
+			return Array.from(main.querySelectorAll("section[aria-labelledby]")).map((group) => {
+				const rows = Array.from(group.querySelector(":scope > div")!.children).filter(
+					(r) => r.getBoundingClientRect().height > 0,
+				);
+				const heading = (group.querySelector(":scope > p") ?? group.querySelector("h2"))!.getBoundingClientRect();
+				const c = rows.map(content);
+				return {
+					first: Math.round(c[0].top - heading.bottom),
+					between: c.slice(1).map((x, i) => Math.round(x.top - c[i].bottom)),
+					end: Math.round(group.getBoundingClientRect().bottom - c[c.length - 1].bottom),
+				};
+			});
+		});
+
+	test("every row is spaced alike, in every group, with nothing left under the last", async ({ page }) => {
+		await seedDemo(page);
+		await page.goto("/settings");
+		await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+		const groups = await spacing(page);
+		expect(groups.length).toBeGreaterThanOrEqual(7);
+		const { first, end } = groups[0];
+		const between = groups[0].between[0];
+		for (const g of groups) {
+			expect(g.first).toBe(first);
+			expect(g.end).toBe(end);
+			for (const gap of g.between) expect(gap).toBe(between);
+		}
+	});
+
+	test("the Client ID's error sits under the field, and Save and sign in is as tall as the field [all sizes]", async ({
+		page,
+	}) => {
+		await page.addInitScript(() =>
+			localStorage.setItem("ss.settings", JSON.stringify({ state: { motion: "reduced" }, version: 2 })),
+		);
+		await page.goto("/setup");
+		const field = page.getByRole("textbox", { name: "Client ID", exact: true });
+		await field.fill("not-a-client-id");
+		const submit = page.getByRole("button", { name: "Save and sign in" });
+		await submit.click();
+		const error = page.getByText("That doesn't look right.");
+		await expect(error).toBeVisible();
+		const [f, e, s] = await Promise.all([box(field), box(error), box(submit)]);
+		expect(e.y).toBeGreaterThanOrEqual(f.y + f.height);
+		if (s.y > f.y + f.height) expect(e.y).toBeLessThan(s.y);
+		else expect(Math.abs(s.height - f.height)).toBeLessThanOrEqual(1);
+	});
+});
+
+test.describe("dialogs", () => {
+	test("a dialog's buttons fit a 320 px phone", async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await mockSpotify(page);
+		await page.goto("/settings");
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		const dialog = page.getByRole("dialog", { name: "Sign out and erase local data?" });
+		await expect(dialog).toBeVisible();
+		const d = await box(dialog);
+		for (const name of ["Cancel", "Erase and sign out"]) {
+			const b = await box(dialog.getByRole("button", { name }));
+			expect(b.x).toBeGreaterThanOrEqual(d.x);
+			expect(b.x + b.width).toBeLessThanOrEqual(d.x + d.width);
+		}
+		expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 	});
 });

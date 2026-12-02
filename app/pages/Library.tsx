@@ -6,7 +6,7 @@ import { CardGrid, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { Dialog } from "../components/ui/Dialog";
+import { Dialog, DialogActions } from "../components/ui/Dialog";
 import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
 import { FilterInput } from "../components/ui/FilterInput";
 import { Page, PageHeader } from "../components/ui/Layout";
@@ -205,12 +205,12 @@ function Playlists() {
 			<FolderNameDialog open={naming !== null} folder={naming === "rename" ? folder : undefined} onClose={() => setNaming(null)} />
 			{folder ? (
 				<Dialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${folder.name}?`} description="The folder goes; its playlists stay in your library and in Spotify.">
-					<div className="flex justify-end gap-2">
+					<DialogActions>
 						<Button variant="ghost" onClick={() => setDeleting(false)}>
 							Cancel
 						</Button>
 						<DeleteFolderButton folder={folder} onDone={() => setDeleting(false)} />
-					</div>
+					</DialogActions>
 				</Dialog>
 			) : null}
 		</>

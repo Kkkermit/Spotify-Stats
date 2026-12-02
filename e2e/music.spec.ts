@@ -118,12 +118,17 @@ test("on a phone a section's button goes under its title instead of squeezing it
 	// A short title with no description keeps its "See all" beside it.
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/");
+	await expect(page.getByRole("list", { name: "Top artists this month" })).toBeVisible();
 	const shelfTitle = page.getByRole("heading", { name: "Top artists this month" });
-	const seeAll = shelfTitle.locator("xpath=ancestor::section[1]").getByRole("link", { name: "See all" });
-	await expect(seeAll).toBeVisible();
-	const [st, sa] = [(await shelfTitle.boundingBox())!, (await seeAll.boundingBox())!];
-	expect(sa.y).toBeLessThan(st.y + st.height);
-	expect(sa.x).toBeGreaterThan(st.x + st.width);
+	// Both measured at once: the page above is still settling as the Overview loads.
+	const beside = await shelfTitle.evaluate((h) => {
+		const link = Array.from(h.closest("section")!.querySelectorAll("a")).find(
+			(a) => a.textContent?.trim() === "See all",
+		)!;
+		const [t, a] = [h.getBoundingClientRect(), link.getBoundingClientRect()];
+		return { sameRow: a.top < t.bottom, after: a.left > t.right };
+	});
+	expect(beside).toEqual({ sameRow: true, after: true });
 });
 
 test("a sideways row of cards starts at the page's edge and stays put as it loads", async ({ page }) => {

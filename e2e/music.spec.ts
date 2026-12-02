@@ -119,3 +119,17 @@ test("an album's artists read as a list, without a gap before each comma", async
 	expect(two.x - (one.x + one.width)).toBeLessThan(12);
 	await expect(header.getByText("Duet Records")).toBeVisible();
 });
+
+test("the playlist's sort order toggle names itself in its tip and says whether it's on", async ({ page }) => {
+	await enterDemo(page, "/library");
+	await page.locator('a[href^="/playlist/"]').first().click();
+	const toggle = page.getByRole("button", { name: "Sort descending" });
+	await toggle.hover();
+	const tip = page.getByRole("tooltip", { includeHidden: true });
+	await expect(tip).toHaveText(/Sort descending.*off/);
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-pressed", "true");
+	await page.mouse.move(0, 0);
+	await toggle.hover();
+	await expect(tip).toHaveText(/Sort descending.*on/);
+});

@@ -188,7 +188,9 @@ function PlaylistView({ id }: { id: string | undefined }) {
 						onClick={() => setDesc(!desc)}
 						aria-label="Sort descending"
 						aria-pressed={desc}
-						data-tip={desc ? "Descending" : "Ascending"}
+						// The tip names the toggle, as its accessible name does, and adds whether it's on.
+						data-tip="Sort descending"
+						data-tip-state={desc ? "on" : "off"}
 						className={cn("grid size-10 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:text-fg", desc && "text-fg")}
 					>
 						<ArrowDownUp aria-hidden className={cn("size-4 transition-transform", desc && "rotate-180")} />

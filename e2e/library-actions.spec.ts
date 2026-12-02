@@ -145,6 +145,31 @@ test.describe("adding to playlists (demo)", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("the filter spans the dialog, and the list fades at the edge where more playlists are", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		await page.goto("/now-playing");
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		const list = dialog.getByRole("list", { name: "Your playlists" });
+		await expect(list.getByRole("button", { name: /^Focus Flow/ })).toBeVisible();
+		// As wide as the rows under it, not a fixed 20rem with a gap beside it.
+		const filter = dialog.getByRole("searchbox", { name: "Filter your playlists" });
+		const [box, rows] = [(await filter.locator("..").boundingBox())!, (await dialog.getByRole("button", { name: "New playlist" }).boundingBox())!];
+		expect(Math.abs(box.width - rows.width)).toBeLessThanOrEqual(20);
+		// More below: the bottom edge fades, so the list doesn't look like it ends there.
+		const more = () => list.evaluate((el) => (el as HTMLElement).dataset.moreY ?? "none");
+		await expect.poll(more).toBe("end");
+		await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+		await expect.poll(more).toBe("start");
+		// A row brought into view (as WebKit does for the row Tab reaches: the nearest edge, where
+		// Chromium centres it) stops clear of the faded edge.
+		await list.evaluate((el) => el.scrollTo({ top: 0 }));
+		const seventh = list.getByRole("button").nth(6);
+		await seventh.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+		const [row, edge] = [(await seventh.boundingBox())!, (await list.boundingBox())!];
+		expect(row.y + row.height).toBeLessThanOrEqual(edge.y + edge.height - 40);
+	});
+
 	test("a new playlist needs a name, then starts with the song, private [all sizes]", async ({ page }) => {
 		await seedDemo(page);
 		await page.goto("/now-playing");

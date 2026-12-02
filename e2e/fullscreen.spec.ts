@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
 import { desktopOnlyUnlessAllSizes, seedDemo, settleAnimations, trackErrors, WCAG_TAGS } from "./helpers";
+import { contrastBehind } from "./pixels";
 
 desktopOnlyUnlessAllSizes();
 
@@ -174,6 +175,21 @@ test.describe("full-screen player", () => {
 		expect(await art.getAttribute("src")).not.toBe(cover);
 		await expect.poll(() => waves(page).getAttribute("data-palette")).not.toBe(palette);
 	});
+});
+
+test("Light: the status line under the cover in the Both view keeps its contrast in the cover's shadow", async ({ page }) => {
+	await seedDemo(page, { theme: "light", motion: "reduced" });
+	await page.goto("/now-playing");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await page.locator("body").press("f");
+	await expect(page.getByRole("dialog", { name: "Full-screen player" })).toBeVisible();
+	await page.keyboard.press("b");
+	const dialog = page.getByRole("dialog", { name: "Full-screen player and lyrics" });
+	await expect(waves(page)).toBeVisible();
+	await settleAnimations(page);
+	await page.waitForTimeout(400);
+	const status = dialog.getByText(/^(Paused|Now playing)$/);
+	expect(await contrastBehind(page, status)).toBeGreaterThanOrEqual(4.5);
 });
 
 test.describe("full-screen lyrics for a song without lyrics", () => {

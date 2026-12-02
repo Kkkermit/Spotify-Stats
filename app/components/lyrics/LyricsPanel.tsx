@@ -54,7 +54,7 @@ function PlainLyrics({ lines, variant }: { lines: string[]; variant: "full" | "c
 function Message({ icon, title, children, action, variant, alert }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode; variant: "full" | "card"; alert?: boolean }) {
 	const full = variant === "full";
 	return (
-		<div role={alert ? "alert" : undefined} className={cn("flex flex-col items-center text-center", full ? "justify-center gap-3 px-6 py-16 sm:min-h-full" : "gap-2 py-6")}>
+		<div role={alert ? "alert" : undefined} className={cn("flex flex-col items-center text-center", full ? "min-h-full justify-center gap-3 px-6 py-10 sm:py-16" : "gap-2 py-6")}>
 			<div aria-hidden className={cn("grid place-items-center rounded-2xl", alert ? "bg-danger/10 text-danger" : "bg-surface-2 text-accent-text", full ? "mb-1 size-14 [&_svg]:size-7" : "size-10 [&_svg]:size-5")}>
 				{icon}
 			</div>

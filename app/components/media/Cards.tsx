@@ -3,6 +3,7 @@ import { Children, useLayoutEffect, useRef, useState, type ReactNode, type RefOb
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import type { SpotifyImage } from "../../spotify/types";
+import { Skeleton } from "../ui/Feedback";
 import { Artwork } from "./Artwork";
 import { TILT_LIMITS, usePointerTilt } from "./tilt";
 import { TiltSurface } from "./TiltCover";
@@ -86,6 +87,28 @@ export function CardGrid({ children, dense }: { children: ReactNode; dense?: boo
 			)}
 		>
 			{children}
+		</div>
+	);
+}
+
+/**
+ * Cards on their way, in the same grid as the cards (columns, gaps, padding, title and subtitle
+ * lines), so nothing jumps when they arrive.
+ */
+export function CardGridSkeleton({ count = 12, round, dense }: { count?: number; round?: boolean; dense?: boolean }) {
+	return (
+		<div role="status" aria-label="Loading">
+			<CardGrid dense={dense}>
+				{Array.from({ length: count }, (_, i) => (
+					<div key={i} className="p-3">
+						<Skeleton className={cn("aspect-square w-full", round ? "rounded-full" : "rounded-xl")} />
+						<div className="mt-3 px-1">
+							<Skeleton className="my-1 h-4 w-3/4" />
+							<Skeleton className="mt-1.5 mb-0.5 h-3.5 w-1/2" />
+						</div>
+					</div>
+				))}
+			</CardGrid>
 		</div>
 	);
 }

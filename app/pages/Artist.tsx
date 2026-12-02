@@ -8,11 +8,11 @@ import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
-import { CardGrid, MediaCard } from "../components/media/Cards";
+import { CardGrid, CardGridSkeleton, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
-import { EmptyState, ErrorState, Skeleton, SkeletonGrid } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page, Section } from "../components/ui/Layout";
 import { useHistory } from "../history/store";
 import { formatCompact, formatDate, formatListening, formatNumber, pluralize } from "../lib/format";
@@ -72,7 +72,14 @@ export default function Artist() {
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">Artist</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-4xl font-extrabold tracking-tight text-balance outline-none sm:text-6xl">
-						{a?.name ?? <Skeleton className="h-12 w-1/2" />}
+						{/* Focus lands here on navigation: until the name arrives, it says what's coming. */}
+						{a?.name ?? (
+							<>
+								<span className="sr-only">Loading artist</span>
+								{/* A set width on phones: centred, the heading is only as wide as what's in it. */}
+								<Skeleton className="mx-auto h-12 w-56 max-w-full sm:mx-0 sm:w-1/2" />
+							</>
+						)}
 					</h1>
 					<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
 						{a?.genres.slice(0, 4).map((g) => <Badge key={g}>{g}</Badge>)}
@@ -155,7 +162,7 @@ export default function Artist() {
 
 			<Section id="albums" title="Albums and singles">
 				{albums.isPending ? (
-					<SkeletonGrid count={6} />
+					<CardGridSkeleton count={6} />
 				) : albums.isError ? (
 					<ErrorState error={albums.error} onRetry={() => void albums.refetch()} />
 				) : !albums.data?.length ? (

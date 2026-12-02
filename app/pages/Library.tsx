@@ -2,12 +2,12 @@ import { ChevronLeft, Disc3, Folder as FolderIcon, FolderPlus, Heart, ListMusic,
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AddToFolderDialog, FolderNameDialog, PlaylistCardMenu } from "../components/library/PlaylistFolders";
-import { CardGrid, MediaCard } from "../components/media/Cards";
-import { TrackList } from "../components/media/TrackList";
+import { CardGrid, CardGridSkeleton, MediaCard } from "../components/media/Cards";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
 import { Dialog, DialogActions } from "../components/ui/Dialog";
-import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState } from "../components/ui/Feedback";
 import { FilterInput } from "../components/ui/FilterInput";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { formatDate, formatNumber } from "../lib/format";
@@ -157,7 +157,7 @@ function Playlists() {
 		return items.map(({ p }) => p);
 	}, [data, query, sort, owner, me, folder]);
 
-	if (isPending) return <SkeletonGrid count={12} />;
+	if (isPending) return <CardGridSkeleton count={12} />;
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
 	if (!data?.length) return <EmptyState icon={<ListMusic />} title="No playlists yet">Create or follow playlists in Spotify and they'll show up here.</EmptyState>;
 	const inFolder = folder ? data.filter((p) => folder.playlists.includes(p.id)).length : 0;
@@ -247,10 +247,10 @@ function Liked() {
 	if (isPending)
 		return (
 			<div>
-				<p role="status" className="mb-4 text-sm text-muted">
+				<p role="status" className="mb-2 px-2 text-sm text-muted">
 					Loading liked songs{progress.total ? ` · ${formatNumber(progress.loaded)} of ${formatNumber(progress.total)}` : "…"}
 				</p>
-				<SkeletonRows rows={8} />
+				<TrackListSkeleton rows={8} />
 			</div>
 		);
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -269,7 +269,7 @@ function Liked() {
 					</Button>
 				</div>
 			</div>
-			<p role="status" className="mb-2 text-sm text-muted">
+			<p role="status" className="mb-2 px-2 text-sm text-muted">
 				{query ? `${formatNumber(filtered.length)} of ${formatNumber(tracks.length)} songs` : `${formatNumber(tracks.length)} songs`}
 			</p>
 			<TrackList
@@ -288,7 +288,7 @@ function Liked() {
 function Albums() {
 	const { data, isPending, isError, error, refetch } = useSavedAlbums();
 	const playContext = usePlayer((s) => s.playContext);
-	if (isPending) return <SkeletonGrid count={12} />;
+	if (isPending) return <CardGridSkeleton count={12} />;
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
 	if (!data?.length) return <EmptyState icon={<Disc3 />} title="No saved albums">Albums you save in Spotify will appear here.</EmptyState>;
 	return (
@@ -303,7 +303,7 @@ function Albums() {
 function Artists() {
 	const { data, isPending, isError, error, refetch } = useFollowedArtists();
 	const playContext = usePlayer((s) => s.playContext);
-	if (isPending) return <SkeletonGrid count={12} round />;
+	if (isPending) return <CardGridSkeleton count={12} round />;
 	if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
 	if (!data?.length) return <EmptyState icon={<Mic2 />} title="Not following any artists">Follow artists in Spotify to see them here.</EmptyState>;
 	return (

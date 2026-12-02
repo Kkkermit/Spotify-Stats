@@ -59,15 +59,19 @@ function Controls({ idle, className, children }: { idle: boolean; className?: st
 const VIEW_KEYS: Record<string, ImmersiveView> = { c: "cover", l: "lyrics", b: "both" };
 const LABELS: Record<ImmersiveView, string> = { cover: "Full-screen player", lyrics: "Full-screen lyrics", both: "Full-screen player and lyrics" };
 
-/** Song title, artists and album, sized for across the room. */
+/**
+ * Song title, artists and album, sized for across the room. Under the cover (phones, and the Both
+ * view) it sits in the cover's shadow, which is lighter on a light scheme: at full strength it took
+ * the status line there under 4.5:1.
+ */
 function TrackTitle({ track, playing, compact }: { track: Track; playing: boolean; compact?: boolean }) {
 	const artists = track.artists.map((a) => a.name).join(", ");
 	return (
 		<div className="min-w-0">
 			<p className="eyebrow">{playing ? "Now playing" : "Paused"}</p>
-			<h2 className={cn("font-extrabold tracking-tight text-balance", compact ? "mt-2 text-[clamp(1.5rem,2.6vw,2.9rem)] leading-[1.08]" : "mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04]")}>{track.name}</h2>
-			<p className={cn("font-semibold text-muted", compact ? "mt-2 text-[clamp(1rem,1.4vw,1.35rem)]" : "mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)]")}>{artists}</p>
-			<p className="mt-1 text-subtle">
+			<h2 className={cn("font-extrabold tracking-tight text-balance [overflow-wrap:anywhere]", compact ? "mt-2 text-[clamp(1.5rem,2.6vw,2.9rem)] leading-[1.08]" : "mt-3 text-[clamp(2rem,4.6vw,4.75rem)] leading-[1.04]")}>{track.name}</h2>
+			<p className={cn("font-semibold text-muted [overflow-wrap:anywhere]", compact ? "mt-2 text-[clamp(1rem,1.4vw,1.35rem)]" : "mt-3 text-[clamp(1.1rem,1.9vw,1.75rem)]")}>{artists}</p>
+			<p className="mt-1 text-subtle [overflow-wrap:anywhere]">
 				{track.album.name}
 				{track.album.releaseYear ? ` · ${track.album.releaseYear}` : ""}
 			</p>
@@ -222,7 +226,7 @@ export default function Immersive() {
 							size={640}
 							priority
 							alt={`${track.album.name} cover`}
-							className="aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)]"
+							className="aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)] [[data-scheme=light]_&]:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.35)]"
 						/>
 					</TiltCover>
 					<div className="min-w-0 text-center md:text-left">
@@ -247,7 +251,7 @@ export default function Immersive() {
 								size={640}
 								priority
 								alt={`${track.album.name} cover`}
-								className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
+								className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:[[data-scheme=light]_&]:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.35)]"
 							/>
 						</TiltCover>
 						<div className="min-w-0 md:mt-8 md:w-[min(30vw,44vh)] md:min-w-72">

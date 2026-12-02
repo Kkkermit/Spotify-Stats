@@ -126,8 +126,11 @@ export function VolumeControl({ className }: { className?: string }) {
 	const Icon = volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
 	return (
 		<div className={cn("flex items-center gap-1", className)}>
+			{/* A toggle like Shuffle: it keeps its name and says whether it's on. */}
 			<IconButton
-				label={volume === 0 ? "Unmute" : "Mute"}
+				label="Mute"
+				aria-pressed={volume === 0}
+				data-tip-state={volume === 0 ? "on" : "off"}
 				size="sm"
 				disabled={!supported}
 				onClick={() => {
@@ -157,6 +160,27 @@ export function DeviceIcon({ type, className }: { type: string; className?: stri
 	return <Icon aria-hidden className={className} />;
 }
 
+/** Spotify's device types are codes ("CastAudio", "AVR", "STB"): what to call them under a device's name. */
+const DEVICE_KINDS: Record<string, string> = {
+	computer: "Computer",
+	smartphone: "Phone",
+	tablet: "Tablet",
+	speaker: "Speaker",
+	tv: "TV",
+	avr: "AV receiver",
+	stb: "Set-top box",
+	audiodongle: "Audio adapter",
+	gameconsole: "Game console",
+	castvideo: "Chromecast",
+	castaudio: "Chromecast audio",
+	automobile: "Car",
+	smartwatch: "Watch",
+};
+
+function deviceKind(type: string): string {
+	return DEVICE_KINDS[type.toLowerCase()] ?? "Device";
+}
+
 export function DeviceList({ devices, onPick }: { devices: Device[]; onPick: (d: Device) => void }) {
 	return (
 		<ul className="space-y-1">
@@ -175,7 +199,10 @@ export function DeviceList({ devices, onPick }: { devices: Device[]; onPick: (d:
 						<DeviceIcon type={d.type} className={cn("size-5", d.isActive ? "text-accent-text" : "text-muted")} />
 						<span className="min-w-0 flex-1">
 							<span className={cn("block truncate font-semibold", d.isActive && "text-accent-text")}>{d.name}</span>
-							<span className="block text-xs text-muted">{d.isActive ? "Playing here" : d.type}</span>
+							{/* A device that can't be picked says why, rather than only looking faded. */}
+							<span className="block text-xs text-muted">
+								{d.isActive ? "Playing here" : d.isRestricted || !d.id ? `${deviceKind(d.type)} · can't be controlled from here` : deviceKind(d.type)}
+							</span>
 						</span>
 						{d.isActive ? <Check aria-hidden className="size-4 text-accent-text" /> : null}
 					</button>

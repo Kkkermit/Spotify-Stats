@@ -6,7 +6,7 @@ import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, ColumnChart, Meter, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Badge, Select } from "../components/ui/Controls";
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
@@ -111,7 +111,13 @@ function PlaylistView({ id }: { id: string | undefined }) {
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">{p?.collaborative ? "Collaborative playlist" : p?.public === false ? "Private playlist" : "Playlist"}</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">
-						{p?.name ?? <Skeleton className="h-10 w-2/3" />}
+						{/* Focus lands here on navigation: until the name arrives, it says what's coming. */}
+						{p?.name ?? (
+							<>
+								<span className="sr-only">Loading playlist</span>
+								<Skeleton className="h-10 w-2/3" />
+							</>
+						)}
 					</h1>
 					{p?.description ? <p className="mt-3 line-clamp-2 max-w-3xl text-muted [overflow-wrap:anywhere]">{p.description}</p> : null}
 					<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted [overflow-wrap:anywhere]">
@@ -182,7 +188,9 @@ function PlaylistView({ id }: { id: string | undefined }) {
 						onClick={() => setDesc(!desc)}
 						aria-label="Sort descending"
 						aria-pressed={desc}
-						data-tip={desc ? "Descending" : "Ascending"}
+						// The tip names the toggle, as its accessible name does, and adds whether it's on.
+						data-tip="Sort descending"
+						data-tip-state={desc ? "on" : "off"}
 						className={cn("grid size-10 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:text-fg", desc && "text-fg")}
 					>
 						<ArrowDownUp aria-hidden className={cn("size-4 transition-transform", desc && "rotate-180")} />
@@ -192,10 +200,10 @@ function PlaylistView({ id }: { id: string | undefined }) {
 
 			{items.isPending ? (
 				<div>
-					<p role="status" className="mb-3 text-sm text-muted">
+					<p role="status" className="mb-2 px-2 text-sm text-muted">
 						Loading tracks{items.progress.total ? ` · ${formatNumber(items.progress.loaded)} of ${formatNumber(items.progress.total)}` : "…"}
 					</p>
-					<SkeletonRows rows={8} />
+					<TrackListSkeleton rows={8} />
 				</div>
 			) : items.isError ? (
 				<ErrorState error={items.error} onRetry={() => void items.refetch()} />

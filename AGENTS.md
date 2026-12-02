@@ -243,8 +243,9 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   all work on a blocking worker thread so the window never freezes.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
-  at a time with size caps (zip-bomb safe), type-checked field by field, de-duplicated against
-  existing plays (an exported play replaces the recorded one).
+  at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
+  entries; `LIMITS` in `parse.ts`), type-checked field by field, de-duplicated against existing
+  plays (an exported play replaces the recorded one). One unreadable file never stops the others.
 - **Sync** (`history/sync.ts`): Spotify only shares the last 50 plays, so `AppShell` saves
   "recently played" on start-up, when the window becomes visible, every 10 minutes (also hidden or
   in the tray) and 45 s after each song change.

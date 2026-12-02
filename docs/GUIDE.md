@@ -282,7 +282,14 @@ you signed in, so nothing is left behind that you think is gone.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
   podcasts and audiobooks per show. Import the export on the **Import history** page. You can
   import Account data now and the extended streaming history when it arrives: plays in both are
-  counted once and keep the extended history's details (album, device, skips).
+  counted once and keep the extended history's details (album, device, skips). Importing waits
+  until Spotify has said which account you're signed in to (the history is kept per account); the
+  page says so while it checks, and offers **Try again** if Spotify can't be reached.
+- **Charts:** most charts have a **Table** button with the same numbers. Hover a chart, or reach it
+  with <kbd>Tab</kbd> and use <kbd>←</kbd> / <kbd>→</kbd> (<kbd>Home</kbd> / <kbd>End</kbd> for the
+  ends), to read each value; the heatmap and calendar also take <kbd>↑</kbd> / <kbd>↓</kbd>, and
+  <kbd>Enter</kbd> on a calendar day opens its plays on **Streams**. On a phone the calendar opens
+  on its latest weeks; swipe it for earlier ones.
 - **Song lists:** select a song's number (or double-click its row) to play it; its **⋯** menu has
   the rest. On a phone-wide screen the lists leave out each song's length, so its title has room.
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or

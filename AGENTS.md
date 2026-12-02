@@ -275,6 +275,23 @@ DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery,
 `null` and the UI explains why). Heavy views compute in deferred renders and mark themselves
 `aria-busy` meanwhile.
 
+The pages that show the history (Streams, All time, Insights, Import) ask `useHistoryPhase()`
+(`components/history/`) whether it is open yet: it is kept per account, so it opens once Spotify
+has said who is signed in, and when that request fails they show the error with a retry rather
+than loading for ever. Until it has opened nothing claims there is no history (no "import your
+history" yet). While it loads they show `HistorySkeleton`: the stat tiles and first chart they
+open with.
+
+**Charts** (`components/charts/`): `ChartFrame` is the card with the "Table" twin; `AreaChart`,
+`ColumnChart`, `BarList`, `SplitBar`, `Meter` and the heatmaps (`Heatmaps.tsx`) draw in the theme's
+chart and heat tokens. The area and column charts take focus and follow the arrow keys, and say
+what they pick through `ChartStatus`, a live region beside the chart (an image's contents are never
+read out). A column chart labels only as many columns as fit on one line each (`labelStep` in
+`scale.ts`); axes over months label them `Oct ’23` (`monthTick`), because `Oct 23` is how a day
+axis reads. `BarList` measures bars against the longest (`max` to set another scale) and takes
+`ranked={false}` for lists that aren't rankings. The heatmaps keep the cell the arrow keys reach
+in view, and the calendar opens on its latest weeks where it scrolls sideways.
+
 ### Player
 
 - `player/store.ts` is the remote control: playback state, devices, queue and the actions (play,
@@ -582,7 +599,10 @@ The code works around these; don't "fix" code that looks odd without checking th
   `skeleton`, ...); `cn()` merges class names.
 - Layouts must work from 320 px phones to 4K, with no horizontal page scroll (the page or
   `<main>`, which is the scroll container); the e2e tests check this. Use container-friendly
-  layouts and the `xs`/`3xl` breakpoints when needed. A grid that gains columns at a breakpoint
+  layouts and the `xs`/`3xl` breakpoints when needed. A component whose layout depends on its own
+  room rather than the window's (the sidebar and page padding take a different share at each size)
+  uses a container query: `@container` on it, `@3xl:`-style variants inside (the rankings' columns,
+  song rows). A grid that gains columns at a breakpoint
   starts from `grid-cols-1`: an implicit column grows to fit unwrappable content (a long name, a
   row of buttons) and pushes the page sideways on phones.
 - Rows that scroll sideways with a hidden scrollbar (segmented controls, chip rows) use
@@ -640,7 +660,8 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
 
 Every data view handles all three, using `components/ui/Feedback.tsx`: `Skeleton*` or `Spinner`
 while loading (song lists and card grids use `TrackListSkeleton` and `CardGridSkeleton` from
-`components/media/`, the same rows and grid as what arrives, so nothing jumps; a page heading still
+`components/media/`, stat tiles and chart cards `StatTileSkeleton` and `ChartFrameSkeleton` from
+`components/charts/`, the same rows, grid and cards as what arrives, so nothing jumps; a page heading still
 waiting for its name says what's coming to screen readers), `EmptyState` (what's missing and what to do: import history, play something...)
 and `ErrorState` (friendly title and explanation from `lib/errors.ts`, a Retry button). Toasts
 (`lib/notify.ts`) for transient results; error toasts link to the developer log. Features Spotify
@@ -734,6 +755,12 @@ modules that need context are welcome.
     on a phone, loading shapes where songs and covers arrive, the Now Playing song in view on a
     laptop, section buttons under their title on a phone, very long names, disabled sliders, and
     headers that read evenly.
+  - `stats.spec.ts`: the stats and history pages at the sizes and in the states where their layout
+    gave way: names and figures given room on tablets and 320 px phones (rankings, every play, the
+    saved log, the detail sheet), chart labels on one line, month axes, the calendar on a phone,
+    the top lists' grid, the import figures, and loading, failing and empty states that say what
+    is happening (the listening clock, offline history pages, Insights before the history opens,
+    Top genres), shaped like what arrives.
   - Shared helpers: `trackErrors(page)` (assert no page or console errors), `noSeriousA11y(page,
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).

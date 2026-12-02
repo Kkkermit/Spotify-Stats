@@ -119,6 +119,18 @@ test.describe("full-screen player", () => {
 		await expect(waves(page)).toHaveAttribute("data-motion", "still");
 	});
 
+	test("doesn't say nothing is playing before the player has answered", async ({ page }) => {
+		await mockSpotify(page, { latency: 2_500, settings: { motion: "full" } });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+		await page.locator("body").press("f");
+		const dialog = page.getByRole("dialog", { name: "Full-screen player" });
+		await expect(dialog.getByRole("status").filter({ hasText: "Checking your player" })).toBeVisible();
+		await expect(dialog.getByRole("heading", { name: "Nothing is playing" })).toHaveCount(0);
+		// Then the song, once the player answers.
+		await expect(dialog.getByRole("heading", { level: 2, name: "Track 1" })).toBeVisible({ timeout: 15_000 });
+	});
+
 	test("says so when nothing is playing", async ({ page }) => {
 		await mockSpotify(page, { empty: true, settings: { motion: "full" } });
 		await page.goto("/");

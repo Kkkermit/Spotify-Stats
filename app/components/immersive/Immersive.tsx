@@ -15,6 +15,7 @@ import { Artwork } from "../media/Artwork";
 import { TiltCover } from "../media/TiltCover";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
 import { IconButton } from "../ui/Button";
+import { Spinner } from "../ui/Feedback";
 import { Segmented } from "../ui/Controls";
 import { useKeyShortcuts } from "../ui/tips";
 
@@ -80,6 +81,7 @@ export default function Immersive() {
 	const view = useFullscreen((s) => s.view) ?? "cover";
 	const windowFullscreen = useFullscreen((s) => s.windowFullscreen);
 	const state = usePlayer((s) => s.state);
+	const loaded = usePlayer((s) => s.loaded);
 	const track = state?.item ?? null;
 	const transparency = useSettings((s) => s.transparency);
 	// See-through, the player has no background of its own: it sits on the window's glass, the
@@ -201,11 +203,16 @@ export default function Immersive() {
 
 			{!track ? (
 				<div className="grid flex-1 place-items-center px-6 text-center">
-					<div>
-						<Disc3 aria-hidden className="mx-auto size-12 text-accent-text" />
-						<h2 className="mt-4 text-2xl font-bold">Nothing is playing</h2>
-						<p className="mt-2 text-muted">Start a song and it shows up here.</p>
-					</div>
+					{/* Before the player's first answer, "nothing is playing" would be a guess. */}
+					{loaded ? (
+						<div>
+							<Disc3 aria-hidden className="mx-auto size-12 text-accent-text" />
+							<h2 className="mt-4 text-2xl font-bold">Nothing is playing</h2>
+							<p className="mt-2 text-muted">Start a song and it shows up here.</p>
+						</div>
+					) : (
+						<Spinner label="Checking your player" />
+					)}
 				</div>
 			) : layout === "cover" ? (
 				<div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 content-center-safe items-center gap-8 overflow-y-auto px-6 pt-4 pb-10 md:grid-cols-[auto_minmax(0,1fr)] md:gap-14 lg:px-12">

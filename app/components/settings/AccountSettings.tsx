@@ -106,25 +106,43 @@ function ClientIdForm() {
 
 function EraseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 	const [erasing, setErasing] = useState(false);
+	const [failed, setFailed] = useState<string | null>(null);
+	const close = () => {
+		setFailed(null);
+		onClose();
+	};
 	const eraseAndSignOut = async () => {
 		setErasing(true);
+		setFailed(null);
 		try {
+			// The history is stored under the account id Spotify reports. Until it has (offline, say),
+			// there is nothing loaded to erase, and saying it was erased would be untrue.
+			if (!useHistory.getState().owner) throw new Error("Statsify hasn't loaded this account's history yet: Spotify hasn't said who you are. Check your connection and try again.");
 			await Promise.all([useHistory.getState().clear(), clearLyricsCache()]);
+		} catch (err) {
+			// Nothing is signed out: the person asked for the data to go first, and it hasn't.
+			setFailed(err instanceof Error ? err.message : String(err));
+			return;
 		} finally {
 			setErasing(false);
-			onClose();
-			signOut("You're signed out, and this account's listening history was removed from this device.");
 		}
+		close();
+		signOut("You're signed out, and this account's listening history was removed from this device.");
 	};
 	return (
 		<Dialog
 			open={open}
-			onClose={onClose}
+			onClose={close}
 			title="Sign out and erase local data?"
 			description="Removes this account's imported and tracked listening history from this device, then signs out. Your Spotify account is not affected."
 		>
+			{failed ? (
+				<p role="alert" className="mb-4 text-sm text-danger">
+					Couldn't erase it, so you're still signed in. {failed}
+				</p>
+			) : null}
 			<div className="flex justify-end gap-2">
-				<Button variant="ghost" onClick={onClose}>
+				<Button variant="ghost" onClick={close}>
 					Cancel
 				</Button>
 				<Button variant="danger" icon={<Trash2 aria-hidden className="size-4" />} disabled={erasing} onClick={() => void eraseAndSignOut()}>

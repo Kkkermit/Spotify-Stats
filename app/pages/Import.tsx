@@ -163,8 +163,9 @@ export default function Import() {
 										</tr>
 									</thead>
 									<tbody>
-										{results.map((r) => (
-											<tr key={r.name} className="border-t border-line">
+										{results.map((r, i) => (
+											// By position: two files can share a name (a zip and a file from inside it, or two exports).
+											<tr key={i} className="border-t border-line">
 												<td className="max-w-48 py-2 pr-4 font-medium break-all">{r.name}</td>
 												<td className="py-2 pr-4 text-muted">{r.error ?? kindLabel(r.kind)}</td>
 												<td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.added)}</td>
@@ -275,7 +276,10 @@ export default function Import() {
 						variant="danger"
 						icon={<Trash2 aria-hidden className="size-4" />}
 						onClick={() => {
-							void clear().then(() => toast("History deleted", { tone: "success" }));
+							void clear().then(
+								() => toast("History deleted", { tone: "success" }),
+								(err: unknown) => toast("Couldn't delete your history", { tone: "error", description: err instanceof Error ? err.message : String(err) }),
+							);
 							setConfirmDelete(false);
 						}}
 					>

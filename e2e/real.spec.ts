@@ -145,6 +145,43 @@ test.describe("signed in", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("erasing local data erases it before signing out, and says so when it can't", async ({ page }) => {
+		let meDown = true;
+		await mockSpotify(page);
+		// Spotify can't say who is signed in (offline, an outage), so no history is loaded yet.
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			meDown ? route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }) : route.fallback(),
+		);
+		await page.goto("/settings");
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		const dialog = page.getByRole("dialog", { name: "Sign out and erase local data?" });
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(dialog.getByRole("alert")).toContainText("Couldn't erase it, so you're still signed in.");
+		expect(await page.evaluate(() => localStorage.getItem("ss.auth"))).not.toBeNull();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+
+		// Once Spotify answers, the plays saved meanwhile are what goes.
+		meDown = false;
+		await page.reload();
+		await page.getByRole("navigation").getByRole("link", { name: "Import history" }).first().click();
+		await expect(page.getByText("Your saved history")).toBeVisible();
+		await page.getByRole("navigation").getByRole("link", { name: "Settings" }).first().click();
+		await page.getByRole("button", { name: "Sign out and erase data" }).click();
+		await dialog.getByRole("button", { name: "Erase and sign out" }).click();
+		await expect(page.getByText("You're signed out, and this account's listening history was removed from this device.")).toBeVisible();
+		const left = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const req = indexedDB.open("spotify-stats");
+					req.onsuccess = () => {
+						const count = req.result.transaction("datasets").objectStore("datasets").count();
+						count.onsuccess = () => resolve(count.result);
+					};
+				}),
+		);
+		expect(left).toBe(0);
+	});
+
 	test("playback without Premium explains why", async ({ page }) => {
 		await mockSpotify(page, { premium: false });
 		await page.goto("/now-playing");

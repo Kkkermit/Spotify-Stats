@@ -13,9 +13,9 @@
 		"core:window:allow-close",
 		"core:window:allow-hide",
 		"core:window:allow-start-dragging",
-		"core:window:allow-set-effects",
 		"core:window:allow-set-fullscreen",
 		"core:window:allow-is-fullscreen",
+		"core:window:allow-is-minimized",
 		"core:webview:allow-set-webview-zoom",
 		{
 			"identifier": "opener:allow-open-url",

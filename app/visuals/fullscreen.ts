@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { IS_DESKTOP } from "../lib/env";
+import { pageSeeThrough } from "./windowMaterial";
 
 export type ImmersiveView = "cover" | "lyrics" | "both";
 
@@ -38,9 +39,11 @@ interface FullscreenState {
 	view: ImmersiveView | null;
 	/** Opening the immersive view made the window full screen, so closing it should undo that. */
 	enteredForView: boolean;
+	/** Desktop: the window was asked to go full screen and isn't yet; the page is solid already. */
+	enteringFullscreen: boolean;
 }
 
-export const useFullscreen = create<FullscreenState>(() => ({ windowFullscreen: false, view: null, enteredForView: false }));
+export const useFullscreen = create<FullscreenState>(() => ({ windowFullscreen: false, view: null, enteredForView: false, enteringFullscreen: false }));
 
 async function desktopWindow() {
 	const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -73,11 +76,33 @@ function fullscreenSoon(): boolean {
 	return queued > 0 ? heading : useFullscreen.getState().windowFullscreen;
 }
 
+/**
+ * Resolves once the page has painted what was just rendered: after the next two animation frames,
+ * or 100 ms if frames don't come (a hidden window).
+ */
+function painted(): Promise<void> {
+	return new Promise((resolve) => {
+		const fallback = window.setTimeout(resolve, 100);
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				window.clearTimeout(fallback);
+				resolve();
+			}),
+		);
+	});
+}
+
 async function applyWindowFullscreen(on: boolean): Promise<boolean> {
 	// Asked again since (pressed twice quickly, say): only the latest request is carried out.
 	if (on === heading) {
 		try {
 			if (IS_DESKTOP) {
+				// The page turns solid before the window grows rather than after it, so a see-through
+				// window never covers the screen, not even for a few frames (see useSeeThrough).
+				if (on && document.documentElement.dataset.transparent === "true") {
+					useFullscreen.setState({ enteringFullscreen: true });
+					await painted();
+				}
 				await (await desktopWindow()).setFullscreen(on);
 			} else if (on && !document.fullscreenElement) {
 				await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
@@ -89,7 +114,7 @@ async function applyWindowFullscreen(on: boolean): Promise<boolean> {
 		}
 	}
 	const now = await readWindowFullscreen();
-	useFullscreen.setState({ windowFullscreen: now });
+	useFullscreen.setState({ windowFullscreen: now, enteringFullscreen: false });
 	return now;
 }
 
@@ -187,12 +212,13 @@ export function useWindowFullscreenSync(): void {
 }
 
 /**
- * Whether the desktop window is see-through right now. Never while it's full screen: Windows
- * can't keep a see-through window that covers the whole screen steady (it flickers between
- * see-through and solid), and there's nothing behind it worth seeing. The browser version is
- * unaffected.
+ * Whether the desktop window is see-through right now. Never while it's full screen, or about to
+ * be: Windows can't keep a see-through window that covers the whole screen steady (it flickers
+ * between see-through and solid), it has no frame to draw Mica or Acrylic in, and there's nothing
+ * behind it worth seeing. The material stays set behind the solid page (see windowMaterial.ts). The
+ * browser version is unaffected.
  */
 export function useSeeThrough(transparency: boolean): boolean {
-	const windowFullscreen = useFullscreen((f) => f.windowFullscreen);
-	return transparency && !(IS_DESKTOP && windowFullscreen);
+	const fullscreen = useFullscreen((f) => f.windowFullscreen || f.enteringFullscreen);
+	return pageSeeThrough(transparency, IS_DESKTOP && fullscreen);
 }

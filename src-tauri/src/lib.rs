@@ -3,13 +3,15 @@
 //! The UI is the same React app as the web build, rendered by the system WebView
 //! (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux). Rust owns everything the
 //! browser sandbox cannot do well: the OAuth loopback listener, the tray icon with playback
-//! shortcuts, single-instance handling, window state, the listening-history database (SQLite)
-//! and starting the Spotify app hidden when there's nothing to play on.
+//! shortcuts, single-instance handling, window state, the listening-history database (SQLite),
+//! starting the Spotify app hidden when there's nothing to play on, and the Windows material
+//! behind the see-through window.
 
 pub mod history;
 mod oauth;
 pub mod spotify_app;
 mod tray;
+pub mod window_material;
 
 use tauri::{Manager, Runtime};
 
@@ -51,6 +53,7 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
     builder
         .manage(oauth::OAuthState::default())
         .manage(history::HistoryDb::new())
+        .manage(window_material::MaterialState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             open_devtools,
@@ -62,6 +65,7 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
             history::history_delete,
             history::history_info,
             spotify_app::spotify_launch_hidden,
+            window_material::window_set_material,
         ])
 }
 

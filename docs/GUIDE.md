@@ -141,9 +141,10 @@ bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.
 With a see-through window, the app itself is hidden while the player is open, so only the player
 and what's behind the window show: the player sits on the same glass as the app, tinted by the
 song's colours when **Album colours when see-through** is on, and neutral otherwise (or with
-nothing playing). In the desktop app a full-screen window is always solid:
-Windows can't keep a see-through window that fills the screen steady (it flickers), and there's
-nothing behind it to see.
+nothing playing). In the desktop app a full-screen window is always solid (it turns solid just
+before the window grows): Windows can't keep a see-through window that fills the screen steady
+(it flickers), has no frame to draw Mica or Acrylic in, and there's nothing behind it to see.
+The window material comes back when you leave full screen.
 
 ## Make it yours
 
@@ -167,10 +168,24 @@ nothing behind it to see.
   playlist and artist pages, and a little in the cover grids) lean toward the pointer with a soft
   sheen. They stay still with **Motion & performance → Animations: Reduced** (or your system's
   reduce-motion setting), in **Performance mode** and on touch screens.
-- **Window material** (desktop): **Clear** shows the apps behind the window, **Acrylic** frosts
-  them, **Mica** tints with your wallpaper. Windows only draws Acrylic for the active window, so
-  when you click into another app Statsify switches to a plain blur until you come back, rather
-  than turning grey.
+- **Window material** (Windows desktop app, with **Transparent background** on): what Windows
+  draws behind the see-through window.
+  - **Clear:** the apps and wallpaper behind the window, as they are.
+  - **Acrylic:** the same, frosted. Needs Windows 11 (Windows 10 has an older Acrylic that can lag
+    while you drag the window).
+  - **Mica:** a soft tint from your wallpaper; the apps behind aren't visible. Windows 11 only.
+
+  The material looks the same whether Statsify is the active window or not: on its own, Windows
+  turns Mica and Acrylic into a flat, dark colour as soon as you click another app or another
+  monitor, so Statsify keeps them drawn (the thin window border keeps its active look too). It
+  stays put while you drag or resize the window, maximise it, move it to another monitor, or
+  minimise and restore it. **Full screen** (<kbd>F11</kbd> or the full-screen player) is always
+  solid, whatever the material: a full-screen window has no frame for Windows to draw Mica or
+  Acrylic in, and a see-through one that fills the screen isn't drawn steadily. Leaving full screen brings the material
+  back. **Performance mode** turns the material off (the window stays see-through, like Clear).
+  If Windows' own **Settings → Personalisation → Colours → Transparency effects** is off, or
+  battery saver turns it off, Windows shows a plain colour instead of Mica or Acrylic.
+  macOS and Linux have no window materials, so the setting isn't shown there.
 
 ## Pinned playlists and folders
 

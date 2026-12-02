@@ -2,7 +2,7 @@
 //! Tauri's IPC layer with the shipped tauri.conf.json and capabilities: only the app's own pages
 //! may call them. A page from anywhere else (a site the WebView were ever sent to, Spotify's own,
 //! a local server) is refused before the command runs, so it can't start a sign-in listener,
-//! read or erase the listening history, or start a program.
+//! read or erase the listening history, start a program or change the window.
 
 mod common;
 
@@ -35,6 +35,10 @@ fn commands() -> Vec<(&'static str, serde_json::Value)> {
         ("history_delete", owner),
         ("history_info", serde_json::json!({})),
         ("spotify_launch_hidden", serde_json::json!({})),
+        (
+            "window_set_material",
+            serde_json::json!({ "material": "acrylic", "reassert": false }),
+        ),
     ]
 }
 

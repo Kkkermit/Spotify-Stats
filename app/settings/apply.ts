@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
-import { IS_DESKTOP, onWindowFocusChange, setWebviewZoom, setWindowEffect, type DesktopEffect, type WindowEffect } from "../lib/platform";
+import { IS_DESKTOP, setWebviewZoom } from "../lib/platform";
 import { useSeeThrough } from "../visuals/fullscreen";
+import { useWindowMaterial } from "../visuals/windowMaterial";
 import { accentColor, accentTokens } from "./accent";
 import { clampScale, UI_SCALE, useSettings, type ThemeId } from "./store";
 
@@ -21,36 +22,6 @@ export function transparencyVars(enabled: boolean, level: number): { bg: number;
 	const t = Math.min(90, Math.max(0, level)) / 100;
 	// Cards stay noticeably more opaque than the canvas so text keeps its contrast.
 	return { bg: Number((1 - t).toFixed(3)), surface: Number((1 - t * 0.55).toFixed(3)) };
-}
-
-/**
- * The material to draw behind the window. Windows 11 only draws Acrylic while the window is
- * active (it turns flat grey when you click away), so a plain blur, which it keeps drawing,
- * stands in until the window is active again.
- */
-export function windowEffectFor(effect: DesktopEffect, focused: boolean): WindowEffect {
-	return effect === "acrylic" && !focused ? "blur" : effect;
-}
-
-/** Desktop: whether the window is the active one. */
-function useWindowFocused(): boolean {
-	const [focused, setFocused] = useState(true);
-	useEffect(() => {
-		if (!IS_DESKTOP) return;
-		let disposed = false;
-		let unlisten: (() => void) | undefined;
-		void onWindowFocusChange((on) => setFocused(on))
-			.then((fn) => {
-				if (disposed) fn();
-				else unlisten = fn;
-			})
-			.catch(() => undefined);
-		return () => {
-			disposed = true;
-			unlisten?.();
-		};
-	}, []);
-	return focused;
 }
 
 /** Writes the user's appearance settings onto <html> as data attributes and CSS variables. */
@@ -74,7 +45,6 @@ export function useApplySettings(): void {
 	const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 	const theme = resolveTheme(s.theme, prefersLight);
 	const seeThrough = useSeeThrough(s.transparency);
-	const focused = useWindowFocused();
 
 	useEffect(() => {
 		const root = document.documentElement;
@@ -121,11 +91,9 @@ export function useApplySettings(): void {
 		};
 	}, [s.uiScale]);
 
-	// Desktop: Windows 11 Mica/Acrylic behind the window only while it's see-through.
-	useEffect(() => {
-		if (!IS_DESKTOP) return;
-		void setWindowEffect(seeThrough && !s.performance ? windowEffectFor(s.desktopEffect, focused) : "none");
-	}, [seeThrough, s.desktopEffect, s.performance, focused]);
+	// Desktop (Windows): Mica or Acrylic behind the see-through window, the same whether it has
+	// focus or not, and steady through moves, maximising and full screen (see windowMaterial.ts).
+	useWindowMaterial({ material: s.desktopEffect, transparency: s.transparency, performance: s.performance });
 }
 
 /** Ctrl/Cmd with = or +, - and 0: bigger, smaller, reset. Browsers zoom themselves on the web. */

@@ -69,7 +69,7 @@ export function MobileNav() {
 								end={end}
 								{...prefetchOnIntent(to)}
 								className={({ isActive }) =>
-									cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", isActive ? "text-fg" : "text-subtle")
+									cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors short:h-12 short:gap-0.5", isActive ? "text-fg" : "text-subtle")
 								}
 							>
 								{({ isActive }) => (
@@ -88,7 +88,7 @@ export function MobileNav() {
 							aria-expanded={open}
 							aria-controls="more-sheet"
 							onClick={() => setOpenOn(open ? null : location.pathname)}
-							className={cn("flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold", moreActive || open ? "text-fg" : "text-subtle")}
+							className={cn("flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold short:h-12 short:gap-0.5", moreActive || open ? "text-fg" : "text-subtle")}
 						>
 							<MoreHorizontal aria-hidden className={cn("size-5", moreActive && "text-accent-text")} />
 							More

@@ -13,6 +13,10 @@
 /* `dark:` follows the app's theme (data-scheme), not the operating system's. */
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
+/* `short:` for windows 480 px high or less (a phone on its side, a laptop at 200 % zoom): the
+   shell's bars slim down there so the page between them keeps room to show something. */
+@custom-variant short (@media (max-height: 30rem));
+
 /*
  * `tilt:` styles a cover while it leans toward the pointer (usePointerTilt in
  * components/media/tilt.ts sets data-tilt and the --tilt-* variables on the element under the

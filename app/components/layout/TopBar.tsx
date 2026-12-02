@@ -32,7 +32,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 	return (
 		// Its controls line up with the page below at every width: the same gutters and maximum width
 		// as a page (Layout.tsx), and room for a scrollbar like the page's scroller (<main>) keeps.
-		<div className="chrome relative z-20 h-16 shrink-0 overflow-hidden border-b border-line [scrollbar-gutter:stable]">
+		<div className="chrome relative z-20 h-16 shrink-0 overflow-hidden border-b border-line [scrollbar-gutter:stable] short:h-12">
 			<div className="mx-auto flex h-full w-full max-w-[96rem] items-center gap-2 px-4 sm:px-6 lg:px-10">
 				<Logo className="size-8 md:hidden" title={null} />
 				<div className="hidden items-center gap-1 md:flex">

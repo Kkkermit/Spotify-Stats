@@ -44,7 +44,7 @@ export function Sidebar() {
 				collapsedSetting ? "lg:w-[4.75rem]" : "lg:w-64",
 			)}
 		>
-			<div className={cn("flex h-16 items-center gap-2.5 px-4", collapsedSetting ? "lg:justify-center lg:px-0" : "lg:px-5", "justify-center")}>
+			<div className={cn("flex h-16 shrink-0 items-center gap-2.5 px-4 short:h-12", collapsedSetting ? "lg:justify-center lg:px-0" : "lg:px-5", "justify-center")}>
 				<NavLink to="/" aria-label="Statsify home" className="flex items-center gap-2.5 rounded-lg">
 					<Logo className="size-9 transition-transform duration-500 hover:rotate-[8deg]" title={null} />
 					<span className={cn("hidden text-lg font-extrabold tracking-tight", !collapsedSetting && "lg:inline")}>
@@ -61,7 +61,7 @@ export function Sidebar() {
 				aria-keyshortcuts={keys("[")}
 				data-tip={collapsedSetting ? "Expand sidebar" : "Collapse sidebar"}
 				data-tip-side="bottom"
-				className="absolute top-5 -right-3.5 z-30 hidden size-7 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
+				className="absolute top-5 -right-3.5 z-30 hidden size-7 short:top-2.5 place-items-center rounded-full border border-line-strong bg-surface-2 text-muted opacity-0 shadow-card transition-[opacity,background-color,color,transform] duration-200 group-hover/side:opacity-100 hover:scale-110 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 lg:grid"
 			>
 				<ChevronsLeft aria-hidden className={cn("size-4 transition-transform duration-300", collapsedSetting && "rotate-180")} />
 			</button>

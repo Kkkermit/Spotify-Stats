@@ -45,6 +45,25 @@ test.describe("phone", () => {
 });
 
 test.describe("top bar", () => {
+	test("on a window 384 px high (200 % zoom), the bars slim down and leave the page more room", async ({ page }) => {
+		await page.setViewportSize({ width: 683, height: 384 });
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+		// The top bar and each tab are 48 px instead of 64.
+		const [main, tab] = await Promise.all([
+			box(page.locator("#main")),
+			box(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" })),
+		]);
+		expect(main.y).toBeLessThanOrEqual(48);
+		expect(tab.height).toBeLessThanOrEqual(48);
+		// Every tab still shows its name.
+		for (const name of ["Overview", "Top", "Library", "Search", "More"])
+			await expect(page.getByRole("navigation", { name: "Main" }).getByText(name, { exact: true })).toBeInViewport({
+				ratio: 1,
+			});
+	});
+
 	for (const width of [1366, 2560]) {
 		test(`its controls line up with the page's edges at ${width} px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
@@ -250,13 +269,48 @@ test.describe("dialogs", () => {
 	});
 });
 
+test.describe("menus", () => {
+	test("a song's menu that fits neither above nor below its button scrolls, and never covers the button", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1366, height: 480 });
+		await seedDemo(page);
+		await page.goto("/top/tracks");
+		const buttons = page.getByRole("button", { name: /^More options for / });
+		await expect(buttons.first()).toBeVisible();
+		// The row nearest the middle of the window: the least room on either side.
+		const middle = await buttons.evaluateAll((els) => {
+			const centre = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+			return els.reduce(
+				(best, el, i) =>
+					Math.abs(centre(el) - innerHeight / 2) < Math.abs(centre(els[best]) - innerHeight / 2) ? i : best,
+				0,
+			);
+		});
+		const button = buttons.nth(middle);
+		await button.click();
+		const menu = page.getByRole("menu");
+		await expect(menu).toBeVisible();
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		const [m, b] = await Promise.all([box(menu), box(button)]);
+		expect(m.y >= b.y + b.height || m.y + m.height <= b.y).toBe(true);
+		// Every item can be reached from the keyboard, the last one scrolled into view.
+		await page.keyboard.press("End");
+		const last = menu.getByRole("menuitem").last();
+		await expect(last).toBeFocused();
+		await expect(last).toBeInViewport({ ratio: 1 });
+	});
+});
+
 test.describe("right-click menu", () => {
 	test("it stays on a short screen, and opens over a dialog", async ({ page }) => {
 		await page.setViewportSize({ width: 844, height: 390 });
 		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-		await page.mouse.click(600, 385, { button: "right" });
+		// Near the bottom edge, on the player bar but not on a slider (fields keep the browser's menu).
+		const player = await box(page.getByRole("region", { name: "Player" }));
+		await page.mouse.click(player.x + 4, player.y + player.height - 4, { button: "right" });
 		const menu = page.getByRole("menu", { name: "Menu" });
 		await expect(menu).toBeVisible();
 		await expect(menu).toBeInViewport({ ratio: 1 });

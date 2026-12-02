@@ -322,6 +322,21 @@ test("the full-screen player opens and closes over the album background, never a
 	expect(errors).toEqual([]);
 });
 
+test("a solid window has no holes through to the desktop where the waves are partly covered", async ({ page }) => {
+	await fakeDesktop(page);
+	await seedDemo(page, { albumBackground: "always", motion: "reduced" });
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expectGlass(page, null, "in a window");
+	// The player below the title bar: the album colours show only in the strip above it.
+	await page.locator("body").press("f");
+	await expect(player(page).locator("[data-renderer]")).toBeVisible();
+	await page.keyboard.press("F11");
+	await expect(player(page)).toHaveCSS("top", "36px");
+	await page.waitForTimeout(400);
+	await expectGlass(page, null, "the full-screen player in a window");
+});
+
 for (const theme of THEMES) {
 	test(`${theme}: every transparency level paints the right glass in a window, maximised, full screen and the full-screen player`, async ({
 		page,

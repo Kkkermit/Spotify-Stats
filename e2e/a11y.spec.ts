@@ -561,3 +561,27 @@ test.describe("pointer", () => {
 		await expect(page.getByRole("tooltip", { includeHidden: true })).toHaveCount(0);
 	});
 });
+
+test.describe("below the fold", () => {
+	test("ranking rows: each name holds all the words its row shows, and the whole row shows focus [all sizes]", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		// axe judges only what is on screen: a tall window puts the whole list there.
+		await page.setViewportSize({ width: page.viewportSize()!.width, height: 3000 });
+		await page.goto("/streams");
+		const list = page.getByRole("list", { name: /^Your songs/ });
+		await expect(list).toBeVisible();
+		await settled(page);
+		await noSeriousA11y(page, "streams rankings");
+
+		const row = list.getByRole("listitem").first();
+		const open = row.getByRole("button", { name: /\. Show details$/ });
+		await expect(open).toHaveAccessibleName(/: \d+ streams?, .+, first listened .+, last listened .+\. Show details$/);
+		await open.focus();
+		expect(await open.evaluate((b) => b.matches(":focus-visible"))).toBe(true);
+		expect(await row.evaluate((li) => getComputedStyle(li.firstElementChild!).outlineStyle)).toBe("solid");
+		// The figures are part of the row: a click on them opens the details too.
+		const box = (await row.boundingBox())!;
+		await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2);
+		await expect(page.getByRole("dialog")).toBeVisible();
+	});
+});

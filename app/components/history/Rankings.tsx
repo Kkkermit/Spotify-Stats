@@ -121,7 +121,9 @@ export function Rankings({
 	const top = Math.max(1, ...visible.map((r) => (byTime ? r.ms : r.streams)));
 
 	return (
-		<section aria-labelledby="rankings-heading" className={cn("card p-5 sm:p-6", className ?? "mt-6")}>
+		// The table's columns need about 48rem: they follow the card's width (a container query), not
+		// the window's, which the sidebar and page padding eat into on tablets and small laptops.
+		<section aria-labelledby="rankings-heading" className={cn("@container card p-5 sm:p-6", className ?? "mt-6")}>
 			<div className="mb-4 flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h3 id="rankings-heading" className="font-bold text-fg">
@@ -180,7 +182,7 @@ export function Rankings({
 				<>
 					<div
 						aria-hidden
-						className="hidden grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem] gap-3 border-b border-line px-2 pb-2 text-xs font-semibold text-subtle md:grid"
+						className="hidden grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem] gap-3 border-b border-line px-2 pb-2 text-xs font-semibold text-subtle @3xl:grid"
 					>
 						<span className="text-right">#</span>
 						<span />
@@ -272,7 +274,7 @@ function RankRow({
 			{/* The button holds just the row's label and covers the whole row, so the row shows its
 			    keyboard focus. The figures stay outside it: WCAG 2.5.3 wants every word inside a control
 			    in its name, and the name says them in words instead ("6 streams", not "6"). */}
-			<div className="relative grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2 has-[[data-row-button]:focus-visible]:bg-surface-2 has-[[data-row-button]:focus-visible]:outline-2 has-[[data-row-button]:focus-visible]:-outline-offset-2 has-[[data-row-button]:focus-visible]:outline-accent-text md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem]">
+			<div className="relative grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2 has-[[data-row-button]:focus-visible]:bg-surface-2 has-[[data-row-button]:focus-visible]:outline-2 has-[[data-row-button]:focus-visible]:-outline-offset-2 has-[[data-row-button]:focus-visible]:outline-accent-text @3xl:grid-cols-[2rem_2.75rem_minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7.5rem]">
 				<span aria-hidden className="text-right text-xs text-subtle tabular-nums">
 					{rank}
 				</span>
@@ -298,13 +300,13 @@ function RankRow({
 						</span>
 					) : null}
 				</span>
-				<span aria-hidden className="text-right text-xs text-muted tabular-nums md:hidden">
+				<span aria-hidden className="text-right text-xs text-muted tabular-nums @3xl:hidden">
 					{mobile}
 				</span>
 				<span
 					aria-hidden
 					className={cn(
-						"hidden text-right text-sm tabular-nums md:block",
+						"hidden text-right text-sm tabular-nums @3xl:block",
 						!byTime && !byFirst && !byLast ? "font-semibold text-fg" : "text-muted",
 					)}
 				>
@@ -313,7 +315,7 @@ function RankRow({
 				<span
 					aria-hidden
 					className={cn(
-						"hidden text-right text-sm tabular-nums md:block",
+						"hidden text-right text-sm tabular-nums @3xl:block",
 						byTime ? "font-semibold text-fg" : "text-muted",
 					)}
 				>
@@ -322,7 +324,7 @@ function RankRow({
 				<span
 					aria-hidden
 					className={cn(
-						"hidden text-right text-xs tabular-nums md:block",
+						"hidden text-right text-xs tabular-nums @3xl:block",
 						byFirst ? "font-semibold text-fg" : "text-muted",
 					)}
 				>
@@ -331,7 +333,7 @@ function RankRow({
 				<span
 					aria-hidden
 					className={cn(
-						"hidden text-right text-xs tabular-nums md:block",
+						"hidden text-right text-xs tabular-nums @3xl:block",
 						byLast ? "font-semibold text-fg" : "text-muted",
 					)}
 				>

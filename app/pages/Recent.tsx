@@ -129,7 +129,8 @@ export default function Recent() {
 						<caption className="sr-only">Most recent 300 plays in your saved log</caption>
 						<thead className="border-b border-line text-muted">
 							<tr>
-								<th scope="col" className="px-4 py-3 font-semibold">
+								{/* The song takes the width the figures don't need: left to the table, a phone gave it 75 px. */}
+								<th scope="col" className="w-full px-4 py-3 font-semibold">
 									Track
 								</th>
 								<th scope="col" className="hidden px-4 py-3 font-semibold sm:table-cell">

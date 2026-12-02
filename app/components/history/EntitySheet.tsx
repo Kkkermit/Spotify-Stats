@@ -59,9 +59,10 @@ function Stat({
 				</span>
 				{label}
 			</p>
-			{/* Wraps rather than truncating: a date cut to "Dec 24, 20…" loses its year on phones. */}
+			{/* Both wrap rather than truncate: a date cut to "Dec 24, 20…" loses its year on phones,
+			    and "Played on 2…" its number. */}
 			<p className="mt-1 text-base font-extrabold tracking-tight break-words text-fg tabular-nums xs:text-lg">{value}</p>
-			{sub ? <p className="truncate text-xs text-muted">{sub}</p> : null}
+			{sub ? <p className="text-xs break-words text-muted">{sub}</p> : null}
 		</div>
 	);
 }

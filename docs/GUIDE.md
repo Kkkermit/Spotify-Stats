@@ -232,10 +232,10 @@ goes to it. Statsify only ever creates private playlists.
   follows straight away.
 - **Add to a playlist:** **Add to playlist** next to the heart on **Now playing**, or **⋯ → Add to
   playlist…** on any song. Pick one of your playlists (yours and collaborative ones: Spotify
-  doesn't let anyone add to other people's), type in the box to filter a long list, or choose
-  **New playlist** to make a private one that starts with the song. **Open** in the message goes
-  to the playlist. If Statsify has already loaded that playlist and the song is in it, it asks
-  before adding it a second time.
+  doesn't let anyone add to other people's), type to filter a long list (the cursor starts in the
+  box), or choose **New playlist** to make a private one that starts with the song. **Open** in the
+  message goes to the playlist. If Statsify has already loaded that playlist and the song is in it,
+  it asks before adding it a second time.
 
 Statsify only adds: it never removes or reorders songs in your playlists, and never deletes one.
 

@@ -114,6 +114,16 @@ test("on a phone a section's button goes under its title instead of squeezing it
 	expect(t.height).toBeLessThanOrEqual(36);
 	expect(a.y).toBeGreaterThanOrEqual(t.y + t.height);
 	expect(Math.abs(a.x - t.x)).toBeLessThanOrEqual(1);
+
+	// A short title with no description keeps its "See all" beside it.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	const shelfTitle = page.getByRole("heading", { name: "Top artists this month" });
+	const seeAll = shelfTitle.locator("xpath=ancestor::section[1]").getByRole("link", { name: "See all" });
+	await expect(seeAll).toBeVisible();
+	const [st, sa] = [(await shelfTitle.boundingBox())!, (await seeAll.boundingBox())!];
+	expect(sa.y).toBeLessThan(st.y + st.height);
+	expect(sa.x).toBeGreaterThan(st.x + st.width);
 });
 
 test("a slider with nothing to control looks disabled, like the buttons beside it", async ({ page }) => {

@@ -78,9 +78,27 @@ git tag -a v1.3.0 -m "Statsify 1.3.0"
 git push origin v1.3.0
 ```
 
-A full release's tag must be on `main`; a pre-release's may be on any branch. The repository's
-**release tags** ruleset lets only admins create, move or delete `v*` tags, and GitHub Actions,
-so that merges into `main` can tag their release.
+A full release's tag must be on `main`; a pre-release's may be on any branch.
+
+### One-time set-up: let GitHub Actions tag releases
+
+The repository's **release tags** ruleset lets only admins create, move or delete `v*` tags. A
+release from a merge is tagged by GitHub Actions, so the ruleset has to let it do that too, or
+the pipeline stops with the release ready as a **draft** (publishing it from the Releases page, as
+an admin, creates the tag). To allow it, add GitHub Actions to the ruleset's bypass list, once,
+with an admin's `gh`:
+
+```bash
+repo=Kkkermit/Spotify-Stats
+id=$(gh api "repos/$repo/rulesets" --jq '.[] | select(.name == "release tags") | .id')
+gh api "repos/$repo/rulesets/$id" --jq '{name, target, enforcement, conditions, rules,
+  bypass_actors: (.bypass_actors + [{actor_id: 15368, actor_type: "Integration", bypass_mode: "always"}])}' \
+  | gh api -X PUT "repos/$repo/rulesets/$id" --input -
+```
+
+(15368 is the GitHub Actions app.) Tags still can't be moved or deleted by anyone else, and only
+workflows running this repository's own code on `main`, a tag or a feature branch hold a token
+that can write; pull requests from forks don't.
 
 ### What a release contains
 
@@ -108,6 +126,9 @@ their own, and the app asks for it on first run.
 - **A build or test fails for a passing reason** (a network blip): open the run and choose
   **Re-run failed jobs**. A run that stopped while uploading leaves a draft release; the re-run
   replaces its files and publishes it.
+- **"The repository's rules don't let GitHub Actions" create the tag:** the release is a draft
+  with every file. Publish it from the Releases page, and do the one-time set-up above so the next
+  one publishes itself.
 - **A published release has a bug:** release a patch version. Never move or reuse a published
   tag: people's checksums and links depend on it. The pipeline refuses to change the files of a
   published release.

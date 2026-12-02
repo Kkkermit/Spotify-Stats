@@ -159,15 +159,22 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          # gh creates a release as a draft, uploads the files, then publishes it, and publishing
+          # creates the tag when there is none. The repository's "release tags" ruleset can refuse
+          # GitHub Actions that tag: the draft is then ready, and an admin can publish it.
+          refused() {
+            echo "::error::$TAG is ready as a draft release, but publishing it would create the tag $TAG, which the repository's rules don't let GitHub Actions do. Publish the draft from the Releases page, or let GitHub Actions create release tags (docs/RELEASING.md, One-time set-up) and re-run this job."
+            exit 1
+          }
           if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
             if [[ "$draft" != true ]]; then
               echo "::error::$TAG is already published. Release a new version instead of changing its files."
               exit 1
             fi
-            # A run that stopped after creating the release (gh drafts it while it uploads):
-            # replace its files, keep its notes, and publish it.
+            # A run that stopped after creating the release: replace its files, keep its notes,
+            # and publish it.
             gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY" || refused
             exit 0
           fi
           v="$VERSION"
@@ -195,4 +202,9 @@ jobs:
           else
             flags+=(--target "$GITHUB_SHA")
           fi
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          if ! gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"; then
+            if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null)" == true ]]; then
+              refused
+            fi
+            exit 1
+          fi

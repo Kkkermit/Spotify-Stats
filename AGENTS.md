@@ -808,8 +808,10 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   - `release.yml`: called by `release-on-main.yml`, or on a pushed `v*.*.*` tag. It checks the
     version (`scripts/set-version.mjs --check`, and that a full release is on `main`), calls
     `ci.yml` and `desktop.yml`, packages the files with `SHA256SUMS.txt` and publishes a GitHub
-    Release with generated notes, creating the tag on the commit when it doesn't exist (the
-    "release tags" ruleset lets GitHub Actions create `v*` tags). Changes to it run a dry run.
+    Release with generated notes, creating the tag on the commit when it doesn't exist. The
+    "release tags" ruleset must let GitHub Actions create `v*` tags for that (RELEASING.md,
+    One-time set-up); otherwise the release is left as a draft for an admin to publish. Changes
+    to it run a dry run.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
     release notes group by those labels (`.github/release.yml`). Uses `pull_request_target`, so it

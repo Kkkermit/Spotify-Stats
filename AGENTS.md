@@ -356,7 +356,7 @@ is the theme's neutral canvas at the chosen transparency with the waves mixed in
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
 neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit
 crests are far brighter than the canvas, so it keeps its contrast through veils measured in pixels
-(`backgrounds.spec.ts`): the canvas keeps 45 % over the backdrop, the full-screen player has
+(`backgrounds.spec.ts`): the canvas keeps 55 % over the backdrop (the waves start from a random phase, so it holds for the brightest crests of any), the full-screen player has
 `.immersive-veil`, and subtle text takes the muted colour on both, and on see-through glass, whose
 tint and the window's material lighten it (`index.css`); a new view on the
 waves needs the same. A see-through window is the same glass

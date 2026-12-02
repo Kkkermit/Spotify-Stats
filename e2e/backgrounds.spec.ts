@@ -38,15 +38,19 @@ test.describe("text over the album colours", () => {
 	for (const theme of ["midnight", "light"] as const) {
 		test(`${theme}: page text over the Always background keeps its contrast`, async ({ page }) => {
 			await seedDemo(page, { theme, motion: "reduced", albumBackground: "always" });
-			await page.goto("/");
-			await expect(backdrop(page).locator("[data-renderer]")).toBeVisible();
-			await page.waitForTimeout(600);
-			// The date above the greeting (subtle text) and the greeting's name (muted).
-			const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
-			expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
-			await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
-			const description = page.locator("#main").getByText("Changes apply instantly and are saved on this device.");
-			expect(await contrastBehind(page, description)).toBeGreaterThanOrEqual(4.5);
+			// The waves start from a random phase on every load, so the text meets different crests:
+			// a few loads, each of which must keep it readable.
+			for (let load = 0; load < 3; load++) {
+				await page.goto("/");
+				await expect(backdrop(page).locator("[data-renderer]")).toBeVisible();
+				await page.waitForTimeout(600);
+				// The date above the greeting (subtle text, which takes the muted colour here).
+				const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
+				expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
+				await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+				const description = page.locator("#main").getByText("Changes apply instantly and are saved on this device.");
+				expect(await contrastBehind(page, description)).toBeGreaterThanOrEqual(4.5);
+			}
 		});
 
 		test(`${theme}: the line under the Now Playing cover keeps its contrast over the cover's shadow`, async ({ page }) => {

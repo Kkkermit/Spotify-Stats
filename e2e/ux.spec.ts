@@ -128,3 +128,16 @@ test("import results name every file, explain unreadable ones and count each sou
 	await expect(extended).toHaveCount(1);
 	await expect(extended).toHaveText(/· 2 plays · imported /);
 });
+
+test("a folder's tile counts the playlists it shows, not ones gone from the library", async ({ page }) => {
+	await mockSpotify(page);
+	await page.addInitScript(() => {
+		const folder = { id: "f1", name: "Road trips", playlists: ["playlist0", "playlist2", "unfollowed-long-ago"] };
+		localStorage.setItem("ss.playlist-shelf", JSON.stringify({ state: { byAccount: { "user:me": { pins: [], folders: [folder], labels: {} } } }, version: 1 }));
+	});
+	await page.goto("/library");
+	const tile = page.getByRole("region", { name: "Folders" }).getByRole("link", { name: /Road trips/ });
+	await expect(tile).toHaveText(/Road trips\s*2$/);
+	await tile.click();
+	await expect(page.getByText("2 playlists", { exact: true })).toBeVisible();
+});

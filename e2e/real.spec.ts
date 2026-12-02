@@ -182,6 +182,23 @@ test.describe("signed in", () => {
 		expect(left).toBe(0);
 	});
 
+	test("a history dropped before Spotify says who you are is refused with a reason", async ({ page }) => {
+		await mockSpotify(page);
+		await page.route("https://api.spotify.com/v1/me", (route) =>
+			route.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }),
+		);
+		await page.goto("/import");
+		await expect(page.getByRole("button", { name: "Choose files" })).toBeDisabled();
+		const files = await page.evaluateHandle(() => {
+			const data = new DataTransfer();
+			const record = { ts: "2025-05-01T10:00:00Z", ms_played: 200_000, master_metadata_track_name: "Song", master_metadata_album_artist_name: "Band" };
+			data.items.add(new File([JSON.stringify([record])], "Streaming_History_Audio_2025.json", { type: "application/json" }));
+			return data;
+		});
+		await page.getByText("Drop your Spotify data here").dispatchEvent("drop", { dataTransfer: files });
+		await expect(page.getByText("Statsify can't tell yet which account to add this to")).toBeVisible();
+	});
+
 	test("playback without Premium explains why", async ({ page }) => {
 		await mockSpotify(page, { premium: false });
 		await page.goto("/now-playing");

@@ -38,7 +38,12 @@ export default function Import() {
 	const busyRef = useRef(false);
 	const run = async (files: File[]) => {
 		// One import at a time: a second drop while busy is ignored.
-		if (!owner || !files.length || busyRef.current) return;
+		if (!files.length || busyRef.current) return;
+		if (!owner) {
+			// Dropped before Spotify said who is signed in (Choose files waits for it; a drop can't).
+			setError("Statsify can't tell yet which account to add this to: Spotify hasn't said who you are. Check your connection, then try again.");
+			return;
+		}
 		busyRef.current = true;
 		setBusy(true);
 		setError(null);

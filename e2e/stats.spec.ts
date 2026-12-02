@@ -182,6 +182,31 @@ test("the now-playing card's controls line up with its text [all sizes]", async 
 	}
 });
 
+test("Overview's two song lists sit side by side only when both have room", async ({ page }) => {
+	const boxes = async () => {
+		const tracks = await page.getByRole("region", { name: "Top tracks this month" }).boundingBox();
+		const recent = await page.getByRole("region", { name: "Recently played" }).boundingBox();
+		if (!tracks || !recent) throw new Error("no boxes");
+		return { tracks, recent };
+	};
+	await seedDemo(page, { uiScale: 1.5 });
+	await page.goto("/");
+	await expect(page.getByRole("table", { name: "Recently played" })).toBeVisible();
+	// The largest interface size scales the page, not the window: one list under the other.
+	let { tracks, recent } = await boxes();
+	expect(recent.y).toBeGreaterThanOrEqual(tracks.y + tracks.height - 1);
+
+	await page.evaluate(() => {
+		const s = JSON.parse(localStorage.getItem("ss.settings")!);
+		s.state.uiScale = 1;
+		localStorage.setItem("ss.settings", JSON.stringify(s));
+	});
+	await page.reload();
+	await expect(page.getByRole("table", { name: "Recently played" })).toBeVisible();
+	({ tracks, recent } = await boxes());
+	expect(Math.abs(recent.y - tracks.y)).toBeLessThan(2);
+});
+
 test("the Delete history dialog fits a 320 px phone, even at the largest interface size", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 568 });
 	await seedDemo(page, { uiScale: 1.5 });

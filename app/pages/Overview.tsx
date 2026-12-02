@@ -185,62 +185,66 @@ export default function Overview() {
 				</ImportPrompt>
 			) : null}
 
-			<div className="mt-2 grid grid-cols-1 gap-x-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-				<Section
-					className="!mt-10 lg:!mt-12"
-					id="top-tracks"
-					title="Top tracks this month"
-					description="Your most-played tracks over the last 4 weeks"
-					action={{ to: "/top/tracks", label: "See all" }}
-				>
-					{tracks.isPending ? (
-						<TrackListSkeleton rows={6} showAlbum={false} />
-					) : tracks.isError ? (
-						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
-					) : !topTracks.length ? (
-						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="!py-8">
-							Spotify builds your top tracks from a few days of listening. Play some music and check back.
-						</EmptyState>
-					) : (
-						<TrackList
-							label="Top tracks this month"
-							tracks={topTracks.slice(0, 6)}
-							showAlbum={false}
-							onPlay={(t) => void playTracks(topTracks, t)}
-						/>
-					)}
-				</Section>
+			{/* Two lists side by side once the page has room for both: a container query, so a larger
+			    interface size (it scales the content, not the window) gets one column. */}
+			<div className="@container mt-2">
+				<div className="grid grid-cols-1 gap-x-10 @min-[58rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+					<Section
+						className="!mt-10 lg:!mt-12"
+						id="top-tracks"
+						title="Top tracks this month"
+						description="Your most-played tracks over the last 4 weeks"
+						action={{ to: "/top/tracks", label: "See all" }}
+					>
+						{tracks.isPending ? (
+							<TrackListSkeleton rows={6} showAlbum={false} />
+						) : tracks.isError ? (
+							<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
+						) : !topTracks.length ? (
+							<EmptyState icon={<Music2 />} title="Not enough listening yet" className="!py-8">
+								Spotify builds your top tracks from a few days of listening. Play some music and check back.
+							</EmptyState>
+						) : (
+							<TrackList
+								label="Top tracks this month"
+								tracks={topTracks.slice(0, 6)}
+								showAlbum={false}
+								onPlay={(t) => void playTracks(topTracks, t)}
+							/>
+						)}
+					</Section>
 
-				<Section
-					className="!mt-10 lg:!mt-12"
-					id="recent"
-					title="Recently played"
-					description="Your latest plays on any device"
-					action={{ to: "/recent", label: "See all" }}
-				>
-					{recent.isPending ? (
-						<TrackListSkeleton rows={6} showAlbum={false} />
-					) : recent.isError ? (
-						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
-					) : !recentPlays.length ? (
-						<EmptyState icon={<Clock3 />} title="No plays yet" className="!py-8">
-							Your latest plays on any device appear here.
-						</EmptyState>
-					) : (
-						<TrackList
-							label="Recently played"
-							tracks={recentPlays.slice(0, 6).map((p) => p.track)}
-							showAlbum={false}
-							onPlay={(t) =>
-								void playTracks(
-									recentPlays.map((p) => p.track),
-									t,
-								)
-							}
-							extra={(_, i) => formatRelative(Date.parse(recentPlays[i].playedAt))}
-						/>
-					)}
-				</Section>
+					<Section
+						className="!mt-10 lg:!mt-12"
+						id="recent"
+						title="Recently played"
+						description="Your latest plays on any device"
+						action={{ to: "/recent", label: "See all" }}
+					>
+						{recent.isPending ? (
+							<TrackListSkeleton rows={6} showAlbum={false} />
+						) : recent.isError ? (
+							<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
+						) : !recentPlays.length ? (
+							<EmptyState icon={<Clock3 />} title="No plays yet" className="!py-8">
+								Your latest plays on any device appear here.
+							</EmptyState>
+						) : (
+							<TrackList
+								label="Recently played"
+								tracks={recentPlays.slice(0, 6).map((p) => p.track)}
+								showAlbum={false}
+								onPlay={(t) =>
+									void playTracks(
+										recentPlays.map((p) => p.track),
+										t,
+									)
+								}
+								extra={(_, i) => formatRelative(Date.parse(recentPlays[i].playedAt))}
+							/>
+						)}
+					</Section>
+				</div>
 			</div>
 
 			<Section id="top-artists" title="Top artists this month" action={{ to: "/top/artists", label: "See all" }}>

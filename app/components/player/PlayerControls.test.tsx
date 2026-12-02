@@ -15,13 +15,19 @@ const device = (over: Partial<Device>): Device => ({
 	...over,
 });
 
-afterEach(() => usePlayer.setState({ state: null }));
+const { setVolume } = usePlayer.getState();
+afterEach(() => usePlayer.setState({ state: null, setVolume }));
 
 describe("DeviceList", () => {
 	it("names device types in words, not Spotify's codes", () => {
 		render(
 			<DeviceList
-				devices={[device({ id: "a", name: "Kitchen", type: "CastAudio" }), device({ id: "b", name: "Den", type: "AVR" }), device({ id: "c", name: "Box", type: "STB" }), device({ id: "e", name: "Odd", type: "Something" })]}
+				devices={[
+					device({ id: "a", name: "Kitchen", type: "CastAudio" }),
+					device({ id: "b", name: "Den", type: "AVR" }),
+					device({ id: "c", name: "Box", type: "STB" }),
+					device({ id: "e", name: "Odd", type: "Something" }),
+				]}
 				onPick={() => undefined}
 			/>,
 		);
@@ -43,16 +49,16 @@ describe("DeviceList", () => {
 
 describe("VolumeControl", () => {
 	it("mute is a toggle: it keeps its name and says whether it's on", () => {
-		const setVolume = vi.fn(() => Promise.resolve());
+		const setVolumeMock = vi.fn(() => Promise.resolve());
 		usePlayer.setState({
-			setVolume,
+			setVolume: setVolumeMock,
 			state: { device: device({ isActive: true, volumePercent: 40 }) } as unknown as PlaybackState,
 		});
 		render(<VolumeControl />);
 		const mute = screen.getByRole("button", { name: "Mute" });
 		expect(mute).toHaveAttribute("aria-pressed", "false");
 		fireEvent.click(mute);
-		expect(setVolume).toHaveBeenCalledWith(0);
+		expect(setVolumeMock).toHaveBeenCalledWith(0);
 		expect(screen.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
 		expect(screen.getByRole("slider", { name: "Volume" })).toHaveValue("0");
 	});

@@ -150,7 +150,20 @@ test("an album's artists read as a list, without a gap before each comma", async
 				artists,
 				total_tracks: 1,
 				tracks: {
-					items: [{ id: "song1", type: "track", name: "Song", uri: "spotify:track:song1", duration_ms: 200_000, explicit: false, track_number: 1, is_local: false, artists, external_urls: { spotify: "https://open.spotify.com/track/song1" } }],
+					items: [
+						{
+							id: "song1",
+							type: "track",
+							name: "Song",
+							uri: "spotify:track:song1",
+							duration_ms: 200_000,
+							explicit: false,
+							track_number: 1,
+							is_local: false,
+							artists,
+							external_urls: { spotify: "https://open.spotify.com/track/song1" },
+						},
+					],
 					total: 1,
 				},
 			}),
@@ -158,7 +171,10 @@ test("an album's artists read as a list, without a gap before each comma", async
 	);
 	await page.goto("/album/duets");
 	const header = page.locator("#main header");
-	const [one, two] = [(await header.getByRole("link", { name: "Artist One" }).boundingBox())!, (await header.getByRole("link", { name: "Artist Two" }).boundingBox())!];
+	const [one, two] = [
+		(await header.getByRole("link", { name: "Artist One" }).boundingBox())!,
+		(await header.getByRole("link", { name: "Artist Two" }).boundingBox())!,
+	];
 	// Just ", " between the names (about 7 px), not a flex gap on top of it.
 	expect(two.x - (one.x + one.width)).toBeLessThan(12);
 	await expect(header.getByText("Duet Records")).toBeVisible();

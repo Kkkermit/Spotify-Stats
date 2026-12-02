@@ -241,3 +241,26 @@ test.describe("right-click menu", () => {
 		await expect(dialog).toBeVisible();
 	});
 });
+
+test.describe("toasts", () => {
+	test("a toast's icon and close button line up with its title", async ({ page }) => {
+		await seedDemo(page);
+		await page.goto("/settings");
+		await page.getByRole("button", { name: "Clear cache" }).click();
+		const toast = page.locator("[data-toast]").filter({ hasText: "Cache cleared" });
+		await expect(toast).toBeVisible();
+		// Measured in one go: the toast slides in, and everything in it moves together.
+		const offsets = () =>
+			toast.evaluate((el) => {
+				const middle = (e: Element) => {
+					const r = e.getBoundingClientRect();
+					return r.top + r.height / 2;
+				};
+				const title = middle(el.querySelector("p")!);
+				const icon = middle(el.querySelector("svg")!);
+				const close = middle(el.querySelector('button[aria-label="Dismiss notification"]')!);
+				return [icon - title, close - title].map((d) => Math.round(Math.abs(d)));
+			});
+		await expect.poll(offsets).toEqual([0, 0]);
+	});
+});

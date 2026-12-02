@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FALLBACK_PALETTE, paletteFromPixels, toHex, toneForBackground, useArtworkPalette, usePalette, type RGB } from "./palette";
+import { FALLBACK_PALETTE, paletteFromPixels, toHex, toneForBackground, useArtworkPalette, useArtworkPaletteState, usePalette, type RGB } from "./palette";
 
 function pixels(blocks: [RGB, number][]): Uint8ClampedArray {
 	const out: number[] = [];
@@ -79,6 +79,8 @@ describe("reading artwork colours", () => {
 	const held = new Map<string, () => void>();
 	const hold = (url: string) => new Promise<void>((resolve) => held.set(url, resolve));
 	const gates = new Map<string, Promise<void>>();
+	/** URLs whose next load fails, like a dropped connection. */
+	const flaky = new Set<string>();
 	let n = 0;
 	// The palette cache is per URL for the whole module, so every test uses URLs of its own.
 	const url = (name: string) => `https://i.scdn.co/image/test-${++n}-${name}`;
@@ -87,7 +89,7 @@ describe("reading artwork colours", () => {
 		Object.defineProperty(HTMLImageElement.prototype, "decode", {
 			configurable: true,
 			value(this: HTMLImageElement) {
-				if (this.src.includes("broken")) return Promise.reject(new Error("could not load"));
+				if (this.src.includes("broken") || flaky.delete(this.src)) return Promise.reject(new Error("could not load"));
 				return gates.get(this.src) ?? Promise.resolve();
 			},
 		});
@@ -174,5 +176,53 @@ describe("reading artwork colours", () => {
 		await waitFor(() => expect(result.current?.[0]).toEqual(RED));
 		rerender({ art: broken });
 		await waitFor(() => expect(result.current).toBeNull());
+	});
+
+	it("knows a cover read before on its first render, so a view opened later never starts from the greens", async () => {
+		const red = url("red");
+		const first = renderHook(() => useArtworkPalette(red));
+		await waitFor(() => expect(first.result.current?.[0]).toEqual(RED));
+		first.unmount();
+		// The full-screen player opening later: its very first render has the colours.
+		const renders: ReturnType<typeof useArtworkPaletteState>[] = [];
+		renderHook(() => {
+			const state = useArtworkPaletteState(red);
+			renders.push(state);
+			return state;
+		});
+		expect(renders[0].waiting).toBe(false);
+		expect(renders[0].colors?.[0]).toEqual(RED);
+	});
+
+	it("says it's waiting only while a first cover is read with no colours to show", async () => {
+		const red = url("red");
+		const blue = slow(url("blue"));
+		const { result, rerender } = renderHook(({ art }: { art: string | null }) => useArtworkPaletteState(art), { initialProps: { art: null as string | null } });
+		expect(result.current).toEqual({ colors: null, waiting: false });
+		rerender({ art: red });
+		expect(result.current.waiting).toBe(true);
+		await waitFor(() => expect(result.current.waiting).toBe(false));
+		expect(result.current.colors?.[0]).toEqual(RED);
+		// Moving on to a cover still being read: the previous colours meanwhile, so not waiting.
+		rerender({ art: blue });
+		expect(result.current.waiting).toBe(false);
+		expect(result.current.colors?.[0]).toEqual(RED);
+		await release(blue);
+		await waitFor(() => expect(result.current.colors?.[0]).toEqual(BLUE));
+		// A cover that can't be read is known to have none: not waiting either.
+		const broken = url("broken");
+		rerender({ art: broken });
+		await waitFor(() => expect(result.current).toEqual({ colors: null, waiting: false }));
+	});
+
+	it("tries a cover again after it failed to load (a dropped connection), when a view next asks", async () => {
+		const red = url("red");
+		flaky.add(red);
+		const first = renderHook(() => useArtworkPalette(red));
+		await act(async () => undefined);
+		expect(first.result.current).toBeNull();
+		first.unmount();
+		const again = renderHook(() => useArtworkPalette(red));
+		await waitFor(() => expect(again.result.current?.[0]).toEqual(RED));
 	});
 });

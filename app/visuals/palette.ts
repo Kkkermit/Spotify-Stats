@@ -126,13 +126,25 @@ export function toneForBackground(colors: RGB[], scheme: "dark" | "light"): RGB[
 
 export const toHex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
+const MAX_CACHED = 64;
 const cache = new Map<string, Promise<RGB[] | null>>();
+/**
+ * Palettes already read, by URL, so a view that opens later (the full-screen player, the backdrop
+ * on entering full screen) has its colours on its very first render, rather than starting from the
+ * stand-in greens and gliding to them.
+ */
+const known = new Map<string, RGB[]>();
+
+function forget(url: string): void {
+	cache.delete(url);
+	known.delete(url);
+}
 
 /** Read an artwork's palette. Resolves to null if the image can't be loaded or read (or has no opaque pixels). */
 function loadPalette(url: string): Promise<RGB[] | null> {
 	let pending = cache.get(url);
 	if (!pending) {
-		pending = (async () => {
+		const reading: Promise<RGB[] | null> = (async () => {
 			try {
 				const img = new Image();
 				// Spotify's image CDN allows cross-origin reads, which a canvas needs.
@@ -152,20 +164,35 @@ function loadPalette(url: string): Promise<RGB[] | null> {
 				return null;
 			}
 		})();
-		cache.set(url, pending);
-		if (cache.size > 64) cache.delete(cache.keys().next().value!);
+		pending = reading;
+		cache.set(url, reading);
+		void reading.then((colors) => {
+			if (cache.get(url) !== reading) return;
+			// A failure is often a dropped connection: the next view to ask tries again.
+			if (colors) known.set(url, colors);
+			else forget(url);
+		});
+		if (cache.size > MAX_CACHED) forget(cache.keys().next().value!);
 	}
 	return pending;
 }
 
+export interface ArtworkPalette {
+	/** The colours to show, or null when there are none (see useArtworkPalette). */
+	colors: RGB[] | null;
+	/** A first cover's colours are still being read and there are none to show meanwhile. */
+	waiting: boolean;
+}
+
 /**
  * The colours of `url`'s artwork, or null while there are none to show: no artwork, artwork that
- * can't be read, or a first cover whose colours are still being read. Going straight from one
- * cover to the next keeps the previous cover's colours until the new ones are ready, so nothing
- * flashes in between; after a stretch with no artwork (nothing playing), the next cover starts from
- * none rather than from a song that has long finished.
+ * can't be read, or a first cover whose colours are still being read (`waiting`). A cover read
+ * before is known at once. Going straight from one cover to the next keeps the previous cover's
+ * colours until the new ones are ready, so nothing flashes in between; after a stretch with no
+ * artwork (nothing playing), the next cover starts from none rather than from a song that has long
+ * finished.
  */
-export function useArtworkPalette(url: string | null | undefined): RGB[] | null {
+export function useArtworkPaletteState(url: string | null | undefined): ArtworkPalette {
 	// The colours read last, and the cover they belong to (null colours: it couldn't be read).
 	const [read, setRead] = useState<{ url: string; colors: RGB[] | null } | null>(null);
 	if (!url && read) setRead(null);
@@ -179,7 +206,16 @@ export function useArtworkPalette(url: string | null | undefined): RGB[] | null 
 			live = false;
 		};
 	}, [url]);
-	return url ? (read?.colors ?? null) : null;
+	if (!url) return { colors: null, waiting: false };
+	if (read?.url === url) return { colors: read.colors, waiting: false };
+	const cached = known.get(url);
+	if (cached) return { colors: cached, waiting: false };
+	return { colors: read?.colors ?? null, waiting: !read?.colors };
+}
+
+/** The colours of `url`'s artwork, as useArtworkPaletteState reads them. */
+export function useArtworkPalette(url: string | null | undefined): RGB[] | null {
+	return useArtworkPaletteState(url).colors;
 }
 
 /** The palette of `url`'s artwork as useArtworkPalette reads it, with the logo greens whenever there is none. */

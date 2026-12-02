@@ -16,9 +16,7 @@ export const SEE_THROUGH_TINT = 0.4;
 export interface BackdropLayers {
 	/** Opacity of the whole backdrop: in see-through mode, how much of what's behind is covered. */
 	opacity: number;
-	/** Whether the theme's neutral canvas sits under the waves. */
-	neutral: boolean;
-	/** Opacity of the album-colour waves within the backdrop (0: neutral glass). */
+	/** Opacity of the album-colour waves over the theme's neutral canvas (0: neutral glass). */
 	waves: number;
 }
 
@@ -31,8 +29,8 @@ export function backdropLayers({
 	level: number;
 	tinted: boolean;
 }): BackdropLayers {
-	if (!seeThrough) return { opacity: 1, neutral: false, waves: 1 };
+	if (!seeThrough) return { opacity: 1, waves: 1 };
 	// The same coverage the canvas has without album colours, so turning them on never makes the
 	// window more or less see-through.
-	return { opacity: transparencyVars(true, level).bg, neutral: true, waves: tinted ? SEE_THROUGH_TINT : 0 };
+	return { opacity: transparencyVars(true, level).bg, waves: tinted ? SEE_THROUGH_TINT : 0 };
 }

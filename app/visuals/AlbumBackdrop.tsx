@@ -29,13 +29,15 @@ export function AlbumBackdrop() {
 	const active =
 		!contrast &&
 		(s.transparency ? s.ambient && (seeThrough || !immersive) : !immersive && (s.albumBackground === "always" || (s.albumBackground === "fullscreen" && windowFullscreen)));
-	const { colors, real, scheme } = useAlbumColors(active);
+	const { colors, real, waiting, scheme } = useAlbumColors(active);
 	const motion = useWaveMotion(seeThrough);
 	// The last colours read from artwork, so the tint can fade out in them when they go away.
 	const [kept, setKept] = useState<RGB[] | null>(null);
 	if (real && kept !== colors) setKept(colors);
 	const layers = backdropLayers({ seeThrough, level: s.transparencyLevel, tinted: real });
-	const waveColors = seeThrough ? kept : colors;
+	// Opaque, no waves while the cover's colours are still being read (the canvas shows meanwhile):
+	// the stand-in greens would come first and then glide into the cover's colours.
+	const waveColors = seeThrough ? kept : waiting ? null : colors;
 
 	useEffect(() => {
 		document.documentElement.dataset.backdrop = active ? "album" : "plain";
@@ -47,9 +49,10 @@ export function AlbumBackdrop() {
 	if (!active) return null;
 	return (
 		<div aria-hidden data-testid="album-backdrop" data-tint={layers.waves > 0 ? "album" : "none"} className="pointer-events-none fixed inset-0 -z-10" style={{ opacity: layers.opacity }}>
-			{layers.neutral ? <div className="absolute inset-0 bg-canvas" /> : null}
+			{/* The theme's canvas: the see-through glass itself, and, opaque, what shows until the waves fade in. */}
+			<div className="absolute inset-0 bg-canvas" />
 			{waveColors ? (
-				<div className="absolute inset-0 transition-opacity duration-700" style={{ opacity: layers.waves }}>
+				<div className="absolute inset-0 animate-fade-in transition-opacity duration-700" style={{ opacity: layers.waves }}>
 					{/* Still while faded out: an invisible layer shouldn't keep drawing. */}
 					<AlbumWaves colors={waveColors} motion={layers.waves > 0 ? motion : "still"} gloss={seeThrough ? 0.08 : scheme === "light" ? 0.1 : 0.16} />
 				</div>

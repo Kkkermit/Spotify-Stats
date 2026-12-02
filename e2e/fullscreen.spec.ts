@@ -8,6 +8,28 @@ desktopOnlyUnlessAllSizes();
 const waves = (page: Page) => page.getByRole("dialog").locator("[data-renderer]");
 const isFullscreen = (page: Page) => page.evaluate(() => Boolean(document.fullscreenElement));
 
+/** The logo greens toned for a dark theme: what the waves show when there are no cover colours. */
+const STAND_IN = "#266a0e,#2b6512,#11572a,#1a5b39";
+
+/** Note every palette any waves are drawn in, from the first frame on. Call before page.goto(). */
+async function recordPalettes(page: Page) {
+	await page.addInitScript(() => {
+		const seen: string[] = [];
+		(window as unknown as { __palettes: string[] }).__palettes = seen;
+		new MutationObserver((records) => {
+			for (const r of records) {
+				const nodes = r.type === "attributes" ? [r.target] : Array.from(r.addedNodes);
+				for (const node of nodes) {
+					if (!(node instanceof Element)) continue;
+					const found = node.matches("[data-palette]") ? [node] : Array.from(node.querySelectorAll("[data-palette]"));
+					for (const el of found) seen.push(el.getAttribute("data-palette") ?? "");
+				}
+			}
+		}).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-palette"] });
+	});
+}
+const palettesSeen = (page: Page) => page.evaluate(() => (window as unknown as { __palettes: string[] }).__palettes);
+
 test.describe("full-screen player", () => {
 	test("opens over the app in full screen, in the song's colours, and closes with Esc [all sizes]", async ({ page, isMobile }) => {
 		const errors = trackErrors(page);
@@ -103,6 +125,24 @@ test.describe("full-screen player", () => {
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 		await page.locator("body").press("f");
 		await expect(page.getByRole("dialog").getByRole("heading", { name: "Nothing is playing" })).toBeVisible();
+	});
+
+	test("shows the cover's colours from the start, never the stand-in greens gliding into them", async ({ page }) => {
+		await recordPalettes(page);
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		// The first time, the cover's colours are read as it opens; the second, they're known.
+		for (let i = 0; i < 2; i++) {
+			await page.locator("body").press("f");
+			await expect.poll(async () => (await waves(page).getAttribute("data-palette")) ?? "").not.toBe("");
+			await page.keyboard.press("Escape");
+			await expect(page.getByRole("dialog")).toHaveCount(0);
+		}
+		const seen = await palettesSeen(page);
+		expect(seen.length).toBeGreaterThan(0);
+		expect(new Set(seen).size, `palettes shown: ${seen.join(" | ")}`).toBe(1);
+		expect(seen[0]).not.toBe(STAND_IN);
 	});
 
 	test("follows a track change while open", async ({ page }) => {
@@ -285,6 +325,17 @@ test.describe("album colour background", () => {
 		await page.getByRole("button", { name: "Full screen", exact: true, pressed: true }).click();
 		await expect(backdrop(page)).toHaveCount(0);
 		await expect(page.locator("html")).toHaveAttribute("data-backdrop", "plain");
+	});
+
+	test("set to Always, it starts in the cover's colours, not the stand-in greens", async ({ page }) => {
+		await recordPalettes(page);
+		await seedDemo(page, { albumBackground: "always" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect.poll(async () => (await backdrop(page).locator("[data-renderer]").getAttribute("data-palette")) ?? "").not.toBe("");
+		const seen = await palettesSeen(page);
+		expect(new Set(seen).size, `palettes shown: ${seen.join(" | ")}`).toBe(1);
+		expect(seen[0]).not.toBe(STAND_IN);
 	});
 
 	test("can be on everywhere, or off, from Settings", async ({ page }) => {

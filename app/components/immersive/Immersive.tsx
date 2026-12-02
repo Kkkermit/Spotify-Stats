@@ -87,7 +87,9 @@ export default function Immersive() {
 	// the stand-in greens or a full-strength sheet of colour.
 	const seeThrough = useSeeThrough(transparency);
 	const keys = useKeyShortcuts();
-	const { colors, scheme } = useAlbumColors(!seeThrough);
+	// While the cover's colours are first being read there are no waves (the app's canvas shows),
+	// rather than the stand-in greens gliding into them; they fade in once known.
+	const { colors, waiting, scheme } = useAlbumColors(!seeThrough);
 	const motion = useWaveMotion(seeThrough);
 	const lyrics = useLyrics(track);
 	// Lyrics and Both show the cover instead while the song has no words to show, with a note
@@ -168,8 +170,8 @@ export default function Immersive() {
 			style={{ top: belowTitleBar ? "2.25rem" : 0 }}
 			className={cn("immersive fixed inset-x-0 bottom-0 z-[75] flex animate-fade-in flex-col overflow-hidden text-fg outline-none", idle && "cursor-none")}
 		>
-			{seeThrough ? null : (
-				<div aria-hidden className="absolute inset-0 -z-10">
+			{seeThrough || waiting ? null : (
+				<div aria-hidden className="absolute inset-0 -z-10 animate-fade-in">
 					<AlbumWaves colors={colors} motion={motion} gloss={scheme === "light" ? 0.12 : 0.26} />
 					{/* A light veil keeps text readable over the brightest parts of the waves. */}
 					<div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.32), rgb(var(--scrim) / 0.12))" }} />

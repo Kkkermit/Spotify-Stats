@@ -9,7 +9,6 @@ describe("backdropLayers", () => {
 	it("fills the window with the waves when opaque", () => {
 		expect(backdropLayers({ seeThrough: false, level: 35, tinted: true })).toEqual({
 			opacity: 1,
-			neutral: false,
 			waves: 1,
 		});
 		expect(backdropLayers({ seeThrough: false, level: 35, tinted: false }).waves).toBe(1);
@@ -18,12 +17,10 @@ describe("backdropLayers", () => {
 	it("has no tint in see-through mode without colours from the artwork: just the neutral canvas", () => {
 		const layers = backdropLayers({ seeThrough: true, level: 35, tinted: false });
 		expect(layers.waves).toBe(0);
-		expect(layers.neutral).toBe(true);
 	});
 
 	it("tints the see-through glass softly, over the neutral canvas, when the artwork gives colours", () => {
 		const layers = backdropLayers({ seeThrough: true, level: 35, tinted: true });
-		expect(layers.neutral).toBe(true);
 		expect(layers.waves).toBe(SEE_THROUGH_TINT);
 		expect(layers.waves).toBeLessThanOrEqual(0.5);
 	});

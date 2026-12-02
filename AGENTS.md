@@ -304,8 +304,11 @@ Timing = the default for all songs (`lyricsOffsetMs` in settings) + the song's o
 distinct colours, toned for readable text (dark behind light text, pale behind dark).
 `useArtworkPalette` is null while the artwork gives no colours (nothing playing, a first cover
 still being read, one that can't be read) and keeps the previous cover's colours while the next
-loads; `usePalette` / `useAlbumColors` put the logo greens in that gap, for the views where colour
-is the point (full-screen player, opaque waves). `AlbumWaves.tsx` renders a domain-warped, lit
+loads; a cover read before is known on the first render, and a failed read is tried again by the
+next view that asks. `usePalette` / `useAlbumColors` put the logo greens in that gap, for the views
+where colour is the point (full-screen player, opaque waves), except while a first cover is still
+being read or the player hasn't answered yet (`waiting`): those views show no waves until the
+colours are known and then fade them in, so the greens never glide into the cover's colours. `AlbumWaves.tsx` renders a domain-warped, lit
 wave field in WebGL at a fraction of the resolution, at most 24 fps, paused when hidden, still for
 reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop.tsx` puts the
 colours behind the app (full screen, always, or never; never in High contrast). See-through, it

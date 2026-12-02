@@ -8,7 +8,7 @@ import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { downloadText, toCsv } from "../history/csv";
-import { FLAG, UNKNOWN, type Dataset } from "../history/dataset";
+import { FLAG, hasListening, UNKNOWN, type Dataset } from "../history/dataset";
 import { datasetBytes } from "../history/storage";
 import type { FileResult } from "../history/parse";
 import { kindLabel, sourceSummary } from "../history/parse";
@@ -185,7 +185,7 @@ export default function Import() {
 						</div>
 					) : null}
 
-					{dataset && dataset.ts.length ? (
+					{dataset && hasListening(dataset) ? (
 						<div className="card p-5 sm:p-6">
 							<h2 className="font-bold">Your saved history</h2>
 							<dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">

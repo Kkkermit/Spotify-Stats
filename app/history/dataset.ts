@@ -105,6 +105,11 @@ export function hasImportedHistory(ds: Pick<Dataset, "sources"> | null | undefin
 	return Boolean(ds?.sources.some((s) => s.kind !== "api"));
 }
 
+/** True when there is anything to show: songs, or podcasts and audiobooks (which some people only play). */
+export function hasListening(ds: Pick<Dataset, "ts" | "podcasts" | "podcastPlays"> | null | undefined): boolean {
+	return Boolean(ds && (ds.ts.length || ds.podcasts?.plays.length || ds.podcastPlays));
+}
+
 export function emptyDataset(owner: string): Dataset {
 	return {
 		version: 1,

@@ -641,7 +641,17 @@ export function rangePresets(ds: Dataset, now = Date.now()): RangePreset[] {
 		{ id: "90d", label: "Last 90 days", range: { from: now - 90 * DAY } },
 		{ id: "12m", label: "Last 12 months", range: { from: now - 365 * DAY } },
 	];
-	for (const y of years(ds).map((r) => r.year).reverse()) {
+	const all = new Set(years(ds).map((r) => r.year));
+	// Years with only podcasts or audiobooks get a preset too (the log is sorted: one Date per year).
+	let nextYear = Number.NEGATIVE_INFINITY;
+	for (const [minute] of ds.podcasts?.plays ?? []) {
+		const t = minute * 60_000;
+		if (t < nextYear) continue;
+		const y = new Date(t).getFullYear();
+		all.add(y);
+		nextYear = new Date(y + 1, 0, 1).getTime();
+	}
+	for (const y of [...all].sort((a, b) => b - a)) {
 		presets.push({ id: `y${y}`, label: String(y), range: { from: new Date(y, 0, 1).getTime(), to: new Date(y + 1, 0, 1).getTime() } });
 	}
 	return presets;

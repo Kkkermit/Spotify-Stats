@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as H from "../analytics/history";
 import type { RecentPlay, Track } from "../spotify/types";
-import { DatasetBuilder, emptyDataset, FLAG, hasImportedHistory, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
+import { DatasetBuilder, emptyDataset, FLAG, hasImportedHistory, hasListening, lowerBound, rangeIndices, sanitizePodcasts } from "./dataset";
 import { generateDemoDataset } from "./demo";
 import { detectKind, importSources, ingestRecords, isHistoryFile, normalizePlatform, parseAccountTime, readZipEntry, sourceSummary, zipEntries } from "./parse";
 import { mergeRecentPlays } from "./sync";
@@ -105,6 +105,19 @@ describe("export parsing", () => {
 		const acc = new DatasetBuilder(emptyDataset("me"));
 		ingestRecords("StreamingHistory_podcast_0.json", [{ endTime: "2024-02-01 08:00", podcastName: "The Show", episodeName: "Ep 1", msPlayed: 60_000 }], acc);
 		expect(acc.finish().podcasts!.shows[0]).toEqual({ n: "The Show", k: "podcast" });
+	});
+
+	it("counts a history of only podcasts as listening, with its years to pick from", () => {
+		const b = new DatasetBuilder(emptyDataset("me"));
+		ingestRecords("Streaming_History_Video_2022.json", [
+			{ ts: "2022-06-01T08:00:00Z", ms_played: 1_200_000, master_metadata_track_name: null, episode_name: "Ep 1", episode_show_name: "The Show" },
+			{ ts: "2024-02-01T08:00:00Z", ms_played: 1_200_000, master_metadata_track_name: null, episode_name: "Ep 2", episode_show_name: "The Show" },
+		], b);
+		const ds = b.finish();
+		expect(ds.ts.length).toBe(0);
+		expect(hasListening(ds)).toBe(true);
+		expect(hasListening(emptyDataset("me"))).toBe(false);
+		expect(H.rangePresets(ds).map((p) => p.label)).toEqual(["All time", "Last 30 days", "Last 90 days", "Last 12 months", "2024", "2022"]);
 	});
 
 	it("drops malformed podcast logs from storage", () => {

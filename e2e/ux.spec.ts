@@ -129,6 +129,24 @@ test("import results name every file, explain unreadable ones and count each sou
 	await expect(extended).toHaveText(/· 2 plays · imported /);
 });
 
+test("a history of only podcasts shows them in Insights, and can be deleted", async ({ page }) => {
+	await mockSpotify(page, { empty: true });
+	await page.goto("/import");
+	const episode = (ts: string, name: string) => ({ ts, ms_played: 1_800_000, master_metadata_track_name: null, episode_name: name, episode_show_name: "The Daily Show", platform: "iOS 17" });
+	await page.locator('input[type="file"]').setInputFiles([
+		{ name: "Streaming_History_Video_2025.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([episode("2025-03-01T08:00:00Z", "Ep 1"), episode("2025-03-02T08:00:00Z", "Ep 2")])) },
+	]);
+	await expect(page.getByText("Import complete")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your saved history" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Delete history" })).toBeVisible();
+
+	await page.getByRole("navigation").getByRole("link", { name: "Insights" }).first().click();
+	await expect(page.getByRole("radio", { name: "2025" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Podcasts & audiobooks" })).toBeVisible();
+	await expect(page.getByText("No songs played in this period, only podcasts and audiobooks.")).toBeVisible();
+	await expect(page.getByRole("region", { name: "Podcasts & audiobooks" })).toContainText("The Daily Show");
+});
+
 test("a folder's tile counts the playlists it shows, not ones gone from the library", async ({ page }) => {
 	await mockSpotify(page);
 	await page.addInitScript(() => {

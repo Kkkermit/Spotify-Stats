@@ -236,6 +236,13 @@ redirect URI* when your Spotify app's **Redirect URIs** don't include the addres
 screen shows, exactly. Signed in, the Client ID is also in **Settings → Account**; saving a
 different one there asks first, then signs you out, because your sign-in belongs to the old ID.
 
+## Several tabs
+
+In a browser, every Statsify tab shares one sign-in. Signing out in one signs out all of them,
+and signing in (or opening the demo) in one does the same in the others. **Sign out and erase
+data** only erases once the history has loaded; if Spotify can't be reached it says so and keeps
+you signed in, so nothing is left behind that you think is gone.
+
 ## Other things you can do
 
 - **Streams:** how much you listened in the last 24 hours, week, month, 6 months, year or any dates.

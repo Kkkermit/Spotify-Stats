@@ -9,9 +9,38 @@
  * artwork; with nothing playing (or a cover that can't be read) the glass stays neutral.
  */
 import { transparencyVars } from "../settings/apply";
+import type { Settings } from "../settings/store";
 
 /** The share of the see-through background the album colours take when they tint it. */
 export const SEE_THROUGH_TINT = 0.4;
+
+/**
+ * Whether the backdrop is there at all. See-through, "Album colours when see-through" decides,
+ * and it stays under the full-screen player, as the window's glass is the player's background too.
+ * Otherwise "Album colour background" decides, whatever the transparency setting: a full-screen
+ * desktop window is never see-through, and it should look as it does with transparency off, not
+ * fall back to a bare theme canvas. Opaque, the full-screen player has waves of its own. Never in
+ * High contrast.
+ */
+export function backdropShown({
+	contrast,
+	seeThrough,
+	ambient,
+	albumBackground,
+	windowFullscreen,
+	immersive,
+}: {
+	contrast: boolean;
+	seeThrough: boolean;
+	ambient: boolean;
+	albumBackground: Settings["albumBackground"];
+	windowFullscreen: boolean;
+	immersive: boolean;
+}): boolean {
+	if (contrast) return false;
+	if (seeThrough) return ambient;
+	return !immersive && (albumBackground === "always" || (albumBackground === "fullscreen" && windowFullscreen));
+}
 
 export interface BackdropLayers {
 	/** Opacity of the whole backdrop: in see-through mode, how much of what's behind is covered. */

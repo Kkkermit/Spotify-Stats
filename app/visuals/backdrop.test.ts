@@ -1,6 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { transparencyVars } from "../settings/apply";
-import { backdropLayers, SEE_THROUGH_TINT } from "./backdrop";
+import { backdropLayers, backdropShown, SEE_THROUGH_TINT } from "./backdrop";
+
+describe("backdropShown", () => {
+	const base = { contrast: false, seeThrough: false, ambient: true, albumBackground: "fullscreen", windowFullscreen: false, immersive: false } as const;
+
+	it("see-through: the glass carries the album colours when they're on, under the full-screen player too", () => {
+		expect(backdropShown({ ...base, seeThrough: true, ambient: true })).toBe(true);
+		expect(backdropShown({ ...base, seeThrough: true, ambient: true, immersive: true, windowFullscreen: true })).toBe(true);
+		expect(backdropShown({ ...base, seeThrough: true, ambient: false, albumBackground: "always" })).toBe(false);
+	});
+
+	it("not see-through (transparency off, or a full-screen desktop window): the album background setting decides", () => {
+		// "In full screen": a full-screen window that can't be see-through gets the waves, not a bare canvas.
+		expect(backdropShown({ ...base, ambient: false, windowFullscreen: true })).toBe(true);
+		expect(backdropShown({ ...base, windowFullscreen: false })).toBe(false);
+		expect(backdropShown({ ...base, ambient: false, albumBackground: "always" })).toBe(true);
+		// "Off" means off, even with album colours on for see-through.
+		expect(backdropShown({ ...base, ambient: true, albumBackground: "off", windowFullscreen: true })).toBe(false);
+		// The opaque full-screen player has waves of its own.
+		expect(backdropShown({ ...base, albumBackground: "always", windowFullscreen: true, immersive: true })).toBe(false);
+	});
+
+	it("never in High contrast", () => {
+		expect(backdropShown({ ...base, contrast: true, albumBackground: "always" })).toBe(false);
+		expect(backdropShown({ ...base, contrast: true, seeThrough: true })).toBe(false);
+	});
+});
 
 /** How much of what's behind the window shows through the backdrop. */
 const behind = (l: ReturnType<typeof backdropLayers>) => 1 - l.opacity;

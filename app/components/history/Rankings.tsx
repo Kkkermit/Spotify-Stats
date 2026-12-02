@@ -299,10 +299,14 @@ function RankRow({
 							/>
 						</span>
 					) : null}
-				</span>
-				<span aria-hidden className="text-right text-xs text-muted tabular-nums @3xl:hidden">
+					{/* On the narrowest phones the figure goes under the name, which keeps the width. */}
+					<span aria-hidden className="mt-1 hidden text-xs text-muted tabular-nums @max-2xs:block">
+						{mobile}
+					</span>
+					</span>
+					<span aria-hidden className="text-right text-xs text-muted tabular-nums @max-2xs:hidden @3xl:hidden">
 					{mobile}
-				</span>
+					</span>
 				<span
 					aria-hidden
 					className={cn(

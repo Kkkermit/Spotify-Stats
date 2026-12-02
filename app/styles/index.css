@@ -733,6 +733,12 @@
 [data-backdrop="album"][data-transparent="true"] {
 	--bg-alpha: 0 !important;
 }
+/* See-through, text on the glass has the window's material (or the desktop) behind it, lightened
+   further by the album tint: subtle text takes the muted colour there too (measured over Windows'
+   dark Acrylic with the tint on, subtle text fell to 4.4:1; muted keeps well above 4.5:1). */
+[data-transparent="true"] {
+	--text-subtle: var(--text-muted);
+}
 html[data-backdrop="album"] body {
 	background: transparent;
 }

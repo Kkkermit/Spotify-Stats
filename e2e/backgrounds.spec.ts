@@ -31,6 +31,9 @@ async function behindTheWindow(page: Page, colour = "#ffffff"): Promise<void> {
 	}, colour);
 }
 
+/** Roughly what Windows 11 draws for dark Acrylic: what a dark theme's see-through glass sits on. */
+const DARK_ACRYLIC = "#2c2c2c";
+
 test.describe("text over the album colours", () => {
 	for (const theme of ["midnight", "light"] as const) {
 		test(`${theme}: page text over the Always background keeps its contrast`, async ({ page }) => {
@@ -96,6 +99,24 @@ test.describe("see-through window", () => {
 		await expect(page.locator("[data-shell]")).toBeAttached();
 		await expect.poll(() => bodyAlpha(page)).toBe(0);
 		expect(errors).toEqual([]);
+	});
+
+	test("text straight on the tinted glass keeps its contrast with the window's material behind it", async ({ page }) => {
+		await behindTheWindow(page, DARK_ACRYLIC);
+		await seedDemo(page, { transparency: true, transparencyLevel: 50, ambient: true, motion: "reduced" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		await expect(backdrop(page)).toHaveAttribute("data-tint", "album");
+		await page.waitForTimeout(800);
+		// The date above the greeting and the full-screen player's album line (subtle text elsewhere).
+		const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
+		expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
+		await page.locator("body").press("f");
+		const dialog = page.getByRole("dialog", { name: "Full-screen player" });
+		await expect(dialog).toBeVisible();
+		await page.waitForTimeout(400);
+		expect(await contrastBehind(page, dialog.getByText(/ · \d{4}$/))).toBeGreaterThanOrEqual(4.5);
+		expect(await contrastBehind(page, dialog.locator("p.eyebrow"))).toBeGreaterThanOrEqual(4.5);
 	});
 
 	test("the full-screen player with nothing playing is neutral glass, never the stand-in greens", async ({ page }) => {

@@ -143,7 +143,8 @@ export function VolumeControl({ className }: { className?: string }) {
 			</IconButton>
 			<Slider
 				label="Volume"
-				className="w-24"
+				// "!": the slider's own w-full would otherwise win (cn() doesn't merge classes).
+				className="!w-24"
 				value={volume}
 				disabled={!supported}
 				valueText={supported ? `${volume}%` : "Volume control not available on this device"}

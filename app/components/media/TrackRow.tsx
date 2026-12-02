@@ -118,7 +118,8 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 			)}
 		>
 			<div role="cell" className="relative grid h-10 place-items-center">
-				<span className={cn("flex flex-col items-center text-sm tabular-nums text-muted group-hover:opacity-0 group-focus-within:opacity-0", current && "text-accent-text")}>
+				{/* One colour or the other, never both: cn() doesn't merge classes, and text-muted would win. */}
+				<span className={cn("flex flex-col items-center text-sm tabular-nums group-hover:opacity-0 group-focus-within:opacity-0", current ? "text-accent-text" : "text-muted")}>
 					{isCurrentPlaying ? <Equalizer /> : position}
 					<Movement value={movement} />
 				</span>

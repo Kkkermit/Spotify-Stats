@@ -133,7 +133,9 @@ export function PlayerBar() {
 							<div className="min-w-0">
 								<p className="flex items-center gap-2 truncate text-sm font-semibold">
 									{state?.isPlaying ? <Equalizer className="shrink-0" /> : null}
-									<Link to={track.album.id ? `/album/${track.album.id}` : "/now-playing"} className="truncate hover:underline">
+									{/* 24 px tall (2 px above and below the text): a target that size needs no spacing
+									    from the artist links under it (WCAG 2.5.8). */}
+									<Link to={track.album.id ? `/album/${track.album.id}` : "/now-playing"} className="truncate py-0.5 hover:underline">
 										{track.name}
 									</Link>
 								</p>

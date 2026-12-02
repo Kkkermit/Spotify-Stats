@@ -141,11 +141,14 @@ export function Shelf({ children, label }: { children: ReactNode; label: string 
 	const columns = useGridColumns(ref);
 	const items = Children.toArray(children);
 	return (
+		// Scroll padding as wide as the gutter: snapping lines the first card up with the page's
+		// edge. Without it the row snapped 16 px on loading, the first card against the screen's
+		// edge, and the scroll closed any menu open at the time.
 		<div
 			ref={ref}
 			role="list"
 			aria-label={label}
-			className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto"
+			className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:overflow-visible lg:px-0 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start lg:[&>*]:w-auto"
 		>
 			{columns ? items.slice(0, columns) : items}
 		</div>

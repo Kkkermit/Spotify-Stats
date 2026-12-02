@@ -145,6 +145,19 @@ test.describe("adding to playlists (demo)", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("opening Add to playlist puts the cursor in the filter, ready to type", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		// Your playlists are known (the Library has loaded them), so the filter is there as it opens.
+		await page.goto("/library");
+		await expect(page.getByRole("link", { name: "Focus Flow", exact: true })).toBeVisible();
+		await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Now playing" }).click();
+		await page.getByRole("button", { name: "Add to playlist" }).click();
+		const dialog = page.getByRole("dialog", { name: "Add to playlist" });
+		await expect(dialog.getByRole("searchbox", { name: "Filter your playlists" })).toBeFocused();
+		await page.keyboard.type("focus");
+		await expect(dialog.getByRole("list", { name: "Your playlists" }).getByRole("button")).toHaveCount(1);
+	});
+
 	test("the filter spans the dialog, and the list fades at the edge where more playlists are", async ({ page }) => {
 		await seedDemo(page, { motion: "reduced" });
 		await page.goto("/now-playing");

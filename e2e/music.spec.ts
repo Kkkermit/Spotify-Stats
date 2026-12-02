@@ -114,6 +114,35 @@ test("on a phone a section's button goes under its title instead of squeezing it
 	expect(t.height).toBeLessThanOrEqual(36);
 	expect(a.y).toBeGreaterThanOrEqual(t.y + t.height);
 	expect(Math.abs(a.x - t.x)).toBeLessThanOrEqual(1);
+
+	// A short title with no description keeps its "See all" beside it.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	await expect(page.getByRole("list", { name: "Top artists this month" })).toBeVisible();
+	const shelfTitle = page.getByRole("heading", { name: "Top artists this month" });
+	// Both measured at once: the page above is still settling as the Overview loads.
+	const beside = await shelfTitle.evaluate((h) => {
+		const link = Array.from(h.closest("section")!.querySelectorAll("a")).find(
+			(a) => a.textContent?.trim() === "See all",
+		)!;
+		const [t, a] = [h.getBoundingClientRect(), link.getBoundingClientRect()];
+		return { sameRow: a.top < t.bottom, after: a.left > t.right };
+	});
+	expect(beside).toEqual({ sameRow: true, after: true });
+});
+
+test("a sideways row of cards starts at the page's edge and stays put as it loads", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await enterDemo(page, "/");
+	const shelf = page.getByRole("list", { name: "Top artists this month" });
+	const heading = page.getByRole("heading", { name: "Top artists this month" });
+	await shelf.scrollIntoViewIfNeeded();
+	await expect(shelf.getByRole("link").first()).toBeVisible();
+	await page.waitForTimeout(500);
+	// The first card lines up with the heading above it, as the page's gutter has it.
+	const [first, title] = [(await shelf.getByRole("listitem").first().boundingBox())!, (await heading.boundingBox())!];
+	expect(Math.abs(first.x - title.x)).toBeLessThanOrEqual(12);
+	expect(await shelf.evaluate((el) => el.scrollLeft)).toBe(0);
 });
 
 test("a slider with nothing to control looks disabled, like the buttons beside it", async ({ page }) => {
@@ -229,4 +258,79 @@ test("on a phone the Overview's Now Playing card centres the song under its cent
 		return { cover: c.x + c.width / 2, line: (name.left + heart.right) / 2 };
 	});
 	expect(Math.abs(centres.line - centres.cover)).toBeLessThanOrEqual(4);
+});
+
+test("the playing song's number takes the accent colour, as its title does", async ({ page }) => {
+	// The fake player has the playlist's first song loaded (paused), so it shows its number.
+	await mockSpotify(page);
+	await page.goto("/playlist/playlist0");
+	const rows = page.getByRole("table").getByRole("row");
+	await expect(rows.first()).toBeVisible();
+	const colours = (row: number) =>
+		rows.nth(row).evaluate((el) => {
+			const [numberCell, titleCell] = el.querySelectorAll('[role="cell"]');
+			return {
+				number: getComputedStyle(numberCell.querySelector("span")!).color,
+				title: getComputedStyle(titleCell.querySelector("p")!).color,
+			};
+		});
+	const playing = await colours(0);
+	const other = await colours(1);
+	expect(playing.number).toBe(playing.title);
+	expect(playing.number).not.toBe(other.number);
+});
+
+test("covers keep the rounding they're given, and the sheen over them follows it", async ({ page }) => {
+	await seedDemo(page, { motion: "reduced" });
+	const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+
+	// Now Playing: a 2xl cover in a 2xl leaning frame, the sheen on top rounded the same.
+	await page.goto("/now-playing");
+	const cover = page.locator("#main").getByRole("img", { name: /cover$/ });
+	await expect(cover).toBeVisible();
+	const now = await cover.evaluate((img) => {
+		const r = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+		return { cover: r(img), sheen: r(img.parentElement!.querySelector("span[aria-hidden]")!) };
+	});
+	expect(now.cover).toBe(16);
+	expect(now.sheen).toBe(now.cover);
+
+	// The Lyrics header's small cover: rounded-lg, not the default for its size.
+	await page.goto("/lyrics");
+	const art = page.locator("#main header img").first();
+	await expect(art).toBeVisible();
+	expect(await art.evaluate(radius)).toBe(8);
+
+	// Search's playlist chips: round pictures in round chips.
+	await page.goto("/search?q=drive");
+	const chip = page.getByRole("region", { name: "In your library" }).getByRole("link", { name: "Late Night Drive" });
+	await expect(chip).toBeVisible();
+	const round = await chip.evaluate((link) => {
+		const img = link.querySelector("img")!;
+		return {
+			radius: parseFloat(getComputedStyle(img).borderTopLeftRadius),
+			half: img.getBoundingClientRect().width / 2,
+		};
+	});
+	expect(round.radius).toBeGreaterThanOrEqual(round.half);
+});
+
+test("the player bar's volume slider is its own width, not the rest of the row", async ({ page }) => {
+	await enterDemo(page, "/");
+	const volume = page.getByRole("region", { name: "Player" }).getByRole("slider", { name: "Volume" });
+	await expect(volume).toBeVisible();
+	expect((await volume.boundingBox())!.width).toBe(96);
+});
+
+test("the player bar's song name is a 24 px target, clear of the artist under it (WCAG 2.5.8)", async ({ page }) => {
+	await enterDemo(page, "/");
+	const player = page.getByRole("region", { name: "Player" });
+	const name = player.getByRole("link", { name: "Cherry Cola" });
+	const artist = player.getByRole("link", { name: "The Static Atlas" });
+	await expect(artist).toBeVisible();
+	const [n, a] = [(await name.boundingBox())!, (await artist.boundingBox())!];
+	expect(n.height).toBeGreaterThanOrEqual(24);
+	expect(n.width).toBeGreaterThanOrEqual(24);
+	// The artist link is smaller than 24 px: a 24 px circle on its centre must not reach the name.
+	expect(a.y + a.height / 2 - 12).toBeGreaterThanOrEqual(n.y + n.height);
 });

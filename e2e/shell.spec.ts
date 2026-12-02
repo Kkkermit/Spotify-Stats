@@ -217,3 +217,27 @@ test.describe("dialogs", () => {
 		expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 	});
 });
+
+test.describe("right-click menu", () => {
+	test("it stays on a short screen, and opens over a dialog", async ({ page }) => {
+		await page.setViewportSize({ width: 844, height: 390 });
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+		await page.mouse.click(600, 385, { button: "right" });
+		const menu = page.getByRole("menu", { name: "Menu" });
+		await expect(menu).toBeVisible();
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		await page.keyboard.press("Escape");
+
+		await page.locator("body").press("?");
+		const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+		await expect(dialog).toBeVisible();
+		await dialog.getByText("Play / pause").click({ button: "right" });
+		await expect(menu).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Back" })).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toBeHidden();
+		await expect(dialog).toBeVisible();
+	});
+});

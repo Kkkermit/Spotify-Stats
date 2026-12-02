@@ -59,7 +59,11 @@ function Controls({ idle, className, children }: { idle: boolean; className?: st
 const VIEW_KEYS: Record<string, ImmersiveView> = { c: "cover", l: "lyrics", b: "both" };
 const LABELS: Record<ImmersiveView, string> = { cover: "Full-screen player", lyrics: "Full-screen lyrics", both: "Full-screen player and lyrics" };
 
-/** Song title, artists and album, sized for across the room. */
+/**
+ * Song title, artists and album, sized for across the room. Under the cover (phones, and the Both
+ * view) it sits in the cover's shadow, which is lighter on a light scheme: at full strength it took
+ * the status line there under 4.5:1.
+ */
 function TrackTitle({ track, playing, compact }: { track: Track; playing: boolean; compact?: boolean }) {
 	const artists = track.artists.map((a) => a.name).join(", ");
 	return (
@@ -222,7 +226,7 @@ export default function Immersive() {
 							size={640}
 							priority
 							alt={`${track.album.name} cover`}
-							className="aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)]"
+							className="aspect-square w-[min(72vw,44vh)] animate-pop rounded-2xl shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:w-[min(40vw,64vh)] [[data-scheme=light]_&]:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.35)]"
 						/>
 					</TiltCover>
 					<div className="min-w-0 text-center md:text-left">
@@ -247,7 +251,7 @@ export default function Immersive() {
 								size={640}
 								priority
 								alt={`${track.album.name} cover`}
-								className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)]"
+								className="aspect-square w-16 shrink-0 animate-pop rounded-xl shadow-card md:w-[min(30vw,44vh)] md:rounded-2xl md:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.7)] md:[[data-scheme=light]_&]:shadow-[0_32px_90px_-24px_rgb(0_0_0/0.35)]"
 							/>
 						</TiltCover>
 						<div className="min-w-0 md:mt-8 md:w-[min(30vw,44vh)] md:min-w-72">

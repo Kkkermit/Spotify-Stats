@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
+import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { contrastBehind } from "./pixels";
 
 /**
  * Lyrics against a fake LRCLIB and a fake Spotify player. The player starts paused at 0:30,
@@ -250,6 +251,52 @@ test.describe("lyrics", () => {
 		await mockSpotify(page, { empty: true });
 		await page.goto("/lyrics");
 		await expect(page.getByRole("heading", { name: "Nothing is playing" })).toBeVisible();
+		// The heading says "Lyrics"; no "LYRICS" above it says it again.
+		await expect(page.locator("#main header").getByText("Lyrics", { exact: true })).toHaveCount(1);
+	});
+
+	test("on a small phone a lyrics note taller than the space scrolls, its button in reach", async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await mockSpotify(page, { lyrics: "line", settings: { lyrics: false } });
+		await page.goto("/lyrics");
+		const turnOn = page.getByRole("button", { name: "Turn on lyrics" });
+		await expect(page.getByRole("heading", { name: "Lyrics are turned off" })).toBeVisible();
+		// Taller than the space left on a 320 × 568 screen: the note scrolls (by wheel or finger, not
+		// only by script) rather than being cut off with its button.
+		await page.getByRole("heading", { name: "Lyrics are turned off" }).hover();
+		await page.mouse.wheel(0, 600);
+		await expect(turnOn).toBeInViewport({ ratio: 1 });
+		await turnOn.click();
+		await expect(activeLine(page)).toHaveText("Sing it from the top");
+	});
+
+	test("on a phone a lyrics note sits in the middle of the space, as Nothing is playing does", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await mockSpotify(page, { lyrics: "instrumental" });
+		await page.goto("/lyrics");
+		const heading = page.getByRole("heading", { name: "Instrumental" });
+		await expect(heading).toBeVisible();
+		const [note, area] = await Promise.all([
+			heading.boundingBox(),
+			page.evaluate(() => {
+				const header = document.querySelector("#main header")!.getBoundingClientRect();
+				const main = document.getElementById("main")!.getBoundingClientRect();
+				return { top: header.bottom, bottom: main.bottom };
+			}),
+		]);
+		const middle = (area.top + area.bottom) / 2;
+		expect(Math.abs(note!.y + note!.height / 2 - middle)).toBeLessThan(80);
+	});
+
+	test("the Lyrics page's small text keeps its contrast over the blurred cover", async ({ page }) => {
+		await seedDemo(page, { motion: "reduced" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toBeVisible();
+		await expect.poll(() => page.getByTestId("lyrics-backdrop").evaluate((img) => (img as HTMLImageElement).complete)).toBe(true);
+		await page.waitForTimeout(300);
+		const header = page.locator("#main header");
+		expect(await contrastBehind(page, header.getByText("Lyrics", { exact: true }))).toBeGreaterThanOrEqual(4.5);
+		expect(await contrastBehind(page, header.locator("p").last())).toBeGreaterThanOrEqual(4.5);
 	});
 
 	test("hostile lyrics are shown as plain text", async ({ page }) => {

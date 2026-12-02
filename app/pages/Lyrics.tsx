@@ -62,7 +62,10 @@ export default function Lyrics() {
 			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10">
 				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14" /> : null}
 				<div className="min-w-0 flex-[1_1_14rem]">
-					<p className="eyebrow">Lyrics</p>
+					{/* Over the song's name; with nothing playing the heading itself says "Lyrics". */}
+					{/* Muted, not the eyebrow's subtle grey: it sits on the blurred cover, which a bright
+					    one lightens until subtle text falls under 4.5:1. */}
+					{track ? <p className="eyebrow text-muted">Lyrics</p> : null}
 					<h1 tabIndex={-1} data-page-heading className="truncate text-lg font-extrabold tracking-tight outline-none sm:text-xl">
 						{track?.name ?? "Lyrics"}
 					</h1>
@@ -83,7 +86,9 @@ export default function Lyrics() {
 				</div>
 			</header>
 
-			<div className="relative min-h-0 flex-1">
+			{/* Lyrics scroll inside themselves; a message taller than a short phone's space (lyrics
+			    turned off, with its note and button) scrolls here instead of being cut off. */}
+			<div className="relative min-h-0 flex-1 overflow-y-auto">
 				{!loaded ? (
 					<LyricsSkeleton variant="full" />
 				) : !track ? (

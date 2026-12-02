@@ -249,7 +249,8 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
   at a time with size caps (zip-bomb safe), type-checked field by field, de-duplicated against
-  existing plays (an exported play replaces the recorded one).
+  existing plays (an exported play replaces the recorded one, and an extended-history play the
+  same play from Account data, whichever was imported first; one import reads extended files first).
 - **Sync** (`history/sync.ts`): Spotify only shares the last 50 plays, so `AppShell` saves
   "recently played" on start-up, when the window becomes visible, every 10 minutes (also hidden or
   in the tray) and 45 s after each song change.

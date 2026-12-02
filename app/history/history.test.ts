@@ -168,6 +168,39 @@ describe("export parsing", () => {
 		expect(ds.tracks[0].u).toBe("spotify:track:SongA00000000000000000");
 	});
 
+	it("keeps the extended history's details when Account data was imported first", () => {
+		// Account data arrives within days, the extended history weeks later: the usual order.
+		const b = new DatasetBuilder(emptyDataset("me"));
+		const account = ingestRecords("StreamingHistory_music_0.json", [
+			{ endTime: "2024-01-01 10:00", artistName: "Band", trackName: "Song A", msPlayed: 200_000 },
+			{ endTime: "2024-01-02 09:00", artistName: "Band", trackName: "Song B", msPlayed: 15_000 },
+		], b);
+		for (const source of importSources([account], 1)) b.addSource(source);
+		const first = b.finish();
+		const later = new DatasetBuilder(first);
+		const extendedResult = ingestRecords("Streaming_History_Audio_2024.json", [
+			extended("2024-01-01T10:00:41Z", "Song A", "Band", 200_000, { shuffle: true }),
+			extended("2024-01-02T09:00:05Z", "Song B", "Band", 15_000, { reason_end: "fwdbtn", conn_country: "DE" }),
+			extended("2024-01-03T09:00:05Z", "Song C", "Band", 180_000),
+		], later);
+		expect(extendedResult).toMatchObject({ added: 1, upgraded: 2, duplicates: 2 });
+		for (const source of importSources([extendedResult], 2)) later.addSource(source);
+		const ds = later.finish();
+		expect(ds.ts.length).toBe(3);
+		// Each play now has its device, country, shuffle and skip, and each song its album.
+		expect([...ds.platform].map((i) => ds.platforms[i])).toEqual(["Windows", "Windows", "Windows"]);
+		expect(ds.countries[ds.country[1]]).toBe("DE");
+		expect(ds.flags[0] & FLAG.shuffle).toBeTruthy();
+		expect(ds.flags[1] & FLAG.skipped).toBeTruthy();
+		expect(ds.tracks.map((t) => ds.albums[t.al])).toEqual(["Band LP", "Band LP", "Band LP"]);
+		// Every play is counted once, under the source that now provides it.
+		expect(sourceSummary(ds.sources).map((s) => [s.kind, s.plays])).toEqual([["account", 0], ["extended", 3]]);
+		// Account data again changes nothing.
+		const again = new DatasetBuilder(ds);
+		expect(ingestRecords("StreamingHistory_music_0.json", [{ endTime: "2024-01-01 10:00", artistName: "Band", trackName: "Song A", msPlayed: 200_000 }], again)).toMatchObject({ added: 0, duplicates: 1 });
+		expect(again.finish().platform[0]).toBe(ds.platform[0]);
+	});
+
 	it("streams files out of a zip one entry at a time", () => {
 		const zip = zipSync({
 			"Spotify Extended Streaming History/Streaming_History_Audio_2024.json": strToU8(JSON.stringify([extended("2024-01-01T10:00:00Z", "A", "B", 1000)])),

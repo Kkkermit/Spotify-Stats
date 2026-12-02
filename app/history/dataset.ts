@@ -154,6 +154,9 @@ const minuteOf = (ts: number) => Math.floor(ts / 60_000);
  *   within the same minute, so genuine repeat plays are kept.
  * - An exported play that matches a synced one replaces it: exports have the real listening
  *   time, skips and device.
+ * - Likewise an extended-history play replaces the same play from Account data, which only
+ *   knows the song and the minute. Account data usually arrives weeks before the extended
+ *   history, so it is often imported first.
  */
 export class DatasetBuilder {
 	private trackIndex = new Map<string, number>();
@@ -161,8 +164,8 @@ export class DatasetBuilder {
 	private albumIndex = new Map<string, number>();
 	private platformIndex = new Map<string, number>();
 	private countryIndex = new Map<string, number>();
-	/** Keys of exported (accurate) plays. */
-	private exported = new Set<number>();
+	/** Keys of exported (accurate) plays -> reference (base index >= 0, added index as -(i+1)). */
+	private exported = new Map<number, number>();
 	/** Keys of synced (estimated) plays -> reference (base index >= 0, added index as -(i+1)). */
 	private estimated = new Map<number, number>();
 	private droppedBase = new Set<number>();
@@ -213,7 +216,7 @@ export class DatasetBuilder {
 		for (let i = from; i < base.ts.length; i++) {
 			const k = key(base.track[i], minuteOf(base.ts[i]));
 			if (base.flags[i] & FLAG.estimated) this.estimated.set(k, i);
-			else this.exported.add(k);
+			else this.exported.set(k, i);
 		}
 	}
 
@@ -253,8 +256,13 @@ export class DatasetBuilder {
 				u: uri,
 			});
 			this.trackIndex.set(k, idx);
-		} else if (uri && !this.ds.tracks[idx].u) {
-			this.ds.tracks[idx].u = uri;
+		} else {
+			const known = this.ds.tracks[idx];
+			if (uri && !known.u) known.u = uri;
+			// Account data has no albums: a later export (or a synced play) that names it fills it in.
+			if (album && norm(album) !== norm(UNKNOWN_ALBUM) && this.ds.albums[known.al] === UNKNOWN_ALBUM) {
+				known.al = this.intern(this.albumIndex, this.ds.albums, album);
+			}
 		}
 		const meta = this.ds.tracks[idx];
 		if (image && meta.i !== image) meta.i = image;
@@ -291,20 +299,32 @@ export class DatasetBuilder {
 				}
 			}
 		} else {
+			// A device is what an extended-history play has and an Account data play lacks.
+			const detailed = Boolean(p.platform);
 			for (let d = -1; d <= 1; d++) {
-				if (this.exported.has(key(t, minute + d))) {
+				const ref = this.exported.get(key(t, minute + d));
+				if (ref !== undefined && (!detailed || this.isDetailed(ref))) {
 					this.duplicates++;
 					return false;
 				}
+			}
+			// Any match left is the same play from Account data: this copy has the rest, so it replaces it.
+			for (let d = -1; d <= 1 && detailed; d++) {
+				const k = key(t, minute + d);
+				const ref = this.exported.get(k);
+				if (ref === undefined) continue;
+				this.exported.delete(k);
+				this.drop(ref);
+				const account = this.ds.sources.find((x) => x.kind === "account" && x.plays > 0);
+				if (account && ref >= 0) account.plays -= 1;
+				break;
 			}
 			for (let d = -window; d <= window; d++) {
 				const k = key(t, minute + d);
 				const ref = this.estimated.get(k);
 				if (ref === undefined) continue;
 				this.estimated.delete(k);
-				if (ref >= 0) this.droppedBase.add(ref);
-				else this.droppedAdded.add(-ref - 1);
-				this.replaced++;
+				this.drop(ref);
 				const api = this.ds.sources.find((x) => x.kind === "api");
 				if (api && ref >= 0) api.plays = Math.max(0, api.plays - 1);
 				break;
@@ -319,9 +339,21 @@ export class DatasetBuilder {
 		this.platform.push(this.internSmall(this.platformIndex, this.ds.platforms, p.platform ? clip(String(p.platform)) : null));
 		this.country.push(this.internSmall(this.countryIndex, this.ds.countries, p.country ? clip(String(p.country)) : null));
 		if (isEstimated) this.estimated.set(key(t, minute), -index - 1);
-		else this.exported.add(key(t, minute));
+		else this.exported.set(key(t, minute), -index - 1);
 		this.added++;
 		return true;
+	}
+
+	/** Leave out a play this one replaces (a base index >= 0, or an added one as -(i+1)). */
+	private drop(ref: number): void {
+		if (ref >= 0) this.droppedBase.add(ref);
+		else this.droppedAdded.add(-ref - 1);
+		this.replaced++;
+	}
+
+	/** Whether a stored play came with device details (extended history) rather than from Account data. */
+	private isDetailed(ref: number): boolean {
+		return ref >= 0 ? this.base.platform[ref] !== UNKNOWN : this.platform[-ref - 1] !== UNKNOWN;
 	}
 
 	/**

@@ -242,7 +242,9 @@ different one there asks first, then signs you out, because your sign-in belongs
   Rank songs, artists or albums by most or fewest streams or minutes, first or last listened, or name.
 - **Details:** select any song, artist or album for streams, time, rank, first and last listen and more.
 - **Insights:** lifetime stats from your Spotify data export, a listening heatmap and calendar, and
-  podcasts and audiobooks per show. Import the export on the **Import history** page.
+  podcasts and audiobooks per show. Import the export on the **Import history** page. You can
+  import Account data now and the extended streaming history when it arrives: plays in both are
+  counted once and keep the extended history's details (album, device, skips).
 - **Lyrics:** press <kbd>L</kbd>. Click a line to jump there. If a song's lyrics run early or
   late, nudge them with **−** / **+** next to the lyrics: that's saved for that song only. The
   default for every song is in **Settings → Lyrics → Default timing**.

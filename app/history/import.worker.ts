@@ -63,6 +63,10 @@ async function collectJobs(files: File[]): Promise<{ jobs: Job[]; tooBig: FileRe
 			jobs.push({ name: file.name.split("/").pop() ?? file.name, load: () => file.text() });
 		}
 	}
+	// Extended history first, Account data ("StreamingHistory…") after: a play in both is then kept
+	// with the extended history's details, and Account data's copy counts as already there.
+	const isAccountData = (job: Job) => (/^StreamingHistory/i.test(job.name) ? 1 : 0);
+	jobs.sort((a, b) => isAccountData(a) - isAccountData(b));
 	return { jobs, tooBig };
 }
 

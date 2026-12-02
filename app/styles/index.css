@@ -284,9 +284,10 @@
 }
 
 /*
- * Transparency: settings/apply.ts writes --bg-alpha / --surface-alpha (0..1). The ambient
- * backdrop (album art glow on the web, the Windows 11 Mica/Acrylic desktop in the desktop app)
- * shows through the canvas. Surfaces stay more opaque than the canvas so text keeps its contrast.
+ * Transparency: settings/apply.ts writes --bg-alpha / --surface-alpha (0..1). What's behind shows
+ * through the canvas: the album-colour tint while a song plays (AlbumBackdrop), and in the desktop
+ * app the desktop itself (Mica/Acrylic on Windows 11). Surfaces stay more opaque than the canvas so
+ * text keeps its contrast.
  */
 :root {
 	--bg-alpha: 1;

@@ -133,6 +133,7 @@ export function emptyDataset(owner: string): Dataset {
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
+const UNKNOWN_ALBUM_KEY = norm(UNKNOWN_ALBUM);
 
 /** Longest name kept for a track/artist/album (guards against hostile or corrupt imports). */
 const MAX_NAME = 300;
@@ -265,7 +266,7 @@ export class DatasetBuilder {
 			const known = this.ds.tracks[idx];
 			if (uri && !known.u) known.u = uri;
 			// Account data has no albums: a later export (or a synced play) that names it fills it in.
-			if (album && norm(album) !== norm(UNKNOWN_ALBUM) && this.ds.albums[known.al] === UNKNOWN_ALBUM) {
+			if (this.ds.albums[known.al] === UNKNOWN_ALBUM && album && norm(album) !== UNKNOWN_ALBUM_KEY) {
 				known.al = this.intern(this.albumIndex, this.ds.albums, album);
 			}
 		}
@@ -306,23 +307,24 @@ export class DatasetBuilder {
 		} else {
 			// A device is what an extended-history play has and an Account data play lacks.
 			const detailed = Boolean(p.platform);
+			let lessDetailed: number | undefined;
 			for (let d = -1; d <= 1; d++) {
-				const ref = this.exported.get(key(t, minute + d));
-				if (ref !== undefined && (!detailed || this.isDetailed(ref))) {
-					this.duplicates++;
-					return false;
-				}
-			}
-			// Any match left is the same play from Account data: this copy has the rest, so it replaces it.
-			for (let d = -1; d <= 1 && detailed; d++) {
 				const k = key(t, minute + d);
 				const ref = this.exported.get(k);
 				if (ref === undefined) continue;
-				this.exported.delete(k);
+				if (!detailed || this.isDetailed(ref)) {
+					this.duplicates++;
+					return false;
+				}
+				lessDetailed ??= k;
+			}
+			// The only match is the same play from Account data: this copy has the rest, so it replaces it.
+			if (lessDetailed !== undefined) {
+				const ref = this.exported.get(lessDetailed) as number;
+				this.exported.delete(lessDetailed);
 				this.drop(ref);
 				const account = this.ds.sources.find((x) => x.kind === "account" && x.plays > 0);
 				if (account && ref >= 0) account.plays -= 1;
-				break;
 			}
 			for (let d = -window; d <= window; d++) {
 				const k = key(t, minute + d);

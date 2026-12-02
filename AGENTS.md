@@ -420,7 +420,7 @@ start-up.
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
 | `oauth_cancel`          | Stop a pending listener                                     |                                                     |
-| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 characters                           |
+| `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
 | `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |

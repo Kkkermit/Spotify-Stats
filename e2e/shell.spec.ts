@@ -308,3 +308,32 @@ test.describe("signing in", () => {
 		await expect(waiting.getByRole("button", { name: "Wrong Client ID?" })).toBeFocused();
 	});
 });
+
+test.describe("desktop title bar", () => {
+	test("its focus rings show inside the window, and Close turns red under the pointer", async ({ page }) => {
+		await fakeDesktop(page);
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+		for (const name of ["Minimise", "Maximise", "Close"]) {
+			const button = page.getByRole("button", { name, exact: true });
+			await button.focus();
+			await page.keyboard.press("Shift+Tab");
+			await page.keyboard.press("Tab");
+			await expect(button).toBeFocused();
+			// The ring's outer edge, from the button's box, its offset and its width.
+			const ring = await button.evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				const cs = getComputedStyle(el);
+				const out = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+				return { top: r.top - out, right: r.right + out, style: cs.outlineStyle };
+			});
+			expect(ring.style).toBe("solid");
+			expect(ring.top).toBeGreaterThanOrEqual(0);
+			expect(ring.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+		}
+		const close = page.getByRole("button", { name: "Close", exact: true });
+		await close.hover();
+		await expect.poll(async () => (await background(close)).slice(0, 3)).toEqual([196, 43, 28]);
+	});
+});

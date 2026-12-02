@@ -56,6 +56,8 @@
 	--color-tip-line: var(--tip-line);
 	--color-tip-key: var(--tip-key);
 	--color-tip-key-line: var(--tip-key-line);
+	--color-close: var(--caption-close);
+	--color-close-ink: var(--caption-close-ink);
 
 	--radius-card: 1rem;
 
@@ -259,6 +261,13 @@
 	--tip-line: #ffffff;
 	--tip-key: #000000;
 	--tip-key-line: #ffffff;
+}
+
+/* The desktop title bar's Close button turns Windows' caption red under the pointer or keyboard
+   focus, in every theme, as every Windows app's does (white on it: 5.6:1). */
+:root {
+	--caption-close: #c42b1c;
+	--caption-close-ink: #ffffff;
 }
 
 /* Accent: the logo's green, for the very first paint. The accent the user picks (a preset or any

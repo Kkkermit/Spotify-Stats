@@ -173,8 +173,8 @@ export default function Immersive() {
 			{seeThrough || waiting ? null : (
 				<div aria-hidden className="absolute inset-0 -z-10 animate-fade-in">
 					<AlbumWaves colors={colors} motion={motion} gloss={scheme === "light" ? 0.12 : 0.26} />
-					{/* A light veil keeps text readable over the brightest parts of the waves. */}
-					<div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.32), rgb(var(--scrim) / 0.12))" }} />
+					{/* A veil keeps text readable over the brightest crests of the waves (see .immersive-veil). */}
+					<div className="immersive-veil absolute inset-0" />
 				</div>
 			)}
 

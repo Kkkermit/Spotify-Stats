@@ -314,7 +314,11 @@ reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop
 colours behind the app (full screen, always, or never; never in High contrast). See-through, it
 is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
-neutral without them (the tint fades in and out). A see-through window is the same glass
+neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit
+crests are far brighter than the canvas, so it keeps its contrast through veils measured in pixels
+(`backgrounds.spec.ts`): the canvas keeps 45 % over the backdrop, the full-screen player has
+`.immersive-veil`, and subtle text takes the muted colour on both (`index.css`); a new view on the
+waves needs the same. A see-through window is the same glass
 everywhere: the backdrop stays under the immersive player, which then draws no background of its
 own; the Lyrics page drops its blurred artwork and shade; pages outside the app shell (landing,
 set-up, callback) use the body as their glass (`index.css`). `fullscreen.ts` handles window
@@ -646,7 +650,9 @@ modules that need context are welcome.
     performance mode, links under them still working, no sideways scroll.
   - `backgrounds.spec.ts`: a see-through window is the same glass everywhere (pages outside the
     shell, the Lyrics page, the full-screen player, measured in pixels: neutral with nothing
-    playing, never the stand-in greens), and performance mode's missing glow, bars and blur.
+    playing, never the stand-in greens), text contrast over the album waves measured against the
+    real pixels behind it (axe can't see a canvas), and performance mode's missing glow, bars and
+    blur.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.

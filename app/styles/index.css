@@ -709,10 +709,16 @@
 /*
  * Album-colour background (AlbumBackdrop). Opaque: the canvas thins out and panels let a little
  * colour through. Transparent: the waves are the see-through background, so the canvas steps aside.
+ *
+ * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas:
+ * the canvas keeps 45 % (measured: muted text stays 4.5:1 over the brightest crests, in every
+ * theme), and subtle text takes the muted colour, since no veil that still shows the colours could
+ * keep it 4.5:1. Panels over the waves get both for free.
  */
 [data-backdrop="album"]:not([data-transparent="true"]) {
-	--bg-alpha: 0.16 !important;
+	--bg-alpha: 0.45 !important;
 	--surface-alpha: 0.8 !important;
+	--text-subtle: var(--text-muted);
 }
 [data-backdrop="album"][data-transparent="true"] {
 	--bg-alpha: 0 !important;
@@ -734,6 +740,22 @@ html:has(#main) {
 }
 [data-legibility="boost"][data-scheme="light"] :is(#main, .chrome, [data-shell], .immersive) {
 	text-shadow: 0 0 3px rgb(255 255 255 / 0.85);
+}
+
+/*
+ * The full-screen player's text sits on its waves, whose lit crests are far brighter than the
+ * theme's canvas: the veil is strong enough (measured over the crests) for muted text at 4.5:1 and
+ * the dim lyric lines at 3:1 (large text), lighter where the light theme's pale waves need less,
+ * and subtle text takes the muted colour, which no veil that still shows the colours could spare.
+ */
+.immersive-veil {
+	background: radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.66), rgb(var(--scrim) / 0.56));
+}
+[data-scheme="light"] .immersive-veil {
+	background: radial-gradient(120% 90% at 65% 50%, rgb(var(--scrim) / 0.46), rgb(var(--scrim) / 0.3));
+}
+.immersive {
+	--text-subtle: var(--text-muted);
 }
 
 .immersive .lyrics ol {

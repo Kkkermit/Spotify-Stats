@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
 import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
 
@@ -53,6 +53,94 @@ async function colourAt(page: Page, x: number, y: number): Promise<[number, numb
 		await blank.close();
 	}
 }
+
+/**
+ * The contrast of `text` against the real pixels behind it (the text hidden for the screenshot):
+ * the 10th percentile over its box, so the brightest crests of the waves count, not the average.
+ */
+async function contrastBehind(page: Page, text: Locator): Promise<number> {
+	await expect(text).toBeVisible();
+	const { colour, box } = await text.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		return { colour: getComputedStyle(el).color, box: { x: r.left, y: r.top, width: r.width, height: r.height } };
+	});
+	const hide = await page.addStyleTag({ content: "* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }" });
+	const png = await page.screenshot({ clip: box });
+	await hide.evaluate((el) => (el as HTMLStyleElement).remove());
+	const blank = await page.context().newPage();
+	try {
+		return await blank.evaluate(
+			async ([b64, css]) => {
+				const probe = document.createElement("span");
+				probe.style.color = css;
+				document.body.append(probe);
+				const m = /(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)(?:\s*[,/]\s*([\d.]+))?/.exec(getComputedStyle(probe).color)!;
+				const srgb = getComputedStyle(probe).color.startsWith("color(");
+				const fg = [1, 2, 3].map((i) => Number(m[i]) * (srgb ? 255 : 1));
+				const alpha = m[4] === undefined ? 1 : Number(m[4]);
+				const img = new Image();
+				img.src = `data:image/png;base64,${b64}`;
+				await img.decode();
+				const canvas = document.createElement("canvas");
+				canvas.width = img.width;
+				canvas.height = img.height;
+				const ctx = canvas.getContext("2d")!;
+				ctx.drawImage(img, 0, 0);
+				const d = ctx.getImageData(0, 0, img.width, img.height).data;
+				const lin = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+				const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+				const ratios: number[] = [];
+				for (let i = 0; i < d.length; i += 16) {
+					const bg = [d[i], d[i + 1], d[i + 2]];
+					const text = fg.map((v, k) => v * alpha + bg[k] * (1 - alpha));
+					const [hi, lo] = [lum(text), lum(bg)].sort((a, b) => b - a);
+					ratios.push((hi + 0.05) / (lo + 0.05));
+				}
+				ratios.sort((a, b) => a - b);
+				return ratios[Math.floor(ratios.length / 10)];
+			},
+			[png.toString("base64"), colour] as const,
+		);
+	} finally {
+		await blank.close();
+	}
+}
+
+test.describe("text over the album colours", () => {
+	for (const theme of ["midnight", "light"] as const) {
+		test(`${theme}: page text over the Always background keeps its contrast`, async ({ page }) => {
+			await seedDemo(page, { theme, motion: "reduced", albumBackground: "always" });
+			await page.goto("/");
+			await expect(backdrop(page).locator("[data-renderer]")).toBeVisible();
+			await page.waitForTimeout(600);
+			// The date above the greeting (subtle text) and the greeting's name (muted).
+			const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
+			expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
+			await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+			const description = page.locator("#main").getByText("Changes apply instantly and are saved on this device.");
+			expect(await contrastBehind(page, description)).toBeGreaterThanOrEqual(4.5);
+		});
+
+		test(`${theme}: the full-screen player's text keeps its contrast over its waves`, async ({ page }) => {
+			await seedDemo(page, { theme, motion: "reduced" });
+			await page.goto("/");
+			await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+			await page.locator("body").press("f");
+			const dialog = page.getByRole("dialog", { name: "Full-screen player" });
+			await expect(dialog.locator("[data-renderer]")).toBeVisible();
+			await page.waitForTimeout(600);
+			// The album and year (subtle text) and the artists (muted).
+			expect(await contrastBehind(page, dialog.getByText(/ · \d{4}$/))).toBeGreaterThanOrEqual(4.5);
+			expect(await contrastBehind(page, dialog.getByRole("heading", { level: 2 }).locator("xpath=following-sibling::p[1]"))).toBeGreaterThanOrEqual(4.5);
+			// Lyric lines not being sung are dim, but stay 3:1 (large text).
+			await page.keyboard.press("l");
+			const lyrics = page.getByRole("dialog", { name: "Full-screen lyrics" });
+			const upcoming = lyrics.locator('.lyric-line[data-status="future"]').first();
+			await page.mouse.move(300, 300);
+			expect(await contrastBehind(page, upcoming)).toBeGreaterThanOrEqual(3);
+		});
+	}
+});
 
 test.describe("see-through window", () => {
 	test("pages outside the app (landing, set-up) are glass at the chosen transparency, not bare [all sizes]", async ({ page }) => {

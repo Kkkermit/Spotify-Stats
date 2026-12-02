@@ -417,7 +417,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 			return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" } });
 		}
 
-		// Instant playlists
+		// New playlists, and songs added to playlists
 		if (method === "POST" && path === "/me/playlists") {
 			if (s.noPlaylistScope) return json(route, { error: { status: 403, message: "Insufficient client scope" } }, 403);
 			const body = req.postDataJSON();

@@ -63,9 +63,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 /// Longest tooltip, in UTF-16 code units.
 const MAX_TOOLTIP: usize = 120;
 
-/// `text` cut to MAX_TOOLTIP UTF-16 code units, between characters. Windows holds a tray tooltip
-/// in 128 of them, ending NUL included: cut by characters instead, a name full of emoji (two
-/// units each) would fill all 128 and lose the NUL, and a pair could be split at the end.
+/// `text` cut to MAX_TOOLTIP UTF-16 code units, between characters (never half a surrogate pair).
+/// Windows holds a tray tooltip in 128 units, ending NUL included, so counting characters isn't
+/// enough: a name full of emoji (two units each) would overflow it.
 fn clip_tooltip(text: &str) -> String {
     let mut units = 0;
     text.chars()

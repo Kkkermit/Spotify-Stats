@@ -50,7 +50,7 @@ export interface SyncStatus {
 	error: string | null;
 }
 
-/** For the "Saved 2 minutes ago · Sync now" line. Reset on every session change. */
+/** For the save status ("New plays saved 2 minutes ago", "Save new plays now"). Reset on every session change. */
 export const useSyncStatus = create<SyncStatus>(() => ({ lastSync: null, lastAdded: 0, syncing: false, error: null }));
 
 export function resetSyncStatus(): void {
@@ -70,7 +70,7 @@ export function syncRecentPlays(owner: string): Promise<number> {
 	const session = historySession();
 	// Asked again while one runs ("Save new plays now" during an automatic sync): its answer is
 	// this one's too, not "nothing new". One still finishing for the previous account doesn't hold
-	// up the new one's: it can only end in StaleSessionError now.
+	// up the new one's: it can only end in StaleSessionError.
 	if (inFlight?.session === session) return inFlight.promise;
 	const promise = runSync(owner, session).finally(() => {
 		if (inFlight?.promise === promise) inFlight = null;

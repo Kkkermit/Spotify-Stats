@@ -52,9 +52,9 @@ export interface FileResult {
 	name: string;
 	kind: ExportKind;
 	added: number;
-	/** Already in the history (including synced plays this file upgraded). */
+	/** Already in the history (including plays this file upgraded). */
 	duplicates: number;
-	/** Synced plays replaced by this file's exact copy of the same listen. */
+	/** Synced or Account data plays replaced by this file's more detailed copy of the same listen. */
 	upgraded: number;
 	podcasts: number;
 	ignored: number;

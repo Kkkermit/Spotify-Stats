@@ -178,7 +178,7 @@ function loadPalette(url: string): Promise<RGB[] | null> {
 }
 
 export interface ArtworkPalette {
-	/** The colours to show, or null when there are none (see useArtworkPalette). */
+	/** The colours to show, or null when there are none (see useArtworkPaletteState). */
 	colors: RGB[] | null;
 	/** A first cover's colours are still being read and there are none to show meanwhile. */
 	waiting: boolean;

@@ -195,8 +195,8 @@ fn serve(
     None
 }
 
-/// Point the running listener, if any, at a new sign-in, with a full five minutes for it (as long
-/// as the UI waits): its port, or None when no listener is still running.
+/// Point the running listener, if any, at a new sign-in (see `Target`): its port, or None when no
+/// listener is still running.
 fn retarget(active: &Option<Listener>, expected_state: &str) -> Option<u16> {
     let listener = active
         .as_ref()

@@ -714,7 +714,8 @@
 
 /*
  * Album-colour background (AlbumBackdrop). Opaque: the canvas thins out and panels let a little
- * colour through. Transparent: the waves are the see-through background, so the canvas steps aside.
+ * colour through. Transparent: the backdrop is the see-through background (the theme's canvas,
+ * tinted with the album's colours), so the app's own canvas steps aside.
  *
  * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas:
  * the canvas keeps 45 % (measured: muted text stays 4.5:1 over the brightest crests, in every

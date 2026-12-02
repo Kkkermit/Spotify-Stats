@@ -3,7 +3,7 @@
  * its features use, so a feature added later (saving playlists, liking songs, adding to
  * playlists) finds older sign-ins without its scope. Every such feature asks the same way: one
  * dialog (components/auth/ConsentDialog.tsx) that explains why and offers to sign in again, which
- * grants every scope Statsify uses today.
+ * grants every scope Statsify uses.
  */
 import { create } from "zustand";
 import { hasScope, useAuth } from "./auth";

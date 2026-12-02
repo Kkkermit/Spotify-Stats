@@ -362,7 +362,7 @@ function libraryWrite(url: URL, save: boolean): void {
 	}
 }
 
-/** Instant playlists: a new private playlist owned by the demo listener, first in the library. */
+/** A new private playlist owned by the demo listener, first in the library. */
 function createDemoPlaylist(b: Raw): Raw {
 	const cat = demoCatalog();
 	const id = `demo${randomString(10, "0123456789abcdefghijklmnopqrstuvwxyz")}`;

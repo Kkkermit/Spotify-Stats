@@ -276,7 +276,7 @@ export class DatasetBuilder {
 		return idx;
 	}
 
-	/** Returns true when the play was stored (new, or an upgrade of a synced play). */
+	/** Returns true when the play was stored (new, or an upgrade of a synced or Account data play). */
 	add(p: RawPlay): boolean {
 		if (typeof p.track !== "string" || !p.track.trim() || !Number.isFinite(p.ts) || p.ts < MIN_TS || p.ts > maxTs()) {
 			this.rejected++;
@@ -398,7 +398,7 @@ export class DatasetBuilder {
 		this.ds.sources.push(source);
 	}
 
-	/** Net plays added (new plays, excluding upgrades of synced plays). */
+	/** Net plays added (new plays, excluding upgrades of plays already stored). */
 	get netAdded(): number {
 		return this.added - this.replaced;
 	}

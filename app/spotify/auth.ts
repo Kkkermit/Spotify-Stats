@@ -13,13 +13,13 @@ import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
 import { codeChallenge, randomString } from "./pkce";
 
-/**
- * Least privilege: only what a feature uses. No email (nothing shows it) and no saved podcast
- * positions (Spotify resumes those itself).
- */
 /** What the browser's own player (Web Playback SDK) needs on top of the other scopes. */
 export const WEB_PLAYER_SCOPES = ["streaming", "user-read-email"];
 
+/**
+ * Least privilege: only what a feature uses. The email scope only where the browser's player
+ * demands it, and no saved podcast positions (Spotify resumes those itself).
+ */
 const SCOPES = [
 	"user-read-private",
 	"user-top-read",

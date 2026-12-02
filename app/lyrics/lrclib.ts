@@ -16,7 +16,7 @@ const API = `${LRCLIB_URL}/api`;
 /** LRCLIB asks apps to identify themselves; this header works from a browser too. */
 const CLIENT = `Statsify ${__APP_VERSION__} (${REPO_URL})`;
 const TIMEOUT_MS = 10_000;
-/** Search returns at most 20 records; a few hundred KB is already generous. */
+/** Largest answer read: search returns at most 20 records, rarely more than a few hundred KB. */
 const MAX_BODY = 2_000_000;
 /** Synced lyrics for a different-length version of a song would be out of time. */
 const SEARCH_DURATION_TOLERANCE_S = 3;

@@ -100,7 +100,7 @@ function useSessionBoundary() {
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
 			resetArtSession();
-			// Its songs are positions in this session's history, which mean other songs in the next one.
+			// The details sheet names songs by their index in this session's history: other songs in the next one.
 			useEntitySheet.getState().close();
 		};
 	}, [status, session]);

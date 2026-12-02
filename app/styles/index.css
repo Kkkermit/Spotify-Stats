@@ -805,13 +805,19 @@ html:has(#main) {
 	backdrop-filter: none !important;
 }
 
+/*
+ * Reduced motion: animations jump to their end, transitions don't run. Transitions get no time at
+ * all rather than a tiny one: transition-property defaults to all, so a tiny duration would give
+ * every element a transition on every property, each change drawing one frame of the old value
+ * (a frame of glass on glass, or a solid window, as the window goes in or out of full screen).
+ */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
 		animation-duration: 1ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 1ms !important;
+		transition-duration: 0s !important;
 		scroll-behavior: auto !important;
 	}
 }
@@ -820,7 +826,7 @@ html:has(#main) {
 [data-motion="reduced"] *::after {
 	animation-duration: 1ms !important;
 	animation-iteration-count: 1 !important;
-	transition-duration: 1ms !important;
+	transition-duration: 0s !important;
 }
 
 @media (forced-colors: active) {

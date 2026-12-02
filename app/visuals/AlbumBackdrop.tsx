@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useMediaQuery } from "../lib/hooks";
 import { resolveTheme } from "../settings/apply";
 import { useSettings } from "../settings/store";
@@ -37,7 +37,9 @@ export function AlbumBackdrop() {
 	// the stand-in greens would come first and then glide into the cover's colours.
 	const waveColors = seeThrough ? kept : waiting ? null : colors;
 
-	useEffect(() => {
+	// Before the paint, with the render that adds or removes the backdrop: a frame of the backdrop
+	// without the attribute would show the app's own canvas over it as well (glass on glass).
+	useLayoutEffect(() => {
 		document.documentElement.dataset.backdrop = active ? "album" : "plain";
 		return () => {
 			document.documentElement.dataset.backdrop = "plain";

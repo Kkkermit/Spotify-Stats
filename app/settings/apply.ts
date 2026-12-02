@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
@@ -76,7 +76,9 @@ export function useApplySettings(): void {
 	const seeThrough = useSeeThrough(s.transparency);
 	const focused = useWindowFocused();
 
-	useEffect(() => {
+	// Before the paint, in the same commit as the views that read the same state (the album
+	// backdrop, the full-screen player): written after it, a frame would show them disagreeing.
+	useLayoutEffect(() => {
 		const root = document.documentElement;
 		root.dataset.theme = theme;
 		root.dataset.scheme = theme === "light" ? "light" : "dark";
@@ -99,7 +101,7 @@ export function useApplySettings(): void {
 	}, [theme, s.accent, seeThrough, s.transparencyLevel, s.blur, s.performance, s.motion, prefersReducedMotion]);
 
 	// Accent: any colour, turned into readable tokens for this theme (see accent.ts).
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const vars = accentTokens(accentColor(s.accent, s.accentColor), theme);
 		for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value);
 		try {

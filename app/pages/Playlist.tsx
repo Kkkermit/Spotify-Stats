@@ -6,7 +6,7 @@ import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, ColumnChart, Meter, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Badge, Select } from "../components/ui/Controls";
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
@@ -192,10 +192,10 @@ function PlaylistView({ id }: { id: string | undefined }) {
 
 			{items.isPending ? (
 				<div>
-					<p role="status" className="mb-3 text-sm text-muted">
+					<p role="status" className="mb-2 px-2 text-sm text-muted">
 						Loading tracks{items.progress.total ? ` · ${formatNumber(items.progress.loaded)} of ${formatNumber(items.progress.total)}` : "…"}
 					</p>
-					<SkeletonRows rows={8} />
+					<TrackListSkeleton rows={8} />
 				</div>
 			) : items.isError ? (
 				<ErrorState error={items.error} onRetry={() => void items.refetch()} />

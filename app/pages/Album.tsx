@@ -2,9 +2,9 @@ import { Disc3, ExternalLink, Play } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
-import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { formatListening, formatReleaseDate } from "../lib/format";
 import { openExternal } from "../lib/platform";
@@ -62,7 +62,7 @@ export default function Album() {
 				) : null}
 			</div>
 			{album.isPending ? (
-				<SkeletonRows rows={8} />
+				<TrackListSkeleton rows={8} showAlbum={false} />
 			) : !al?.tracks.length ? (
 				<EmptyState icon={<Disc3 />} title="No tracks available">
 					Spotify didn't return any tracks for this release. It may not be available in your region.

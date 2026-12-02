@@ -8,11 +8,11 @@ import { ChartFrame } from "../components/charts/ChartFrame";
 import { AreaChart, BarList, StatTile } from "../components/charts/Charts";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
-import { CardGrid, MediaCard } from "../components/media/Cards";
+import { CardGrid, CardGridSkeleton, MediaCard } from "../components/media/Cards";
 import { TrackList } from "../components/media/TrackList";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
-import { EmptyState, ErrorState, Skeleton, SkeletonGrid } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page, Section } from "../components/ui/Layout";
 import { useHistory } from "../history/store";
 import { formatCompact, formatDate, formatListening, formatNumber, pluralize } from "../lib/format";
@@ -155,7 +155,7 @@ export default function Artist() {
 
 			<Section id="albums" title="Albums and singles">
 				{albums.isPending ? (
-					<SkeletonGrid count={6} />
+					<CardGridSkeleton count={6} />
 				) : albums.isError ? (
 					<ErrorState error={albums.error} onRetry={() => void albums.refetch()} />
 				) : !albums.data?.length ? (

@@ -9,7 +9,7 @@ import { ArtistLinks } from "../components/media/TrackRow";
 import { DevicesDialog } from "../components/player/DevicesDialog";
 import { DeviceIcon, ProgressBar, TransportControls, VolumeControl } from "../components/player/PlayerControls";
 import { Button, IconButton } from "../components/ui/Button";
-import { EmptyState, SkeletonRows, Spinner } from "../components/ui/Feedback";
+import { EmptyState, Skeleton, Spinner } from "../components/ui/Feedback";
 import { Page } from "../components/ui/Layout";
 import { useKeyShortcuts } from "../components/ui/tips";
 import { formatDuration } from "../lib/format";
@@ -168,8 +168,18 @@ export default function NowPlaying() {
 						<ListMusic aria-hidden className="size-5 text-accent-text" /> Up next
 					</h2>
 					{queue.isPending ? (
-						<div className="mt-4">
-							<SkeletonRows rows={6} />
+						// Rows the size of the songs to come, so the card doesn't change height when they do.
+						<div role="status" aria-label="Loading the queue" className="mt-4 space-y-1">
+							{Array.from({ length: 6 }, (_, i) => (
+								<div key={i} className="flex items-center gap-3 p-2">
+									<span className="w-5" />
+									<Skeleton className="size-11 shrink-0 rounded-md" />
+									<span className="min-w-0 flex-1 space-y-2">
+										<Skeleton className="h-3.5 w-1/2" />
+										<Skeleton className="h-3 w-1/3" />
+									</span>
+								</div>
+							))}
 						</div>
 					) : queue.isError ? (
 						<p role="alert" className="mt-4 text-sm text-muted">

@@ -1,5 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "../../lib/cn";
+import { Skeleton } from "../ui/Feedback";
 import { ScrollContext } from "./scroll";
 import type { Track } from "../../spotify/types";
 import { ROW_HEIGHT, TrackRow, type TrackRowProps } from "./TrackRow";
@@ -15,6 +17,40 @@ interface TrackListProps {
 	movement?: (track: Track) => number | null | undefined;
 	popularity?: boolean;
 	numbering?: (index: number) => number;
+}
+
+/**
+ * A track list on its way: rows of the same height and columns as TrackRow (number, artwork,
+ * title and artist, album, length), so nothing moves when the songs arrive.
+ */
+export function TrackListSkeleton({ rows = 8, showAlbum = true }: { rows?: number; showAlbum?: boolean }) {
+	return (
+		<div role="status" aria-label="Loading songs" className="@container">
+			{Array.from({ length: rows }, (_, i) => (
+				<div
+					key={i}
+					className={cn(
+						"grid h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-2 sm:px-3",
+						showAlbum && "@2xl:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1fr)_auto]",
+					)}
+				>
+					<Skeleton className="mx-auto h-3 w-4" />
+					<div className="flex min-w-0 items-center gap-3">
+						<Skeleton className="size-11 shrink-0 rounded-md" />
+						<div className="min-w-0 flex-1 space-y-2">
+							<Skeleton className="h-3.5 w-3/5" />
+							<Skeleton className="h-3 w-2/5" />
+						</div>
+					</div>
+					{showAlbum ? <Skeleton className="hidden h-3 w-1/2 @2xl:block" /> : null}
+					<div className="flex items-center justify-end gap-1">
+						<Skeleton className="hidden h-3 w-9 @sm:block" />
+						<span className="w-9" />
+					</div>
+				</div>
+			))}
+		</div>
+	);
 }
 
 /**

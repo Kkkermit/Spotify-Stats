@@ -2,7 +2,8 @@ import { useHistory } from "../../history/store";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 
-export type HistoryPhase = { phase: "ready" } | { phase: "loading" } | { phase: "error"; error: unknown; retry: () => void };
+export type HistoryPhase =
+	{ phase: "ready" } | { phase: "loading" } | { phase: "error"; error: unknown; retry: () => void };
 
 /**
  * Whether the saved listening history can be shown yet. It is kept per account, so it opens once

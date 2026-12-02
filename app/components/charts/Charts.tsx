@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 import { formatCompact } from "../../lib/format";
+import { Skeleton } from "../ui/Feedback";
 import { ChartStatus, ChartTooltip } from "./ChartFrame";
 import { COLUMN_GAP, LABEL_CHAR_PX, labelStep, niceTicks } from "./scale";
 
@@ -38,6 +39,17 @@ export function StatTile({
 			) : sub ? (
 				<p className="truncate text-sm text-muted">{sub}</p>
 			) : null}
+		</div>
+	);
+}
+
+/** A stat tile on its way: StatTile's card, padding and line heights, so nothing moves when it fills in. */
+export function StatTileSkeleton({ className }: { className?: string }) {
+	return (
+		<div aria-hidden className={cn("card flex min-w-0 flex-col gap-2 p-5", className)}>
+			<Skeleton className="my-0.5 h-4 w-1/2" />
+			<Skeleton className="my-1 h-7 w-2/3" />
+			<Skeleton className="my-0.5 h-4 w-3/5" />
 		</div>
 	);
 }

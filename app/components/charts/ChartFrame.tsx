@@ -1,6 +1,7 @@
 import { Table2, ChartColumn } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { Skeleton } from "../ui/Feedback";
 
 interface TableData {
 	columns: string[];
@@ -51,6 +52,17 @@ export function ChartFrame({
 			</div>
 			{showTable && table ? <DataTable table={table} caption={title} /> : <div className="min-w-0 flex-1">{children}</div>}
 		</section>
+	);
+}
+
+/** A chart card on its way: ChartFrame's card, title and description lines, and a plot. */
+export function ChartFrameSkeleton({ className }: { className?: string }) {
+	return (
+		<div aria-hidden className={cn("card flex min-w-0 flex-col p-5 sm:p-6", className)}>
+			<Skeleton className="my-1 h-4 w-40 max-w-full" />
+			<Skeleton className="mt-2 h-3.5 w-64 max-w-full" />
+			<Skeleton className="mt-6 h-52 w-full rounded-lg" />
+		</div>
 	);
 }
 

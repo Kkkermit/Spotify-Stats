@@ -5,13 +5,14 @@ import { ColumnChart, StatTile, type Column } from "../components/charts/Charts"
 import { ChartFrame } from "../components/charts/ChartFrame";
 import { monthTick } from "../components/charts/bucketLabels";
 import { SaveStatus } from "../components/history/SaveStatus";
+import { HistorySkeleton } from "../components/history/HistorySkeleton";
 import { useHistoryPhase } from "../components/history/useHistoryPhase";
 import { EntityArt } from "../components/history/EntitySheet";
 import { openEntity } from "../components/history/sheetStore";
 import { Rankings } from "../components/history/Rankings";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { EmptyState, ErrorState, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
 import {
 	bucketFor,
@@ -361,7 +362,7 @@ export default function Streams() {
 			{history.phase === "error" ? (
 				<ErrorState error={history.error} onRetry={history.retry} />
 			) : history.phase === "loading" ? (
-				<SkeletonRows rows={6} />
+				<HistorySkeleton />
 			) : dataset && dataset.ts.length > 0 ? (
 				<StreamsView ds={dataset} />
 			) : storageError ? null : (

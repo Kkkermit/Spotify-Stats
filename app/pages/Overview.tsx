@@ -7,10 +7,10 @@ import { ColumnChart, StatTile } from "../components/charts/Charts";
 import { ImportPrompt } from "../components/history/ImportPrompt";
 import { Artwork } from "../components/media/Artwork";
 import { MediaCard, Shelf } from "../components/media/Cards";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { NowPlayingCard } from "../components/player/NowPlayingCard";
 import { ButtonLink } from "../components/ui/Button";
-import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { hasImportedHistory } from "../history/dataset";
 import { useHistory } from "../history/store";
@@ -42,8 +42,11 @@ function ShelfSkeleton() {
 			{Array.from({ length: 8 }, (_, i) => (
 				<div key={i} className="w-40 shrink-0 p-3 lg:w-auto">
 					<Skeleton className="aspect-square w-full rounded-full" />
-					<Skeleton className="mt-3 h-4 w-3/4" />
-					<Skeleton className="mt-2 h-3.5 w-1/2" />
+					{/* The title and subtitle lines of a card, as in CardGridSkeleton. */}
+					<div className="mt-3 px-1">
+						<Skeleton className="my-1 h-4 w-3/4" />
+						<Skeleton className="mt-1.5 mb-0.5 h-3.5 w-1/2" />
+					</div>
 				</div>
 			))}
 		</div>
@@ -191,7 +194,7 @@ export default function Overview() {
 					action={{ to: "/top/tracks", label: "See all" }}
 				>
 					{tracks.isPending ? (
-						<SkeletonRows rows={5} />
+						<TrackListSkeleton rows={6} showAlbum={false} />
 					) : tracks.isError ? (
 						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
 					) : !topTracks.length ? (
@@ -216,7 +219,7 @@ export default function Overview() {
 					action={{ to: "/recent", label: "See all" }}
 				>
 					{recent.isPending ? (
-						<SkeletonRows rows={5} />
+						<TrackListSkeleton rows={6} showAlbum={false} />
 					) : recent.isError ? (
 						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
 					) : !recentPlays.length ? (

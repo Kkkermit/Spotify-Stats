@@ -4,8 +4,8 @@ import { ImportPrompt } from "../components/history/ImportPrompt";
 import { HistoryInsights } from "../components/insights/HistoryInsights";
 import { TasteInsights } from "../components/insights/TasteInsights";
 import { Segmented } from "../components/ui/Controls";
-import { Spinner } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
+import { HistorySkeleton } from "../components/history/HistorySkeleton";
 import { useHistoryPhase } from "../components/history/useHistoryPhase";
 import { hasImportedHistory, hasListening } from "../history/dataset";
 import { useHistory } from "../history/store";
@@ -46,9 +46,7 @@ export default function Insights() {
 				}
 			/>
 			{history.phase === "loading" ? (
-				<div className="grid h-60 place-items-center">
-					<Spinner label="Loading your history" />
-				</div>
+				<HistorySkeleton />
 			) : active === "history" && dataset ? (
 				<>
 					{!hasImportedHistory(dataset) ? (

@@ -1,11 +1,11 @@
 import { History, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { recentSummary } from "../analytics/topLists";
-import { StatTile } from "../components/charts/Charts";
-import { TrackList } from "../components/media/TrackList";
+import { StatTile, StatTileSkeleton } from "../components/charts/Charts";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { ButtonLink } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { EmptyState, ErrorState, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { openEntity } from "../components/history/sheetStore";
 import { FLAG } from "../history/dataset";
@@ -75,8 +75,19 @@ export default function Recent() {
 
 			{view === "spotify" ? (
 				recent.isPending ? (
-					<SkeletonRows rows={10} />
-				) : recent.isError ? (
+					<>
+						<div className="mb-8 grid grid-cols-1 gap-4 xs:grid-cols-3">
+							{Array.from({ length: 3 }, (_, i) => (
+								<StatTileSkeleton key={i} />
+							))}
+						</div>
+						{/* The first day's heading, then its songs. */}
+						<div aria-hidden className="mb-2 flex h-7 items-center px-2">
+							<Skeleton className="h-5 w-24" />
+						</div>
+						<TrackListSkeleton rows={10} />
+						</>
+						) : recent.isError ? (
 					<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
 				) : !recent.data?.length ? (
 					<EmptyState icon={<History />} title="Nothing played yet">

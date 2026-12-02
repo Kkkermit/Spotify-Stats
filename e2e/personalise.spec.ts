@@ -192,30 +192,32 @@ test.describe("layout", () => {
 });
 
 test.describe("desktop window", () => {
-	test("Acrylic stays see-through when the window isn't active, and full screen is solid", async ({ page }) => {
+	test("Acrylic stays the same when the window isn't active, and full screen is solid", async ({ page }) => {
 		const desktop = await fakeDesktop(page);
 		await seedDemo(page, { transparency: true, desktopEffect: "acrylic", transparencyLevel: 60 });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-		const effects = async () => (await desktop.calls()).filter((c) => c.cmd === "plugin:window|set_effects").map((c) => JSON.stringify(c.args));
-		await expect.poll(async () => (await effects()).at(-1)).toMatch(/acrylic/i);
+		await expect.poll(() => desktop.materials()).toEqual(["acrylic"]);
 
-		// Windows draws Acrylic only for the active window: a plain blur stands in meanwhile.
+		// The shell keeps Acrylic drawn while another window is active: nothing to switch.
 		await expect.poll(() => desktop.emit("tauri://blur", null)).toBeGreaterThan(0);
-		await expect.poll(async () => (await effects()).at(-1)).toMatch(/"blur"/i);
+		await page.waitForTimeout(500);
+		expect(await desktop.materials()).toEqual(["acrylic"]);
+		await expect(page.locator("html")).toHaveAttribute("data-transparent", "true");
 		await desktop.emit("tauri://focus", null);
-		await expect.poll(async () => (await effects()).at(-1)).toMatch(/acrylic/i);
+		await expect.poll(() => desktop.materials()).toEqual(["acrylic", "reassert acrylic"]);
 
-		// Full screen: solid (no flicker), no title bar; leaving it restores both.
+		// Full screen: solid page (no flicker), no title bar, the material left as it is; leaving
+		// it brings both back.
 		await expect(page.getByRole("button", { name: "Maximise" })).toBeVisible();
 		await page.keyboard.press("F11");
 		await expect(page.locator("html")).toHaveAttribute("data-transparent", "false");
-		await expect.poll(async () => (await effects()).at(-1)).toMatch(/null|\{\}/);
 		await expect(page.getByRole("button", { name: "Maximise" })).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(page.locator("html")).toHaveAttribute("data-transparent", "true");
 		await expect(page.getByRole("button", { name: "Maximise" })).toBeVisible();
-		await expect.poll(async () => (await effects()).at(-1)).toMatch(/acrylic/i);
+		expect(await desktop.materials()).toEqual(["acrylic", "reassert acrylic"]);
+		expect((await desktop.calls()).filter((c) => c.cmd === "plugin:window|set_effects")).toEqual([]);
 		expect(await desktop.unknown()).toEqual([]);
 	});
 

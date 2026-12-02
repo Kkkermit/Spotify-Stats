@@ -2,6 +2,7 @@
  * Thin bridge to the Tauri desktop shell. Every function degrades gracefully in a browser,
  * and the Tauri modules are imported lazily so the web bundle never pays for them.
  */
+import type { MaterialWindow } from "../visuals/windowMaterial";
 import { log } from "./devlog";
 import { IS_DESKTOP } from "./env";
 import { toast } from "./notify";
@@ -146,35 +147,47 @@ export async function setTrayTooltip(text: string): Promise<void> {
 	}
 }
 
-/** Windows 11 backdrop material behind the (transparent) window. */
+/** The material Windows 11 draws behind the see-through window (Settings → Window material). */
 export type DesktopEffect = "mica" | "acrylic" | "none";
 
 /**
- * The material Windows draws behind the window. "blur" is plain blur-behind: unlike Acrylic and
- * Mica, Windows keeps drawing it while the window isn't active, so it stands in for Acrylic then.
+ * Whether window materials exist here: the Windows desktop app. Desktop builds know their OS at
+ * build time; without that (the fake desktop of the end-to-end tests) they are assumed.
  */
-export type WindowEffect = DesktopEffect | "blur";
-
-let appliedEffect: WindowEffect | null = null;
-
-export async function setWindowEffect(effect: WindowEffect): Promise<void> {
-	if (!IS_DESKTOP || effect === appliedEffect) return;
-	appliedEffect = effect;
-	try {
-		const { getCurrentWindow, Effect } = await import("@tauri-apps/api/window");
-		const win = getCurrentWindow();
-		if (effect === "none") await win.clearEffects();
-		else await win.setEffects({ effects: [effect === "mica" ? Effect.Mica : effect === "blur" ? Effect.Blur : Effect.Acrylic] });
-	} catch {
-		/* effects unsupported on this OS version */
-	}
+export function windowMaterialsAvailable(): boolean {
+	const platform = import.meta.env.TAURI_ENV_PLATFORM;
+	return IS_DESKTOP && (!platform || platform === "windows");
 }
 
-/** Desktop: calls back with true/false as the window gains and loses focus. */
-export async function onWindowFocusChange(cb: (focused: boolean) => void): Promise<() => void> {
-	if (!IS_DESKTOP) return () => undefined;
-	const { getCurrentWindow } = await import("@tauri-apps/api/window");
-	return getCurrentWindow().onFocusChanged(({ payload }) => cb(payload));
+/**
+ * The desktop window as the material controller drives it (visuals/windowMaterial.ts): the
+ * shell's `window_set_material`, the window's state, and the events after which Windows may have
+ * redrawn its backdrop.
+ */
+export function desktopMaterialWindow(): MaterialWindow {
+	const current = async () => (await import("@tauri-apps/api/window")).getCurrentWindow();
+	return {
+		async setMaterial(effect, reassert) {
+			await invoke("window_set_material", { material: effect, reassert });
+		},
+		async readState() {
+			const win = await current();
+			const [fullscreen, maximized, minimized] = await Promise.all([win.isFullscreen(), win.isMaximized(), win.isMinimized()]);
+			return { fullscreen: Boolean(fullscreen), maximized: Boolean(maximized), minimized: Boolean(minimized) };
+		},
+		async listen(on) {
+			const win = await current();
+			const offs = await Promise.all([
+				win.onFocusChanged(({ payload }) => on.focus(payload)),
+				win.onResized(() => on.changed("resize")),
+				win.onMoved(() => on.changed("move")),
+				win.onScaleChanged(() => on.changed("scale")),
+			]);
+			return () => {
+				for (const off of offs) void off();
+			};
+		},
+	};
 }
 
 export type LaunchResult = { ok: true; via: string } | { ok: false; reason: "not_installed" | "failed" | "unsupported"; message?: string };

@@ -6,7 +6,7 @@ import { ThemePicker } from "../components/settings/ThemePicker";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
-import { IS_DESKTOP } from "../lib/platform";
+import { IS_DESKTOP, windowMaterialsAvailable } from "../lib/platform";
 import { clampScale, LYRICS_OFFSET_LIMIT_MS, UI_SCALE, useSettings, type DefaultRange } from "../settings/store";
 import { TIME_RANGES } from "../spotify/types";
 
@@ -94,8 +94,11 @@ export default function Settings() {
 							]}
 						/>
 					</SettingRow>
-					{IS_DESKTOP ? (
-						<SettingRow label="Window material" description="Clear shows the apps behind the window. Acrylic frosts them. Mica tints with your wallpaper instead, so apps behind aren't visible.">
+					{windowMaterialsAvailable() ? (
+						<SettingRow
+							label="Window material"
+							description="Clear shows the apps behind the window. Acrylic frosts them. Mica tints with your wallpaper instead, so apps behind aren't visible. Stays the same when you click another window; full screen is solid."
+						>
 							<Segmented
 								size="sm"
 								label="Window material"

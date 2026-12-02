@@ -27,6 +27,18 @@ tiny_http = "0.12"
 # Listening history: SQLite compiled in, so there is nothing extra to install.
 rusqlite = { version = "0.43", features = ["bundled"] }
 
+# The window material on Windows (src/window_material.rs): the same window-vibrancy Tauri uses,
+# called directly so switching materials removes the previous one, plus the Win32 calls that
+# keep the material drawn while the window isn't active.
+[target.'cfg(windows)'.dependencies]
+window-vibrancy = "0.8"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 # The mock runtime, to test commands through the real IPC layer.
 tauri = { version = "2", features = ["test"] }

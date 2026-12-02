@@ -94,7 +94,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `analytics/`  | Pure functions over the dataset and top lists: totals, streaks, heatmaps, rankings, streams over a period, per-song/artist/album details                                                                                                                                                                                                                                                                                   |
 | `player/`     | The playback store (Spotify Connect via the Web API), polling boost, starting Spotify hidden (desktop), resume-where-you-stopped, 30-second previews, the optional Web Playback SDK                                                                                                                                                                                                                                        |
 | `lyrics/`     | LRCLIB lookup, IndexedDB cache, LRC and Lyricsfile parsers, the word/line timeline, the animation-frame clock, demo lyrics                                                                                                                                                                                                                                                                                                 |
-| `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state                                                                                                                                                                                                                                                                                       |
+| `visuals/`    | Album-colour palette extraction, the WebGL wave background, the app-wide backdrop, window full screen and the immersive player state, the Windows window material (policy and controller)                                                                                                                                                                                                                                 |
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
 | `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
@@ -115,10 +115,11 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
 | `src/tray.rs`               | Tray icon and menu (`set_tray_tooltip`); forwards playback actions to the UI as `tray-action` events                             |
+| `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, every command refusing remote origins |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -409,9 +410,24 @@ in them, and never deletes a playlist.
 - `settings/apply.ts` writes settings onto `<html>` as data attributes (`data-theme`,
   `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-glass` (frosted panels),
   `data-perf`, ...) and CSS variables (surface opacities from the transparency slider), before the
-  paint (layout effects), sets the desktop window material
-  (Mica, Acrylic, or a plain blur while unfocused because Windows greys out Acrylic), and the
-  WebView zoom for interface size (Ctrl + / − / 0).
+  paint (layout effects), the desktop window material (through `useWindowMaterial`, below), and
+  the WebView zoom for interface size (Ctrl + / − / 0).
+- **Window material** (Windows only; `visuals/windowMaterial.ts`, `src-tauri/src/window_material.rs`):
+  Clear, Acrylic or Mica behind the see-through window. `decideMaterial` is a pure function of
+  the settings (material, see-through, performance mode) and the window's state: the material
+  whenever the window is see-through and performance mode is off, and a solid page in full
+  screen. Focus, maximising and minimising never change it, and there is no plain-blur stand-in:
+  Windows draws Mica and Acrylic flat and dark while a window's frame is inactive, so the shell's
+  window subclass passes `WM_NCACTIVATE(FALSE)` on to tao and then has the frame drawn active
+  again; the blur-behind accent lagged and flickered while windows moved on Windows 11 22H2+, and
+  Tauri's `set_effects` stacked it under Acrylic. The controller (`createMaterialController`)
+  sends one `window_set_material` per change, holds changes while the window moves, resizes or
+  is minimised, and after a move, resize, scale change or regained focus settles (250 ms; 150 ms
+  for focus) re-asserts the material once: the shell compares what DWM reports
+  (`DWMWA_SYSTEMBACKDROP_TYPE`) and applies it again only if it differs. Full screen leaves the
+  material set behind the solid page; `setWindowFullscreen` makes the page solid and waits for it
+  to paint before the window grows (`enteringFullscreen`). The Settings control shows only in the
+  Windows build (`windowMaterialsAvailable`, from `TAURI_ENV_PLATFORM`).
 - **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
   (Midnight, OLED, Forest, Light, High contrast; "system" resolves to Midnight or Light). Tailwind
   maps them to colour roles: `canvas`, `surface`, `surface-2/3`, `line`, `line-strong`, `fg`,
@@ -458,6 +474,7 @@ start-up.
 | `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
+| `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |
 
 Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
 `previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
@@ -465,8 +482,10 @@ focuses the running app (single-instance plugin), and window size and position a
 The window is frameless and transparent; `TitleBar` draws the controls and drag region.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
-listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, effects, full screen),
-webview zoom, and opening `https://` and `spotify:` links. App commands need no entry (there is
+listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, and
+reading whether it is maximised, minimised or full screen), webview zoom, and opening `https://`
+and `spotify:` links. Window materials go through the app's own `window_set_material`, not
+Tauri's `set_effects` (not granted). App commands need no entry (there is
 no app manifest), but only the app's own origin can call them; `tests/remote_origins_ipc.rs` checks
 that every registered command refuses remote origins under the shipped config. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
 Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
@@ -655,6 +674,11 @@ modules that need context are welcome.
   - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
     bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
     online).
+  - `window-material.spec.ts`: every `window_set_material` request (`desktop.materials()`) while
+    the fake window loses and regains focus, is dragged, maximised, made full screen (F11 and the
+    full-screen player), moved to another scale and minimised: set once, never switched, one
+    re-assert after each settles; the page solid before the window goes full screen; Settings,
+    performance mode and see-through off.
   - `library-actions.spec.ts`: liking from the player bar and from a song's menu, adding to an
     existing playlist and to a new one, the duplicate question, missing permissions (before
     trying and from Spotify's 403), and that list rows don't each ask Spotify; demo and fake.
@@ -700,10 +724,12 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   - Tests assert what users see, using roles and accessible names, not CSS classes.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
   validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
-  requests, launch plans) and integration tests through the IPC layer with Tauri's mock runtime
-  (`tests/`), including rejecting remote origins and answering off the calling thread. Launcher
-  tests use a fake `spotify` script and skip themselves if a real Spotify is installed at a fixed
-  path.
+  requests, launch plans, window-material plans) and integration tests through the IPC layer
+  with Tauri's mock runtime (`tests/`), including rejecting remote origins and answering off the
+  calling thread. Launcher tests use a fake `spotify` script and skip themselves if a real Spotify
+  is installed at a fixed path. Windows-only code (the window material's subclass) isn't compiled
+  on the Linux CI runners: check it with `cargo check --target x86_64-pc-windows-msvc` where the
+  Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
   - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to

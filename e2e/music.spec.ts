@@ -285,3 +285,23 @@ test("covers keep the rounding they're given, and the sheen over them follows it
 	});
 	expect(round.radius).toBeGreaterThanOrEqual(round.half);
 });
+
+test("the player bar's volume slider is its own width, not the rest of the row", async ({ page }) => {
+	await enterDemo(page, "/");
+	const volume = page.getByRole("region", { name: "Player" }).getByRole("slider", { name: "Volume" });
+	await expect(volume).toBeVisible();
+	expect((await volume.boundingBox())!.width).toBe(96);
+});
+
+test("the player bar's song name is a 24 px target, clear of the artist under it (WCAG 2.5.8)", async ({ page }) => {
+	await enterDemo(page, "/");
+	const player = page.getByRole("region", { name: "Player" });
+	const name = player.getByRole("link", { name: "Cherry Cola" });
+	const artist = player.getByRole("link", { name: "The Static Atlas" });
+	await expect(artist).toBeVisible();
+	const [n, a] = [(await name.boundingBox())!, (await artist.boundingBox())!];
+	expect(n.height).toBeGreaterThanOrEqual(24);
+	expect(n.width).toBeGreaterThanOrEqual(24);
+	// The artist link is smaller than 24 px: a 24 px circle on its centre must not reach the name.
+	expect(a.y + a.height / 2 - 12).toBeGreaterThanOrEqual(n.y + n.height);
+});

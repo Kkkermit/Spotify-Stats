@@ -432,8 +432,11 @@ in them, and never deletes a playlist.
   for focus) re-asserts the material once: the shell compares what DWM reports
   (`DWMWA_SYSTEMBACKDROP_TYPE`) and applies it again only if it differs. Full screen leaves the
   material set behind the solid page; `setWindowFullscreen` makes the page solid and waits for it
-  to paint before the window grows (`enteringFullscreen`). The Settings control shows only in the
-  Windows build (`windowMaterialsAvailable`, from `TAURI_ENV_PLATFORM`).
+  to paint before the window grows (`enteringFullscreen`). Windows tints the material light or
+  dark by the window's theme, which would follow Windows' own setting, so `apply.ts` sets it to
+  the app's (`setWindowTheme`; `null` for the System theme): a dark theme on light Windows gets
+  dark glass behind its light text. The Settings control shows only in the Windows build
+  (`windowMaterialsAvailable`, from `TAURI_ENV_PLATFORM`).
 - **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
   (Midnight, OLED, Forest, Light, High contrast; "system" resolves to Midnight or Light). Tailwind
   maps them to colour roles: `canvas`, `surface`, `surface-2/3`, `line`, `line-strong`, `fg`,
@@ -488,8 +491,9 @@ focuses the running app (single-instance plugin), and window size and position a
 The window is frameless and transparent; `TitleBar` draws the controls and drag region.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
-listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, and
-reading whether it is maximised, minimised or full screen), webview zoom, and opening `https://`
+listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
+window's light or dark theme, and reading whether it is maximised, minimised or full screen),
+webview zoom, and opening `https://`
 and `spotify:` links. Window materials go through the app's own `window_set_material`, not
 Tauri's `set_effects` (not granted). App commands need no entry (there is
 no app manifest), but only the app's own origin can call them; `tests/remote_origins_ipc.rs` checks

@@ -160,6 +160,21 @@ export function windowMaterialsAvailable(): boolean {
 }
 
 /**
+ * Windows draws Mica and Acrylic light or dark by the window's theme, which otherwise follows
+ * Windows' own setting: a dark app on light Windows would get pale glass behind its light text.
+ * `null` follows Windows again (the app's System theme).
+ */
+export async function setWindowTheme(theme: "light" | "dark" | null): Promise<void> {
+	if (!windowMaterialsAvailable()) return;
+	try {
+		const { getCurrentWindow } = await import("@tauri-apps/api/window");
+		await getCurrentWindow().setTheme(theme);
+	} catch {
+		/* the glass keeps Windows' tint */
+	}
+}
+
+/**
  * The desktop window as the material controller drives it (visuals/windowMaterial.ts): the
  * shell's `window_set_material`, the window's state, and the events after which Windows may have
  * redrawn its backdrop.

@@ -16,6 +16,7 @@
 		"core:window:allow-set-fullscreen",
 		"core:window:allow-is-fullscreen",
 		"core:window:allow-is-minimized",
+		"core:window:allow-set-theme",
 		"core:webview:allow-set-webview-zoom",
 		{
 			"identifier": "opener:allow-open-url",

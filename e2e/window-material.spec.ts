@@ -199,4 +199,27 @@ test.describe("window material", () => {
 		await expect.poll(async () => (await desktop.materials()).at(-1)).toBe("none");
 		await expect(page.locator("html")).toHaveAttribute("data-transparent", "false");
 	});
+
+	test("the material's light or dark tint follows the app's theme, and System follows Windows", async ({ page }) => {
+		const desktop = await open(page, { desktopEffect: "acrylic", theme: "midnight" });
+		const themes = async () =>
+			(await desktop.calls())
+				.filter((c) => c.cmd === "plugin:window|set_theme")
+				.map((c) => (c.args as { value: unknown }).value);
+		await expect.poll(themes).toEqual(["dark"]);
+		await page.goto("/settings");
+		const theme = page.getByRole("radiogroup", { name: "Theme" });
+		await theme.getByRole("radio", { name: /^Light/ }).click();
+		await expect.poll(async () => (await themes()).at(-1)).toBe("light");
+		await theme.getByRole("radio", { name: /^High contrast/ }).click();
+		await expect.poll(async () => (await themes()).at(-1)).toBe("dark");
+		// Midnight after High contrast: still dark, so nothing to send.
+		const sent = (await themes()).length;
+		await theme.getByRole("radio", { name: /^Midnight/ }).click();
+		await page.waitForTimeout(300);
+		expect(await themes()).toHaveLength(sent);
+		await theme.getByRole("radio", { name: /^Match system/ }).click();
+		await expect.poll(async () => (await themes()).at(-1)).toBeNull();
+		expect(await desktop.unknown()).toEqual([]);
+	});
 });

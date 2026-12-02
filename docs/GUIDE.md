@@ -185,7 +185,9 @@ or you're working in another one. The window material comes back when you leave 
   minimise and restore it. **Full screen** (<kbd>F11</kbd> or the full-screen player) is always
   solid, whatever the material: a full-screen window has no frame for Windows to draw Mica or
   Acrylic in, and a see-through one that fills the screen isn't drawn steadily. Leaving full screen brings the material
-  back. **Performance mode** turns the material off (the window stays see-through, like Clear).
+  back. The material is light or dark to match Statsify's theme (with **Match system**, Windows'
+  own light or dark setting). **Performance mode** turns the material off (the window stays
+  see-through, like Clear).
   If Windows' own **Settings → Personalisation → Colours → Transparency effects** is off, or
   battery saver turns it off, Windows shows a plain colour instead of Mica or Acrylic.
   macOS and Linux have no window materials, so the setting isn't shown there.

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useMediaQuery } from "../lib/hooks";
 import { announce } from "../lib/notify";
-import { IS_DESKTOP, setWebviewZoom } from "../lib/platform";
+import { IS_DESKTOP, setWebviewZoom, setWindowTheme } from "../lib/platform";
 import { useSeeThrough } from "../visuals/fullscreen";
 import { useWindowMaterial } from "../visuals/windowMaterial";
 import { accentColor, accentTokens } from "./accent";
@@ -98,6 +98,13 @@ export function useApplySettings(): void {
 	// Desktop (Windows): Mica or Acrylic behind the see-through window, the same whether it has
 	// focus or not, and steady through moves, maximising and full screen (see windowMaterial.ts).
 	useWindowMaterial({ material: s.desktopEffect, transparency: s.transparency, performance: s.performance });
+
+	// Windows: the material's light or dark tint follows the app's theme, so dark themes get dark
+	// glass (and light text keeps its contrast) on light Windows too. System follows Windows.
+	const windowTheme = s.theme === "system" ? null : theme === "light" ? "light" : "dark";
+	useEffect(() => {
+		void setWindowTheme(windowTheme);
+	}, [windowTheme]);
 }
 
 /** Ctrl/Cmd with = or +, - and 0: bigger, smaller, reset. Browsers zoom themselves on the web. */

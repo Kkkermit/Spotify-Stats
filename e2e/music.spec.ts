@@ -116,6 +116,16 @@ test("on a phone a section's button goes under its title instead of squeezing it
 	expect(Math.abs(a.x - t.x)).toBeLessThanOrEqual(1);
 });
 
+test("a slider with nothing to control looks disabled, like the buttons beside it", async ({ page }) => {
+	await mockSpotify(page, { empty: true });
+	await page.goto("/");
+	const player = page.getByRole("region", { name: "Player" });
+	const volume = player.getByRole("slider", { name: "Volume" });
+	await expect(volume).toBeDisabled();
+	await expect(volume).toHaveCSS("opacity", "0.4");
+	await expect(player.getByRole("button", { name: "Mute" })).toBeDisabled();
+});
+
 test("an album's artists read as a list, without a gap before each comma", async ({ page }) => {
 	await mockSpotify(page);
 	const artists = [

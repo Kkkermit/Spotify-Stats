@@ -459,9 +459,15 @@
 		border-radius: 999px;
 		background: linear-gradient(to right, var(--text) var(--fill), var(--track) var(--fill));
 	}
-	.range:hover::-webkit-slider-runnable-track,
+	.range:not(:disabled):hover::-webkit-slider-runnable-track,
 	.range:focus-visible::-webkit-slider-runnable-track {
 		background: linear-gradient(to right, var(--accent) var(--fill), var(--track) var(--fill));
+	}
+	/* A slider that does nothing (no device, or one without volume control) looks it, like the
+	   buttons beside it, instead of lighting up under the pointer. */
+	.range:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
 	}
 	.range::-webkit-slider-thumb {
 		-webkit-appearance: none;
@@ -477,7 +483,7 @@
 			opacity 120ms ease,
 			transform 120ms ease;
 	}
-	.range:hover::-webkit-slider-thumb,
+	.range:not(:disabled):hover::-webkit-slider-thumb,
 	.range:focus-visible::-webkit-slider-thumb,
 	.range[data-always-thumb="true"]::-webkit-slider-thumb {
 		opacity: 1;

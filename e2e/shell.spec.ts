@@ -32,3 +32,24 @@ test.describe("phone", () => {
 		await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 	});
 });
+
+test.describe("top bar", () => {
+	for (const width of [1366, 2560]) {
+		test(`its controls line up with the page's edges at ${width} px`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await seedDemo(page);
+			await page.goto("/settings");
+			const heading = page.getByRole("heading", { level: 1, name: "Settings" });
+			await expect(heading).toBeVisible();
+			// The page's content edges: its heading on the left, a card of the right-hand column on the right.
+			const [back, account, h, card] = await Promise.all([
+				box(page.getByRole("button", { name: "Go back" })),
+				box(page.getByRole("button", { name: "Account" })),
+				box(heading),
+				box(page.getByRole("region", { name: "Motion & performance" })),
+			]);
+			expect(Math.abs(back.x - h.x)).toBeLessThanOrEqual(1);
+			expect(Math.abs(account.x + account.width - (card.x + card.width))).toBeLessThanOrEqual(1);
+		});
+	}
+});

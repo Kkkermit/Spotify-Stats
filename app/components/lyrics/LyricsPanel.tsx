@@ -203,12 +203,12 @@ export function LyricsNotice({ state, className }: { state: LyricsState; classNa
 }
 
 /** "Word-synced", "Synced" or "Not synced", for the lyrics header. */
-export function LyricsBadge({ state }: { state: LyricsState }) {
+export function LyricsBadge({ state, className }: { state: LyricsState; className?: string }) {
 	const l = state.lyrics;
 	if (state.status !== "ready" || !l || (l.kind !== "synced" && l.kind !== "plain")) return null;
 	const label = l.kind === "plain" ? "Not synced" : l.wordSynced ? "Word-synced" : "Synced";
 	return (
-		<span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-semibold", l.kind === "synced" ? "bg-accent-soft text-accent-text" : "bg-surface-2 text-muted")}>
+		<span className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap", l.kind === "synced" ? "bg-accent-soft text-accent-text" : "bg-surface-2 text-muted", className)}>
 			{l.kind === "synced" ? <AudioLines aria-hidden className="size-3.5" /> : null}
 			{label}
 		</span>

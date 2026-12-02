@@ -270,6 +270,36 @@ test.describe("lyrics", () => {
 		await expect(activeLine(page)).toHaveText("Sing it from the top");
 	});
 
+	test("a short window (a phone on its side, 200 % zoom) keeps the header to one slim row", async ({ page }) => {
+		await page.setViewportSize({ width: 683, height: 384 });
+		await mockSpotify(page, { lyrics: "word" });
+		await page.goto("/lyrics");
+		await expect(activeLine(page)).toHaveText("one two three");
+		const header = page.locator("#main header");
+		// Its controls are all still there.
+		await expect(header.getByRole("group", { name: "Lyrics timing" })).toBeVisible();
+		await expect(header.getByRole("button", { name: "Full-screen lyrics" })).toBeVisible();
+		expect((await header.boundingBox())!.height).toBeLessThanOrEqual(72);
+		// Room on screen for several lines of lyrics, not one, and the page fits without scrolling.
+		const shown = await page.getByRole("region", { name: "Lyrics" }).evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			const main = document.getElementById("main")!;
+			const m = main.getBoundingClientRect();
+			return { height: Math.min(r.bottom, m.bottom) - Math.max(r.top, m.top), overflow: main.scrollHeight - main.clientHeight };
+		});
+		expect(shown.height).toBeGreaterThanOrEqual(150);
+		expect(shown.overflow).toBeLessThanOrEqual(1);
+
+		// Wider (a phone on its side, past the tablet breakpoint) the kind of lyrics shows too, on
+		// one line: the song's name gives way, not the badge.
+		await page.setViewportSize({ width: 844, height: 390 });
+		const badge = header.getByText("Word-synced", { exact: true });
+		await expect(badge).toBeVisible();
+		// Its text on one line, not "Word-" over "synced" spilling out of the pill.
+		expect(await badge.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+		expect((await header.boundingBox())!.height).toBeLessThanOrEqual(72);
+	});
+
 	test("on a phone a lyrics note sits in the middle of the space, as Nothing is playing does", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await mockSpotify(page, { lyrics: "instrumental" });

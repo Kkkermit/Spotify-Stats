@@ -124,7 +124,8 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 
 - `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
   the accounts service, LRCLIB and image hosts with scriptable scenarios; `fake-desktop.ts` fakes
-  the Tauri bridge and Spotify Connect devices; `helpers.ts` has the shared helpers.
+  the Tauri bridge (full screen and maximised included) and Spotify Connect devices; `helpers.ts`
+  has the shared helpers, `pixels.ts` the pixel measurements of the background specs.
 - `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
   `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
   differ only by case (they would clash on Windows and macOS). `scripts/set-version.mjs`: sets or
@@ -322,17 +323,27 @@ being read or the player hasn't answered yet (`waiting`): those views show no wa
 colours are known and then fade them in, so the greens never glide into the cover's colours. `AlbumWaves.tsx` renders a domain-warped, lit
 wave field in WebGL at a fraction of the resolution, at most 24 fps, paused when hidden, still for
 reduced motion or performance mode, with a CSS gradient fallback. `AlbumBackdrop.tsx` puts the
-colours behind the app (full screen, always, or never; never in High contrast). See-through, it
+colours behind the app (full screen, always, or never; never in High contrast). Whether it shows is
+`backdropShown` (`backdrop.ts`): see-through, "Album colours when see-through" decides; otherwise
+the opaque choice does, whatever the transparency setting, so a full-screen desktop window (never
+see-through, `useSeeThrough`) gets the user's album background rather than a bare theme canvas.
+See-through, it
 is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
 neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit
 crests are far brighter than the canvas, so it keeps its contrast through veils measured in pixels
 (`backgrounds.spec.ts`): the canvas keeps 45 % over the backdrop, the full-screen player has
-`.immersive-veil`, and subtle text takes the muted colour on both (`index.css`); a new view on the
+`.immersive-veil`, and subtle text takes the muted colour on both, and on see-through glass, whose
+tint and the window's material lighten it (`index.css`); a new view on the
 waves needs the same. A see-through window is the same glass
 everywhere: the backdrop stays under the immersive player, which then draws no background of its
 own; the Lyrics page drops its blurred artwork and shade; pages outside the app shell (landing,
-set-up, callback) use the body as their glass (`index.css`). `fullscreen.ts` handles window
+set-up, callback) use the body as their glass (`index.css`). It is glass from the first frame
+(`index.html` sets the level before the app's code runs) and holds still: the attributes and
+variables `settings/apply.ts` writes, and the backdrop's `data-backdrop`, are set in layout
+effects, in the same commit as the views that read the same state, so no frame shows them
+disagreeing (glass on glass, or a solid slab), and nothing in the page follows window focus, moves
+or resizes (`window-states.spec.ts`). `fullscreen.ts` handles window
 full screen (Tauri API on desktop, Fullscreen API on the web) and the immersive player (cover,
 lyrics or both), a modal that keeps focus inside.
 
@@ -396,8 +407,9 @@ in them, and never deletes a playlist.
   validated on load by `sanitizeSettings` (storage may hold anything), and `migrateSettings`
   upgrades older versions.
 - `settings/apply.ts` writes settings onto `<html>` as data attributes (`data-theme`,
-  `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-perf`, ...) and CSS
-  variables (surface opacities from the transparency slider), sets the desktop window material
+  `data-scheme`, `data-accent`, `data-motion`, `data-transparent`, `data-glass` (frosted panels),
+  `data-perf`, ...) and CSS variables (surface opacities from the transparency slider), before the
+  paint (layout effects), sets the desktop window material
   (Mica, Acrylic, or a plain blur while unfocused because Windows greys out Acrylic), and the
   WebView zoom for interface size (Ctrl + / − / 0).
 - **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
@@ -410,9 +422,10 @@ in them, and never deletes a playlist.
   for the active theme. Lightness is adjusted in OKLCH (hue kept) until each token meets its WCAG
   target against that theme's surfaces (text ≥ 4.5:1, ink on accent ≥ 4.5:1, charts ≥ 3:1). The
   result is cached in `ss.accentVars`, which `index.html`'s inline script applies before first
-  paint, together with the theme, so there is no flash of the wrong colours. That script
-  allow-lists theme and accent ids and the variable names and values it accepts: keep it in step
-  when adding a theme or accent token.
+  paint, together with the theme and the see-through level (`--bg-alpha` / `--surface-alpha`, the
+  same maths as `transparencyVars`), so there is no flash of the wrong colours or of a solid
+  window. That script allow-lists theme and accent ids and the variable names and values it
+  accepts: keep it in step when adding a theme or accent token, or changing `transparencyVars`.
 
 ### Developer log
 
@@ -665,9 +678,16 @@ modules that need context are welcome.
     performance mode, links under them still working, no sideways scroll.
   - `backgrounds.spec.ts`: a see-through window is the same glass everywhere (pages outside the
     shell, the Lyrics page, the full-screen player, measured in pixels: neutral with nothing
-    playing, never the stand-in greens), text contrast over the album waves measured against the
-    real pixels behind it (axe can't see a canvas), and performance mode's missing glow, bars and
-    blur.
+    playing, never the stand-in greens), text contrast over the album waves and the tinted glass
+    measured against the real pixels behind it (axe can't see a canvas), frosted panels, and
+    performance mode's missing glow, bars and blur.
+  - `window-states.spec.ts`: the background in every window state (in a window, maximised, F11
+    full screen, the full-screen player with and without it, focused or not, every theme and
+    transparency level, window sizes up to 3840 px wide): glass from the first frame, the exact
+    see-through level painted (screenshots with nothing behind the page), no change through bursts
+    of move, resize and focus events, the same pixels with another window active, and a full-screen
+    window that can't be see-through showing the chosen album background. Pixel helpers
+    (`paintedAlpha`, `contrastBehind`, `recordBackground`) live in `e2e/pixels.ts`.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.
@@ -828,6 +848,9 @@ Linux; check again when you touch these paths):
   `overrides`), so bumping `@playwright/test` (by hand or by Dependabot) moves both.
 - Not every file is Prettier-formatted yet; format files you add, but don't reformat whole files
   you only touch lightly.
+- In CSS, write a `-webkit-` property before its unprefixed twin: written after it, the build's
+  minifier drops the unprefixed one, and Chromium (WebView2) ignores some `-webkit-` ones, such as
+  `-webkit-backdrop-filter`.
 - `IS_DESKTOP` is decided once at start-up; a Tauri bridge appearing later is ignored on purpose.
 - The bundle identifier in `tauri.conf.json` decides where users' data lives; never change it.
 - Changing the history schema or the binary load format needs matching changes in

@@ -143,7 +143,9 @@ and what's behind the window show: the player sits on the same glass as the app,
 song's colours when **Album colours when see-through** is on, and neutral otherwise (or with
 nothing playing). In the desktop app a full-screen window is always solid:
 Windows can't keep a see-through window that fills the screen steady (it flickers), and there's
-nothing behind it to see.
+nothing behind it to see. It then looks as it does with transparency off: your **Album colour
+background** choice (the song's colours, by default), never a plain dark page, and the same
+whether Statsify is the active window or you're working in another one.
 
 ## Make it yours
 
@@ -159,7 +161,8 @@ nothing behind it to see.
   **Album colours when see-through** on, the song that's playing tints the glass softly in its
   cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
   neutral. Every page is the same glass, the Lyrics page included (its blurred artwork shows when
-  the window is solid), and so are the welcome and set-up pages before you sign in.
+  the window is solid), and so are the welcome and set-up pages before you sign in. **Frosted
+  glass blur** blurs what shows behind the panels; turn it off for sharp glass.
 - **Performance mode** (**Motion & performance**): no frosted blur, no accent glow, and no
   decorative animation (the playing bars, the album-colour waves' motion, covers that follow your
   mouse), for battery and older graphics. Spinners still turn while something loads.

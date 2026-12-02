@@ -79,7 +79,7 @@ function CustomColour({ value, onChange }: { value: string; onChange: (hex: stri
 				</div>
 				{hexInvalid ? (
 					<p id="accent-hex-error" className="text-xs text-danger">
-						A hex colour is # and six of 0–9 and A–F, like #7ED957.
+						A hex colour is # and six of <span className="whitespace-nowrap">0–9</span> and <span className="whitespace-nowrap">A–F</span>, like #7ED957.
 					</p>
 				) : null}
 			</div>

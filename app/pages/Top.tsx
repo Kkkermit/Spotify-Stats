@@ -2,13 +2,13 @@ import { Disc3, Mic2, Music2, Play, Shuffle, Tags } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
 import { decades, genreBreakdown, rankMovement, topAlbumsFromTracks, trackStats } from "../analytics/topLists";
-import { ChartFrame } from "../components/charts/ChartFrame";
+import { ChartFrame, ChartFrameSkeleton } from "../components/charts/ChartFrame";
 import { BarList, ColumnChart, Meter, StatTile } from "../components/charts/Charts";
-import { CardGrid, MediaCard } from "../components/media/Cards";
-import { TrackList } from "../components/media/TrackList";
+import { CardGrid, CardGridSkeleton, MediaCard } from "../components/media/Cards";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { Button } from "../components/ui/Button";
 import { Segmented } from "../components/ui/Controls";
-import { EmptyState, ErrorState, Notice, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Notice, Skeleton } from "../components/ui/Feedback";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
 import { formatDuration, formatNumber, formatPercent } from "../lib/format";
@@ -93,7 +93,18 @@ function TopTracks({ range }: { range: TimeRange }) {
 	const movement = useMemo(() => (longer && tracks.data && previous.isSuccess ? rankMovement(tracks.data, previous.data) : null), [tracks.data, previous.data, previous.isSuccess, longer]);
 	const stats = useMemo(() => (tracks.data ? trackStats(tracks.data) : null), [tracks.data]);
 
-	if (tracks.isPending) return <SkeletonRows rows={10} />;
+	if (tracks.isPending) {
+		return (
+			<>
+				{/* Where Play all and Shuffle will be, so the list doesn't drop when they appear. */}
+				<div aria-hidden className="mb-6 flex flex-wrap items-center gap-3">
+					<Skeleton className="h-11 w-28 rounded-full" />
+					<Skeleton className="h-11 w-28 rounded-full" />
+				</div>
+				<TrackListSkeleton rows={10} />
+			</>
+		);
+	}
 	if (tracks.isError) return <ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />;
 	const list = tracks.data ?? [];
 	if (!list.length) return <EmptyState icon={<Music2 />} title="Not enough listening yet">Spotify needs a little more listening history in this time range. Try a longer range.</EmptyState>;
@@ -128,7 +139,7 @@ function TopTracks({ range }: { range: TimeRange }) {
 function TopArtists({ range }: { range: TimeRange }) {
 	const artists = useTopArtists(range);
 	const playContext = usePlayer((s) => s.playContext);
-	if (artists.isPending) return <SkeletonGrid count={12} round />;
+	if (artists.isPending) return <CardGridSkeleton count={12} round />;
 	if (artists.isError) return <ErrorState error={artists.error} onRetry={() => void artists.refetch()} />;
 	const list = artists.data ?? [];
 	if (!list.length) return <EmptyState icon={<Mic2 />} title="No top artists yet">Listen a bit more and check back, or pick a longer time range.</EmptyState>;
@@ -155,7 +166,7 @@ function TopAlbums({ range }: { range: TimeRange }) {
 	const tracks = useTopTracks(range);
 	const playContext = usePlayer((s) => s.playContext);
 	const albums = useMemo(() => (tracks.data ? topAlbumsFromTracks(tracks.data) : []), [tracks.data]);
-	if (tracks.isPending) return <SkeletonGrid count={12} />;
+	if (tracks.isPending) return <CardGridSkeleton count={12} />;
 	if (tracks.isError) return <ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />;
 	if (!albums.length) return <EmptyState icon={<Disc3 />} title="No top albums yet">Albums are ranked from your top tracks. Listen a bit more, or pick a longer time range.</EmptyState>;
 	return (
@@ -187,8 +198,25 @@ function TopGenres({ range }: { range: TimeRange }) {
 	const eras = useMemo(() => (tracks.data ? decades(tracks.data) : []), [tracks.data]);
 	const stats = useMemo(() => (tracks.data ? trackStats(tracks.data) : null), [tracks.data]);
 
-	if (artists.isPending || tracks.isPending) return <SkeletonRows rows={8} />;
+	if (artists.isPending || tracks.isPending) {
+		return (
+			<div role="status" aria-label="Loading" className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+				<ChartFrameSkeleton />
+				<ChartFrameSkeleton />
+			</div>
+		);
+	}
 	if (artists.isError) return <ErrorState error={artists.error} onRetry={() => void artists.refetch()} />;
+	if (tracks.isError) return <ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />;
+	// Nothing in either list: one explanation, not a page of zeros ("0 artists in 0 tracks").
+	if (!artists.data?.length && !tracks.data?.length) {
+		return (
+			<EmptyState icon={<Tags />} title="Not enough listening yet">
+				Genres and eras come from your top artists and tracks, which Spotify builds from a few days of listening. Try a
+				longer range.
+			</EmptyState>
+		);
+	}
 
 	return (
 		<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -206,15 +234,15 @@ function TopGenres({ range }: { range: TimeRange }) {
 				)}
 			</ChartFrame>
 			<div className="grid grid-cols-1 content-start gap-6">
-				<ChartFrame title="Release decades" description="When your top tracks were released" table={{ columns: ["Decade", "Tracks"], rows: eras.map((d) => [d.label, d.count]) }}>
+				<ChartFrame title="Release decades" description="When your top tracks were released" table={eras.length ? { columns: ["Decade", "Tracks"], rows: eras.map((d) => [d.label, d.count]) } : undefined}>
 					{eras.length ? (
 						<ColumnChart label="Top tracks by release decade" formatValue={(v) => `${v} tracks`} columns={eras.map((d) => ({ key: d.label, label: d.label, value: d.count, tooltip: d.label }))} />
 					) : (
 						<p className="text-sm text-muted">No release dates available.</p>
 					)}
 				</ChartFrame>
-				{stats ? (
-					<div className="grid gap-4 sm:grid-cols-2">
+				{stats?.count ? (
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<StatTile label="Average release year" value={stats.avgReleaseYear ?? "–"} />
 						<StatTile label="Average track length" value={formatDuration(stats.avgDurationMs)} />
 						<div className="card p-5 sm:col-span-2">

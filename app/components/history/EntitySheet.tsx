@@ -59,9 +59,10 @@ function Stat({
 				</span>
 				{label}
 			</p>
-			{/* Wraps rather than truncating: a date cut to "Dec 24, 20…" loses its year on phones. */}
+			{/* Both wrap rather than truncate: a date cut to "Dec 24, 20…" loses its year on phones,
+			    and "Played on 2…" its number. */}
 			<p className="mt-1 text-base font-extrabold tracking-tight break-words text-fg tabular-nums xs:text-lg">{value}</p>
-			{sub ? <p className="truncate text-xs text-muted">{sub}</p> : null}
+			{sub ? <p className="text-xs break-words text-muted">{sub}</p> : null}
 		</div>
 	);
 }
@@ -382,7 +383,8 @@ export function EntitySheet() {
 			open={Boolean(entry)}
 			onClose={close}
 			title={row?.name ?? "Details"}
-			className="w-[min(46rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
+			// `!`: Dialog sets its own width, and cn() doesn't merge Tailwind classes.
+			className="!w-[min(46rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
 			header={(titleId) =>
 				entry && row ? (
 					<Header key={row.key} entry={entry} row={row} titleId={titleId} canGoBack={stack.length > 1} takeFocus={navigated} />

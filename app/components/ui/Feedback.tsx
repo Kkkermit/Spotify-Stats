@@ -34,20 +34,6 @@ export function SkeletonRows({ rows = 6 }: { rows?: number }) {
 	);
 }
 
-export function SkeletonGrid({ count = 10, round }: { count?: number; round?: boolean }) {
-	return (
-		<div role="status" aria-label="Loading" className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-4 sm:gap-6">
-			{Array.from({ length: count }, (_, i) => (
-				<div key={i} className="space-y-3 p-3">
-					<Skeleton className={cn("aspect-square w-full", round ? "rounded-full" : "rounded-xl")} />
-					<Skeleton className="h-3.5 w-3/4" />
-					<Skeleton className="h-3 w-1/2" />
-				</div>
-			))}
-		</div>
-	);
-}
-
 export function EmptyState({
 	icon,
 	title,

@@ -5,7 +5,8 @@ import { popularityExtremes, tasteShift } from "../../analytics/topLists";
 import { useTopArtists, useTopTracks } from "../../spotify/queries";
 import type { Track } from "../../spotify/types";
 import { Artwork } from "../media/Artwork";
-import { EmptyState, ErrorState, Notice, SkeletonRows } from "../ui/Feedback";
+import { ChartFrameSkeleton } from "../charts/ChartFrame";
+import { EmptyState, ErrorState, Notice } from "../ui/Feedback";
 import { Section } from "../ui/Layout";
 
 function CardHeading({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -91,7 +92,15 @@ export function TasteInsights() {
 	const failed = queries.find((q) => q.isError);
 	if (failed)
 		return <ErrorState error={failed.error} onRetry={() => queries.forEach((q) => q.isError && void q.refetch())} />;
-	if (!shift || !artistShift) return <SkeletonRows rows={8} />;
+	if (!shift || !artistShift) {
+		return (
+			<div role="status" aria-label="Loading" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+				{Array.from({ length: 3 }, (_, i) => (
+					<ChartFrameSkeleton key={i} />
+				))}
+			</div>
+		);
+	}
 	if (!queries.some((q) => q.data?.length)) {
 		return (
 			<EmptyState icon={<Music2 />} title="Not enough listening yet">

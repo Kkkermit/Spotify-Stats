@@ -59,7 +59,8 @@ export function NowPlayingCard({ fallbackTracks }: { fallbackTracks?: Track[] })
 					<p className="mt-1 truncate text-muted">
 						<ArtistLinks track={track} /> · <span>{track.album.name}</span>
 					</p>
-					<div className="mt-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-6">
+					{/* Beside the cover the controls start where the text does; under it (a phone) they're centred with it. */}
+					<div className="mt-4 flex flex-col gap-2 sm:items-start lg:flex-row lg:items-center lg:gap-6">
 						<TransportControls />
 						<ProgressBar className="lg:max-w-md" />
 					</div>

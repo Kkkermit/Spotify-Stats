@@ -7,10 +7,10 @@ import { ColumnChart, StatTile } from "../components/charts/Charts";
 import { ImportPrompt } from "../components/history/ImportPrompt";
 import { Artwork } from "../components/media/Artwork";
 import { MediaCard, Shelf } from "../components/media/Cards";
-import { TrackList } from "../components/media/TrackList";
+import { TrackList, TrackListSkeleton } from "../components/media/TrackList";
 import { NowPlayingCard } from "../components/player/NowPlayingCard";
 import { ButtonLink } from "../components/ui/Button";
-import { EmptyState, ErrorState, SkeletonGrid, SkeletonRows } from "../components/ui/Feedback";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { hasImportedHistory } from "../history/dataset";
 import { useHistory } from "../history/store";
@@ -27,6 +27,31 @@ import { usePlayer } from "../player/store";
 import { useMe, useMyPlaylists, useRecentlyPlayed, useTopArtists, useTopTracks } from "../spotify/queries";
 
 const DAY = 86_400_000;
+
+/**
+ * Placeholder in the shape of the artists' shelf: one row of round cards (a scrolling strip on
+ * phones), so nothing moves when the shelf arrives.
+ */
+function ShelfSkeleton() {
+	return (
+		<div
+			role="status"
+			aria-label="Loading"
+			className="-mx-4 flex gap-2 overflow-hidden px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:auto-rows-[0] lg:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:grid-rows-1 lg:gap-y-0 lg:px-0"
+		>
+			{Array.from({ length: 8 }, (_, i) => (
+				<div key={i} className="w-40 shrink-0 p-3 lg:w-auto">
+					<Skeleton className="aspect-square w-full rounded-full" />
+					{/* The title and subtitle lines of a card, as in CardGridSkeleton. */}
+					<div className="mt-3 px-1">
+						<Skeleton className="my-1 h-4 w-3/4" />
+						<Skeleton className="mt-1.5 mb-0.5 h-3.5 w-1/2" />
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}
 
 /** Sub-line for a stat tile backed by a query: loading, failed, or the given text. */
 function tileStatus(query: { isPending: boolean; isError: boolean }, ready: string | undefined): string | undefined {
@@ -64,6 +89,7 @@ export default function Overview() {
 	const topGenre = useMemo(() => (artists.data ? genreBreakdown(artists.data)[0] : undefined), [artists.data]);
 	const hours: number[] = history?.hours ?? recentStats?.hours ?? Array<number>(24).fill(0);
 	const hoursSource = history ? "last 90 days" : "your last 50 plays";
+	const noHours = hours.every((ms) => ms === 0);
 
 	const delta = (a: number, b: number) => (b > 0 ? { value: (a - b) / b, label: "vs previous 30 days" } : null);
 	const topTracks = tracks.data ?? [];
@@ -159,71 +185,75 @@ export default function Overview() {
 				</ImportPrompt>
 			) : null}
 
-			<div className="mt-2 grid gap-x-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-				<Section
-					className="!mt-10 lg:!mt-12"
-					id="top-tracks"
-					title="Top tracks this month"
-					description="Your most-played tracks over the last 4 weeks"
-					action={{ to: "/top/tracks", label: "See all" }}
-				>
-					{tracks.isPending ? (
-						<SkeletonRows rows={5} />
-					) : tracks.isError ? (
-						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
-					) : !topTracks.length ? (
-						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="py-8">
-							Spotify builds your top tracks from a few days of listening. Play some music and check back.
-						</EmptyState>
-					) : (
-						<TrackList
-							label="Top tracks this month"
-							tracks={topTracks.slice(0, 6)}
-							showAlbum={false}
-							onPlay={(t) => void playTracks(topTracks, t)}
-						/>
-					)}
-				</Section>
+			{/* Two lists side by side once the page has room for both: a container query, so a larger
+			    interface size (it scales the content, not the window) gets one column. */}
+			<div className="@container mt-2">
+				<div className="grid grid-cols-1 gap-x-10 @min-[58rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+					<Section
+						className="!mt-10 lg:!mt-12"
+						id="top-tracks"
+						title="Top tracks this month"
+						description="Your most-played tracks over the last 4 weeks"
+						action={{ to: "/top/tracks", label: "See all" }}
+					>
+						{tracks.isPending ? (
+							<TrackListSkeleton rows={6} showAlbum={false} />
+						) : tracks.isError ? (
+							<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
+						) : !topTracks.length ? (
+							<EmptyState icon={<Music2 />} title="Not enough listening yet" className="!py-8">
+								Spotify builds your top tracks from a few days of listening. Play some music and check back.
+							</EmptyState>
+						) : (
+							<TrackList
+								label="Top tracks this month"
+								tracks={topTracks.slice(0, 6)}
+								showAlbum={false}
+								onPlay={(t) => void playTracks(topTracks, t)}
+							/>
+						)}
+					</Section>
 
-				<Section
-					className="!mt-10 lg:!mt-12"
-					id="recent"
-					title="Recently played"
-					description="Your latest plays on any device"
-					action={{ to: "/recent", label: "See all" }}
-				>
-					{recent.isPending ? (
-						<SkeletonRows rows={5} />
-					) : recent.isError ? (
-						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
-					) : !recentPlays.length ? (
-						<EmptyState icon={<Clock3 />} title="No plays yet" className="py-8">
-							Your latest plays on any device appear here.
-						</EmptyState>
-					) : (
-						<TrackList
-							label="Recently played"
-							tracks={recentPlays.slice(0, 6).map((p) => p.track)}
-							showAlbum={false}
-							onPlay={(t) =>
-								void playTracks(
-									recentPlays.map((p) => p.track),
-									t,
-								)
-							}
-							extra={(_, i) => formatRelative(Date.parse(recentPlays[i].playedAt))}
-						/>
-					)}
-				</Section>
+					<Section
+						className="!mt-10 lg:!mt-12"
+						id="recent"
+						title="Recently played"
+						description="Your latest plays on any device"
+						action={{ to: "/recent", label: "See all" }}
+					>
+						{recent.isPending ? (
+							<TrackListSkeleton rows={6} showAlbum={false} />
+						) : recent.isError ? (
+							<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
+						) : !recentPlays.length ? (
+							<EmptyState icon={<Clock3 />} title="No plays yet" className="!py-8">
+								Your latest plays on any device appear here.
+							</EmptyState>
+						) : (
+							<TrackList
+								label="Recently played"
+								tracks={recentPlays.slice(0, 6).map((p) => p.track)}
+								showAlbum={false}
+								onPlay={(t) =>
+									void playTracks(
+										recentPlays.map((p) => p.track),
+										t,
+									)
+								}
+								extra={(_, i) => formatRelative(Date.parse(recentPlays[i].playedAt))}
+							/>
+						)}
+					</Section>
+				</div>
 			</div>
 
 			<Section id="top-artists" title="Top artists this month" action={{ to: "/top/artists", label: "See all" }}>
 				{artists.isPending ? (
-					<SkeletonGrid count={6} round />
+					<ShelfSkeleton />
 				) : artists.isError ? (
 					<ErrorState error={artists.error} onRetry={() => void artists.refetch()} />
 				) : !artists.data?.length ? (
-					<EmptyState icon={<Mic2 />} title="No top artists yet" className="py-8">
+					<EmptyState icon={<Mic2 />} title="No top artists yet" className="!py-8">
 						Keep listening and your favourite artists will show up here.
 					</EmptyState>
 				) : (
@@ -249,13 +279,25 @@ export default function Overview() {
 				<ChartFrame
 					title="Listening clock"
 					description={hasHistory ? "Last 90 days" : "Based on recently played"}
-					table={{
-						columns: ["Hour", "Minutes"],
-						rows: hours.map((ms, h) => [hourLabel(h), Math.round(ms / 60000)]),
-					}}
+					table={
+						noHours
+							? undefined
+							: {
+									columns: ["Hour", "Minutes"],
+									rows: hours.map((ms, h) => [hourLabel(h), Math.round(ms / 60000)]),
+								}
+					}
 				>
-					{hours.every((ms) => ms === 0) ? (
-						<EmptyState icon={<Clock3 />} title="No listening data yet" className="py-8">
+					{/* Without a history the clock comes from recently played: while that loads or
+					    fails, say so rather than "no listening". */}
+					{!history && recent.isPending ? (
+						<div role="status" aria-label="Loading">
+							<Skeleton className="h-[200px] w-full rounded-lg" />
+						</div>
+					) : !history && recent.isError ? (
+						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
+					) : noHours ? (
+						<EmptyState icon={<Clock3 />} title="No listening data yet" className="!py-8">
 							Once you've played some music, this shows the hours you listen most.
 						</EmptyState>
 					) : (

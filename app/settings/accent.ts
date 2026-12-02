@@ -232,10 +232,15 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 	// Heatmap: five steps of the accent's own hue, from dim to the accent itself (on Light, from pale
 	// to deep), keeping their colour rather than greying out. Empty cells are drawn hollow.
 	const L = lightness(accent);
+	// On Light, the pale steps tint white with a mid tone of the hue (white mixed with a dark accent
+	// is grey, darker than the steps after it), and the deep steps always step down: capped at the
+	// accent's own lightness they used to repeat a colour for a red, a blue or a near-black accent.
+	const tone = L >= 0.74 ? accent : withLightness(accent, 0.74);
+	const deepest = Math.min(0.48, L);
 	const heat = light
 		? mono
 			? [0.25, 0.45, 0.65, 0.85, 1].map((t) => mix(WHITE, accent, t))
-			: [mix(WHITE, accent, 0.4), mix(WHITE, accent, 0.75), ...[0.74, 0.62, 0.48].map((l) => withLightness(accent, Math.min(l, L)))]
+			: [mix(WHITE, tone, 0.4), mix(WHITE, tone, 0.75), ...[0.74, L >= 0.62 ? 0.62 : (0.74 + deepest) / 2, deepest].map((l) => withLightness(accent, l))]
 		: [0.46, 0.59, 0.72, 0.85, 1].map((k) => withLightness(accent, L * k));
 
 	return {

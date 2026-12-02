@@ -5,7 +5,7 @@ import { findEntity, type EntityRef, type EntityRow } from "../../analytics/enti
 import * as H from "../../analytics/history";
 import type { Dataset } from "../../history/dataset";
 import { formatCompact, formatDate, formatListening, formatNumber, formatPercent, hourLabel, pluralize, WEEKDAYS_SHORT } from "../../lib/format";
-import { BUCKET_LABEL, BUCKET_TICK } from "../charts/bucketLabels";
+import { BUCKET_LABEL, BUCKET_TICK, monthTick } from "../charts/bucketLabels";
 import { ChartFrame } from "../charts/ChartFrame";
 import { AreaChart, BarList, ColumnChart, SplitBar, StatTile } from "../charts/Charts";
 import { CalendarHeatmap, WeekHeatmap } from "../charts/Heatmaps";
@@ -189,6 +189,8 @@ export function TopListsSection({
 				</ChartFrame>
 				<ChartFrame
 					title="Top albums"
+					// Two columns leave it alone on its row: there it takes the whole row, not half.
+					className="lg:col-span-2 2xl:col-span-1"
 					table={{
 						columns: ["Album", "Minutes", "Plays"],
 						rows: data.albums.map((a) => [`${a.name} (${a.artist})`, Math.round(a.ms / 60000), a.streams]),
@@ -386,7 +388,7 @@ export function DiscoverySection({ points }: { points: H.DiscoveryPoint[] }) {
 						columns={points.map((d) => ({
 							key: String(d.t),
 							// With the year, like other month axes: the chart spans years, and "Nov" twice is ambiguous.
-							label: formatDate(d.t, { month: "short", year: "2-digit" }),
+							label: monthTick(d.t),
 							value: d.newArtists,
 							tooltip: formatDate(d.t, { month: "long", year: "numeric" }),
 						}))}
@@ -403,7 +405,7 @@ interface TrackLine {
 	key: string;
 	title: string;
 	sub: string;
-	meta: string;
+	meta: ReactNode;
 	art: Pick<EntityRow, "ref" | "uri" | "image" | "name">;
 	onSelect: () => void;
 }
@@ -420,7 +422,7 @@ function TrackLines({ rows, empty }: { rows: TrackLine[]; empty: string }) {
 							<span className="block truncate text-sm font-semibold">{r.title}</span>
 							<span className="block truncate text-xs text-muted">{r.sub}</span>
 						</span>
-						<span className="shrink-0 text-xs text-subtle">{r.meta}</span>
+						<span className="shrink-0 text-right text-xs text-subtle tabular-nums">{r.meta}</span>
 					</button>
 				</li>
 			))}
@@ -458,7 +460,13 @@ export function LongTailSection({ data, ds, open, periodLabel }: { data: History
 							key: `${t.index}`,
 							title: t.name,
 							sub: t.artist,
-							meta: `${t.plays} plays · last ${formatDate(t.lastTs)}`,
+							// Two short lines beside the song's two, so a phone keeps room for its name.
+							meta: (
+								<>
+									<span className="block">{pluralize(t.plays, "play")}</span>
+									<span className="block">last {formatDate(t.lastTs)}</span>
+								</>
+							),
 							art: trackArt(ds, t),
 							// Picked from your whole history, not this period, so they open on all-time figures.
 							onSelect: () => openEntity({ ref: { kind: "track", track: t.index } }),
@@ -517,6 +525,7 @@ export function YearsSection({ years, podcastMs }: { years: H.YearRow[]; podcast
 			>
 				<BarList
 					label="Listening per year"
+					ranked={false}
 					items={[...years]
 						.reverse()
 						.map((y) => ({

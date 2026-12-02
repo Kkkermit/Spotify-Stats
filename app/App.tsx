@@ -7,6 +7,7 @@ import { ContextMenu } from "./components/devlog/ContextMenu";
 import { DevlogPanel } from "./components/devlog/DevlogPanel";
 import { TooltipLayer } from "./components/ui/Tooltips";
 import { RootRouteError, RouteError } from "./pages/ErrorPage";
+import { useEntitySheet } from "./components/history/sheetStore";
 import { useHistory } from "./history/store";
 import { pages } from "./routes";
 import { resetArtSession } from "./media/art";
@@ -99,6 +100,8 @@ function useSessionBoundary() {
 			stopWebPlayer();
 			usePlayer.getState().resetAll();
 			resetArtSession();
+			// Its songs are positions in this session's history, which mean other songs in the next one.
+			useEntitySheet.getState().close();
 		};
 	}, [status, session]);
 }

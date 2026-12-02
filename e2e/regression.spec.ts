@@ -131,6 +131,24 @@ test("two tabs: a token refreshed in one is used by the other, which stays signe
 	expect(logB.tokenRequests).toHaveLength(0);
 });
 
+test("two tabs: a sign-in as someone else in one closes the other's song details", async ({ context }) => {
+	const a = await context.newPage();
+	const b = await context.newPage();
+	await mockSpotify(a);
+	await mockSpotify(b);
+	await b.goto("/streams?range=24h");
+	await b.getByRole("region", { name: /your songs/i }).getByRole("button").filter({ hasText: /\w/ }).first().click();
+	const details = b.getByRole("dialog");
+	await expect(details.getByText("First listened", { exact: true })).toBeVisible();
+	// Another account signs in in tab A: tab B's open details were about a song of the first one.
+	await a.goto("/setup");
+	await a.evaluate(() =>
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "other", refreshToken: "other-r", expiresAt: Date.now() + 3_600_000, scope: "", login: "someone-else" })),
+	);
+	await expect(details).toBeHidden();
+	await expect(b.getByRole("heading", { level: 1, name: "Streams" })).toBeVisible();
+});
+
 test("Alt + arrow on a playlist inside a pinned folder doesn't move the folder", async ({ page }) => {
 	await seedDemo(page);
 	await page.goto("/library");

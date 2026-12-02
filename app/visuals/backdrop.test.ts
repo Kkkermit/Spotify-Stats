@@ -3,11 +3,17 @@ import { transparencyVars } from "../settings/apply";
 import { backdropLayers, backdropShown, SEE_THROUGH_TINT } from "./backdrop";
 
 describe("backdropShown", () => {
-	const base = { contrast: false, seeThrough: false, ambient: true, albumBackground: "fullscreen", windowFullscreen: false, immersive: false } as const;
+	const base = {
+		contrast: false,
+		seeThrough: false,
+		ambient: true,
+		albumBackground: "fullscreen",
+		windowFullscreen: false,
+	} as const;
 
-	it("see-through: the glass carries the album colours when they're on, under the full-screen player too", () => {
+	it("see-through: the glass carries the album colours when they're on", () => {
 		expect(backdropShown({ ...base, seeThrough: true, ambient: true })).toBe(true);
-		expect(backdropShown({ ...base, seeThrough: true, ambient: true, immersive: true, windowFullscreen: true })).toBe(true);
+		expect(backdropShown({ ...base, seeThrough: true, ambient: true, windowFullscreen: true })).toBe(true);
 		expect(backdropShown({ ...base, seeThrough: true, ambient: false, albumBackground: "always" })).toBe(false);
 	});
 
@@ -18,8 +24,6 @@ describe("backdropShown", () => {
 		expect(backdropShown({ ...base, ambient: false, albumBackground: "always" })).toBe(true);
 		// "Off" means off, even with album colours on for see-through.
 		expect(backdropShown({ ...base, ambient: true, albumBackground: "off", windowFullscreen: true })).toBe(false);
-		// The opaque full-screen player has waves of its own.
-		expect(backdropShown({ ...base, albumBackground: "always", windowFullscreen: true, immersive: true })).toBe(false);
 	});
 
 	it("never in High contrast", () => {

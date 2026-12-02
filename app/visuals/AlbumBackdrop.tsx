@@ -17,7 +17,8 @@ import type { RGB } from "./palette";
  *   and no flash of them while a new cover is read.
  * Whether it shows at all is decided by backdropShown (backdrop.ts): whenever the window isn't
  * see-through (a full-screen desktop window never is, see useSeeThrough), the opaque choice applies,
- * whatever the transparency setting.
+ * whatever the transparency setting, and it stays under the full-screen player (still, when the
+ * player's own waves cover it).
  */
 export function AlbumBackdrop() {
 	const s = useSettings();
@@ -28,9 +29,11 @@ export function AlbumBackdrop() {
 	const immersive = useFullscreen((f) => f.view !== null);
 	const seeThrough = useSeeThrough(s.transparency);
 	const contrast = resolveTheme(s.theme, prefersLight) === "contrast";
-	const active = backdropShown({ contrast, seeThrough, ambient: s.ambient, albumBackground: s.albumBackground, windowFullscreen, immersive });
+	const active = backdropShown({ contrast, seeThrough, ambient: s.ambient, albumBackground: s.albumBackground, windowFullscreen });
 	const { colors, real, waiting, scheme } = useAlbumColors(active);
-	const motion = useWaveMotion(seeThrough);
+	const waveMotion = useWaveMotion(seeThrough);
+	// Opaque, the full-screen player's own waves cover it: one still frame, nothing to keep drawing.
+	const motion = immersive && !seeThrough ? "still" : waveMotion;
 	// The last colours read from artwork, so the tint can fade out in them when they go away.
 	const [kept, setKept] = useState<RGB[] | null>(null);
 	if (real && kept !== colors) setKept(colors);

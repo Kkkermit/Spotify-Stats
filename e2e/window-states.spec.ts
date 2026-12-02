@@ -294,6 +294,34 @@ test("going in and out of full screen with another window active never shows a f
 	expect(errors).toEqual([]);
 });
 
+test("the full-screen player opens and closes over the album background, never a bare canvas [all sizes]", async ({
+	page,
+}) => {
+	const errors = trackErrors(page);
+	await recordBackground(page);
+	await seedDemo(page, { albumBackground: "always", motion: "full" });
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.getByTestId("album-backdrop").locator("[data-renderer]")).toBeVisible();
+	for (const time of ["first", "second"]) {
+		await clearBackgroundFrames(page);
+		await page.locator("body").press("f");
+		await expect(player(page).locator("[data-renderer]")).toBeVisible();
+		await page.waitForTimeout(400);
+		await page.keyboard.press("Escape");
+		await expect(player(page)).toHaveCount(0);
+		await page.waitForTimeout(300);
+		// The app behind is hidden at once, and the player fades in: over the album colours, which
+		// stay (still) under it, never over the bare canvas.
+		const frames = await backgroundFrames(page);
+		expect(
+			frames.filter((f) => !f.sig.includes("backdrop=album")),
+			`${time} time:\n${frames.map((f) => `${f.coverage} ${f.sig}`).join("\n")}`,
+		).toEqual([]);
+	}
+	expect(errors).toEqual([]);
+});
+
 for (const theme of THEMES) {
 	test(`${theme}: every transparency level paints the right glass in a window, maximised, full screen and the full-screen player`, async ({
 		page,

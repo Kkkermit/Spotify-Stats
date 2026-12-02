@@ -330,8 +330,9 @@ colours behind the app (full screen, always, or never; never in High contrast). 
 `backdropShown` (`backdrop.ts`): see-through, "Album colours when see-through" decides; otherwise
 the opaque choice does, whatever the transparency setting, so a full-screen desktop window (never
 see-through, `useSeeThrough`) gets the user's album background rather than a bare theme canvas,
-from the frame the page turns solid, before the window grows (`enteringFullscreen` counts).
-See-through, it
+from the frame the page turns solid, before the window grows (`enteringFullscreen` counts). It
+stays under the full-screen player, still when opaque (the player's waves cover it), so the
+player never fades in over a bare canvas while the app behind it is hidden. See-through, it
 is the theme's neutral canvas at the chosen transparency with the waves mixed in as a 40 % tint
 (`backdrop.ts`), and only with real artwork colours: no stand-in greens there, so the glass stays
 neutral without them (the tint fades in and out). Text sits straight on the opaque waves, whose lit

@@ -486,6 +486,41 @@ test.describe("pointer", () => {
 		await expect(table).not.toHaveAttribute("aria-describedby");
 	});
 
+	test("in a dialog, tips show on top of it, its close button stays round, and a drag out of a field keeps it open", async ({ page }) => {
+		// Full motion: the dialog pops in, and a tip shown meanwhile must still land beside its button.
+		await seedDemo(page);
+		await page.goto("/library");
+		await page.getByRole("button", { name: "New folder" }).first().click();
+		const dialog = page.getByRole("dialog", { name: "New folder" });
+		const close = dialog.getByRole("button", { name: "Close" });
+		await close.hover();
+		const tip = page.getByRole("tooltip", { includeHidden: true });
+		await expect(tip).toHaveText("CloseEsc");
+		// Painted above the dialog (a modal dialog covers anything drawn outside it), right above the button.
+		await expect.poll(() => tip.evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+		})).toBe(true);
+		const [t, c] = [(await tip.boundingBox())!, (await close.boundingBox())!];
+		expect(t.y + t.height).toBeLessThanOrEqual(c.y);
+		expect(t.y + t.height).toBeGreaterThan(c.y - 16);
+		expect(c.width).toBe(c.height);
+
+		// Selecting the name by dragging past the dialog's edge ends on the backdrop: no close.
+		const field = dialog.getByRole("textbox", { name: "Folder name" });
+		await field.fill("Road trip");
+		const f = (await field.boundingBox())!;
+		await page.mouse.move(f.x + f.width - 4, f.y + f.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(4, f.y + f.height / 2, { steps: 8 });
+		await page.mouse.up();
+		await expect(dialog).toBeVisible();
+		await expect(field).toHaveValue("Road trip");
+		// A plain click on the backdrop still closes it.
+		await page.mouse.click(4, 4);
+		await expect(dialog).toBeHidden();
+	});
+
 	test("tooltips stay readable in every theme, see-through or not", async ({ page }) => {
 		const tip = page.getByRole("tooltip", { includeHidden: true });
 		for (const theme of THEMES) {

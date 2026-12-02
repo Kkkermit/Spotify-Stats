@@ -40,6 +40,12 @@ interface Tip {
 	keys: string[][];
 	/** Repeats the element's name: kept out of the accessibility tree. */
 	hidden: boolean;
+	/**
+	 * Where the tip is drawn: the modal dialog its element is in, or the page. A modal dialog sits
+	 * in the browser's top layer, above everything else on the page whatever its z-index, and
+	 * makes the rest inert: a tip outside it would be hidden under the dialog and its backdrop.
+	 */
+	host: HTMLElement;
 }
 
 function tipTarget(node: EventTarget | null): HTMLElement | null {
@@ -67,6 +73,8 @@ export function TooltipLayer() {
 	const leaveTimer = useRef(0);
 	const lastHidden = useRef(0);
 	const lastTouch = useRef(0);
+	/** Bumped by every show and hide, so a tip waiting for its dialog to settle can tell it's stale. */
+	const generation = useRef(0);
 	const shown = useRef<HTMLElement | null>(null);
 	/** Dismissed with Esc: its tip stays away until the pointer leaves it or focus moves on. */
 	const dismissed = useRef<HTMLElement | null>(null);
@@ -83,6 +91,7 @@ export function TooltipLayer() {
 		const hide = () => {
 			window.clearTimeout(timer.current);
 			window.clearTimeout(leaveTimer.current);
+			generation.current++;
 			setTip((current) => {
 				if (current) lastHidden.current = Date.now();
 				return null;
@@ -94,10 +103,19 @@ export function TooltipLayer() {
 			window.clearTimeout(timer.current);
 			window.clearTimeout(leaveTimer.current);
 			if (shown.current === el) return;
+			const token = ++generation.current;
 			const open = () => {
-				if (!el.isConnected) return;
+				if (!el.isConnected || token !== generation.current) return;
+				const dialog = el.closest("dialog");
+				// A dialog popping in is scaled, which would carry a tip drawn inside it along (fixed
+				// positions follow a transformed ancestor): wait until it stands still.
+				const settling = dialog?.getAnimations?.().filter((a) => a.playState === "running") ?? [];
+				if (settling.length) {
+					void Promise.all(settling.map((a) => a.finished)).then(open, () => undefined);
+					return;
+				}
 				const state = el.dataset.tipState?.trim() || null;
-				setTip({ el, text, state, keys: tipKeys(el, singleKeysRef.current), hidden: tipRepeatsName(el, text) });
+				setTip({ el, text, state, keys: tipKeys(el, singleKeysRef.current), hidden: tipRepeatsName(el, text), host: dialog?.open ? dialog : document.body });
 			};
 			// Straight from one control to the next: its tip replaces the one showing at once.
 			if (immediate || shown.current || Date.now() - lastHidden.current < WARM_MS) open();
@@ -119,6 +137,8 @@ export function TooltipLayer() {
 			const from = tipTarget(e.target);
 			if (from && !from.contains(to)) {
 				window.clearTimeout(timer.current);
+				// Nor may a tip still waiting for its dialog to settle show up after the pointer left.
+				if (from !== shown.current) generation.current++;
 				if (from === dismissed.current) dismissed.current = null;
 			}
 			// The pointer may cross the gap onto the tip and stay there to read it (WCAG 1.4.13),
@@ -260,6 +280,6 @@ export function TooltipLayer() {
 				className="absolute size-2 rotate-45 border-tip-line bg-tip group-data-[side=bottom]/tip:-top-[5px] group-data-[side=bottom]/tip:border-t group-data-[side=bottom]/tip:border-l group-data-[side=left]/tip:-right-[5px] group-data-[side=left]/tip:border-t group-data-[side=left]/tip:border-r group-data-[side=right]/tip:-left-[5px] group-data-[side=right]/tip:border-b group-data-[side=right]/tip:border-l group-data-[side=top]/tip:-bottom-[5px] group-data-[side=top]/tip:border-r group-data-[side=top]/tip:border-b"
 			/>
 		</div>,
-		document.body,
+		tip.host,
 	);
 }

@@ -7,7 +7,7 @@
  * Tokens live only on this machine (localStorage of the app's WebView profile).
  */
 import { create } from "zustand";
-import { DESKTOP_REDIRECT_URI, DESKTOP_SIGN_IN_PORT, envClientId, IS_DESKTOP, webRedirectUri } from "../lib/env";
+import { DESKTOP_REDIRECT_URI, DESKTOP_SIGN_IN_PORT, envClientId, IS_DESKTOP, isValidClientId, webRedirectUri } from "../lib/env";
 import { desktopOAuthListen, openExternal } from "../lib/platform";
 import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
@@ -59,6 +59,12 @@ interface Tokens {
 	 * can be told apart: the same sign-in refreshed, or a different one. Older sign-ins have none.
 	 */
 	login?: string;
+	/**
+	 * The Client ID that issued these tokens: refreshing them under any other is refused. Saving a
+	 * new ID (to sign in with it) leaves the current sign-in working until that sign-in completes.
+	 * Older sign-ins have none and refresh with the saved ID.
+	 */
+	clientId?: string;
 }
 
 interface PendingLogin {
@@ -109,6 +115,7 @@ function storedTokens(): Tokens | null {
 		expiresAt: tokens.expiresAt,
 		scope: typeof tokens.scope === "string" ? tokens.scope : "",
 		...(typeof tokens.login === "string" && tokens.login ? { login: tokens.login } : {}),
+		...(typeof tokens.clientId === "string" && isValidClientId(tokens.clientId) ? { clientId: tokens.clientId.trim() } : {}),
 	};
 }
 
@@ -314,13 +321,14 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : "",
 		login: randomString(16, ALPHANUMERIC),
+		clientId: id,
 	});
 	// After the tokens: a tab still in the demo then moves straight to this sign-in.
 	removeKey(DEMO_KEY);
 }
 
 async function refresh(tokens: Tokens, epoch: number): Promise<string> {
-	const id = clientId();
+	const id = tokens.clientId ?? clientId();
 	if (!id) throw new AuthError("Client ID missing", "no_client_id");
 	const { response, data } = await requestToken(
 		{ grant_type: "refresh_token", refresh_token: tokens.refreshToken, client_id: id },
@@ -349,6 +357,7 @@ async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 		expiresAt: expiresAt(data),
 		scope: typeof data.scope === "string" ? data.scope : tokens.scope,
 		...(tokens.login ? { login: tokens.login } : {}),
+		...(tokens.clientId ? { clientId: tokens.clientId } : {}),
 	};
 	saveTokens(next);
 	return next.accessToken;

@@ -232,6 +232,20 @@ describe("auth across tabs", () => {
 		expect(useAuth.getState().tokens?.refreshToken).toBe("refresh-2");
 	});
 
+	it("refreshes with the Client ID that issued the tokens, after a new one is saved to sign in with", async () => {
+		localStorage.setItem("ss.auth.pending", JSON.stringify({ verifier: "v", state: "s1", redirectUri: "http://127.0.0.1:5173/callback", createdAt: Date.now() }));
+		const fetchMock = vi.fn(async () => json({ access_token: "A", refresh_token: "R", expires_in: 3600 }));
+		vi.stubGlobal("fetch", fetchMock);
+		await completeLogin("http://127.0.0.1:5173/callback?code=abc&state=s1");
+		// A new ID is saved (on the setup page) and that sign-in is never finished.
+		useSettings.setState({ clientId: "f".repeat(32) });
+		await getAccessToken(true);
+		const body = (fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as URLSearchParams;
+		expect(body.get("grant_type")).toBe("refresh_token");
+		expect(body.get("client_id")).toBe(CLIENT_ID);
+		expect(JSON.parse(localStorage.getItem("ss.auth") ?? "{}").clientId).toBe(CLIENT_ID);
+	});
+
 	it("keeps the sign-in it belongs to through a refresh", async () => {
 		signedInWith(tokens(1, "L1", 0));
 		vi.stubGlobal("fetch", vi.fn(async () => json({ access_token: "access-3", refresh_token: "refresh-3", expires_in: 3600 })));

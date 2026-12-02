@@ -185,7 +185,9 @@ Save-Data or on 2G. Nothing of this runs before the first paint.
 - `completeLogin` trusts nothing in the callback URL until its `state` matches the pending login,
   maps OAuth error codes to fixed messages (attacker text is never shown), and exchanges the code
   with the verifier. There is no client secret anywhere.
-- Tokens live in `localStorage` (`ss.auth`). `getAccessToken` refreshes a minute before expiry,
+- Tokens live in `localStorage` (`ss.auth`), with the Client ID that issued them: refreshes use
+  that one, so saving another ID to sign in with leaves the current sign-in working until the new
+  one completes. `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
   other async work, which reads it with `currentSession()`) that started before a sign-out or
   account switch. A rejected refresh signs the user out with a message, unless another tab has

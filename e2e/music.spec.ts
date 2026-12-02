@@ -126,6 +126,20 @@ test("on a phone a section's button goes under its title instead of squeezing it
 	expect(sa.x).toBeGreaterThan(st.x + st.width);
 });
 
+test("a sideways row of cards starts at the page's edge and stays put as it loads", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await enterDemo(page, "/");
+	const shelf = page.getByRole("list", { name: "Top artists this month" });
+	const heading = page.getByRole("heading", { name: "Top artists this month" });
+	await shelf.scrollIntoViewIfNeeded();
+	await expect(shelf.getByRole("link").first()).toBeVisible();
+	await page.waitForTimeout(500);
+	// The first card lines up with the heading above it, as the page's gutter has it.
+	const [first, title] = [(await shelf.getByRole("listitem").first().boundingBox())!, (await heading.boundingBox())!];
+	expect(Math.abs(first.x - title.x)).toBeLessThanOrEqual(12);
+	expect(await shelf.evaluate((el) => el.scrollLeft)).toBe(0);
+});
+
 test("a slider with nothing to control looks disabled, like the buttons beside it", async ({ page }) => {
 	await mockSpotify(page, { empty: true });
 	await page.goto("/");

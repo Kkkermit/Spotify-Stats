@@ -78,6 +78,7 @@ function IssueBanner({ onDevices }: { onDevices: () => void }) {
 				</button>
 			</>
 		) : null;
+	if (!content) return null;
 	return (
 		<div role="alert" className="flex items-center gap-2 border-b border-line px-4 py-2 text-sm text-muted">
 			<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{content}</div>

@@ -198,7 +198,7 @@ export default function Overview() {
 					) : tracks.isError ? (
 						<ErrorState error={tracks.error} onRetry={() => void tracks.refetch()} />
 					) : !topTracks.length ? (
-						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="py-8">
+						<EmptyState icon={<Music2 />} title="Not enough listening yet" className="!py-8">
 							Spotify builds your top tracks from a few days of listening. Play some music and check back.
 						</EmptyState>
 					) : (
@@ -223,7 +223,7 @@ export default function Overview() {
 					) : recent.isError ? (
 						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
 					) : !recentPlays.length ? (
-						<EmptyState icon={<Clock3 />} title="No plays yet" className="py-8">
+						<EmptyState icon={<Clock3 />} title="No plays yet" className="!py-8">
 							Your latest plays on any device appear here.
 						</EmptyState>
 					) : (
@@ -249,7 +249,7 @@ export default function Overview() {
 				) : artists.isError ? (
 					<ErrorState error={artists.error} onRetry={() => void artists.refetch()} />
 				) : !artists.data?.length ? (
-					<EmptyState icon={<Mic2 />} title="No top artists yet" className="py-8">
+					<EmptyState icon={<Mic2 />} title="No top artists yet" className="!py-8">
 						Keep listening and your favourite artists will show up here.
 					</EmptyState>
 				) : (
@@ -293,7 +293,7 @@ export default function Overview() {
 					) : !history && recent.isError ? (
 						<ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
 					) : noHours ? (
-						<EmptyState icon={<Clock3 />} title="No listening data yet" className="py-8">
+						<EmptyState icon={<Clock3 />} title="No listening data yet" className="!py-8">
 							Once you've played some music, this shows the hours you listen most.
 						</EmptyState>
 					) : (

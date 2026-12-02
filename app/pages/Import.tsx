@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type DragEvent } from "react";
 import { SaveStatus } from "../components/history/SaveStatus";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Badge } from "../components/ui/Controls";
-import { Dialog } from "../components/ui/Dialog";
+import { Dialog, DialogActions } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Feedback";
 import { Page, PageHeader, Section } from "../components/ui/Layout";
 import { downloadText, toCsv } from "../history/csv";
@@ -297,7 +297,7 @@ export default function Import() {
 			</div>
 
 			<Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete your saved history?" description="This removes imported and tracked plays from this device. Your Spotify account is not affected.">
-				<div className="flex justify-end gap-2">
+				<DialogActions>
 					<Button variant="ghost" onClick={() => setConfirmDelete(false)}>
 						Cancel
 					</Button>
@@ -313,9 +313,9 @@ export default function Import() {
 						}}
 					>
 						Delete
-					</Button>
-				</div>
-			</Dialog>
+						</Button>
+						</DialogActions>
+						</Dialog>
 		</Page>
 	);
 }

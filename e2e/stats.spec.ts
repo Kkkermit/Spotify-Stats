@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo, settled, trackErrors } from "./helpers";
+import { desktopOnlyUnlessAllSizes, enterDemo, seedDemo, settled, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
@@ -182,6 +182,22 @@ test("the now-playing card's controls line up with its text [all sizes]", async 
 	}
 });
 
+test("the Delete history dialog fits a 320 px phone, even at the largest interface size", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await seedDemo(page, { uiScale: 1.5 });
+	await page.goto("/import");
+	await page.getByRole("button", { name: "Delete history" }).click();
+	const dialog = page.getByRole("dialog", { name: "Delete your saved history?" });
+	await expect(dialog).toBeVisible();
+	const d = await dialog.boundingBox();
+	for (const name of ["Cancel", "Delete"]) {
+		const b = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+		expect(b && d && b.x >= d.x && b.x + b.width <= d.x + d.width, name).toBe(true);
+	}
+	expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test.describe("signed in", () => {
 	test("the listening clock waits for recently played, and says when it couldn't load", async ({ page }) => {
 		const errors = trackErrors(page);
@@ -277,6 +293,17 @@ test.describe("signed in", () => {
 		await expect(main.getByText("Not enough listening yet")).toBeVisible();
 		await expect(main.getByText("0 artists in 0 tracks")).toHaveCount(0);
 		await expect(main.getByText("0:00", { exact: true })).toHaveCount(0);
+	});
+
+	test("an empty Overview keeps its notes compact inside their sections", async ({ page }) => {
+		await mockSpotify(page, { empty: true });
+		await page.goto("/");
+		const note = page
+			.getByRole("region", { name: "Top tracks this month" })
+			.getByRole("heading", { name: "Not enough listening yet" });
+		await expect(note).toBeVisible();
+		// The page-wide empty state's 56 px of padding, halved where it sits inside a section.
+		expect(await note.evaluate((el) => getComputedStyle(el.parentElement!).paddingTop)).toBe("32px");
 	});
 
 	test("Top genres shows an error when the top tracks fail", async ({ page }) => {

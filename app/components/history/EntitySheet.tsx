@@ -383,7 +383,8 @@ export function EntitySheet() {
 			open={Boolean(entry)}
 			onClose={close}
 			title={row?.name ?? "Details"}
-			className="w-[min(46rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
+			// `!`: Dialog sets its own width, and cn() doesn't merge Tailwind classes.
+			className="!w-[min(46rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
 			header={(titleId) =>
 				entry && row ? (
 					<Header key={row.key} entry={entry} row={row} titleId={titleId} canGoBack={stack.length > 1} takeFocus={navigated} />

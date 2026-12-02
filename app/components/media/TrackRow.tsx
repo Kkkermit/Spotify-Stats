@@ -35,7 +35,8 @@ export function ArtistLinks({ track }: { track: Track }) {
 				if (link.right <= box.right) return;
 				// The "…" stays where layout put it, over the text, unless clipping takes its place.
 				line.style.textOverflow = "clip";
-				line.scrollLeft += link.right - box.right + 4;
+				// The whole link when it fits; a name wider than the line (a 320 px phone) shows its start.
+				line.scrollLeft += link.width <= box.width - 4 ? link.right - box.right + 4 : link.left - box.left;
 			}}
 			onBlur={(e) => {
 				const line = clippingLine(e.target);

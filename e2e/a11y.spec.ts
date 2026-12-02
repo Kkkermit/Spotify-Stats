@@ -299,13 +299,14 @@ test.describe("keyboard", () => {
 		test.skip(!isMobile, "Rows are only this narrow on phones");
 		await seedDemo(page);
 		await page.goto("/top/tracks");
-		await expect(page.getByRole("row").first()).toBeVisible();
-		// A link that starts past the "…" of its truncated line.
+		// The songs, not the loading rows shaped like them.
+		await expect(page.locator('#main [role="row"] a[href^="/artist/"]').first()).toBeVisible();
+		// A link whose end (or all of it) is past the "…" of its truncated line.
 		const found = await page.evaluate(() => {
 			const links = Array.from(document.querySelectorAll<HTMLElement>('#main [role="row"] a[href^="/artist/"]'));
 			const hidden = links.find((a) => {
 				const line = a.closest<HTMLElement>(".truncate")!;
-				return a.getBoundingClientRect().left > line.getBoundingClientRect().right - 12;
+				return a.getBoundingClientRect().right > line.getBoundingClientRect().right + 1;
 			});
 			hidden?.setAttribute("data-cut-off", "");
 			return Boolean(hidden);
@@ -326,6 +327,16 @@ test.describe("keyboard", () => {
 		// Leaving it puts the line back as it was.
 		await page.keyboard.press("Tab");
 		expect(await link.evaluate((a) => a.closest<HTMLElement>(".truncate")!.scrollLeft)).toBe(0);
+
+		// On the narrowest phone the name is wider than its line: focus shows where it starts.
+		await page.setViewportSize({ width: 320, height: 640 });
+		await link.focus();
+		const start = await link.evaluate((a) => {
+			const r = a.getBoundingClientRect();
+			const box = a.closest<HTMLElement>(".truncate")!.getBoundingClientRect();
+			return { wider: r.width > box.width, startShows: Math.abs(r.left - box.left) <= 1 };
+		});
+		expect(start).toEqual({ wider: true, startShows: true });
 	});
 
 	test("a playlist that can't load still has its one h1: the error", async ({ page }) => {

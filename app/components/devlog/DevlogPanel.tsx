@@ -134,7 +134,8 @@ function useSystemInfo() {
 	const live: Record<string, string> = {
 		Session: auth,
 		"Listening history": dataset ? `${historyStatus} · ${formatNumber(dataset.ts.length)} plays · ${dataset.sources.map((s) => s.kind).join(", ") || "no sources"}${dataset.podcasts ? ` · ${dataset.podcasts.plays.length} podcast plays` : ""}` : historyStatus,
-		Player: playerState ? `${playerState.isPlaying ? "playing" : "paused"} · ${playerState.item?.name ?? "nothing"} · ${playerState.device?.name ?? "no device"}` : loaded ? "nothing playing" : "not loaded",
+		// The device's kind, not its name: devices are named after their owners ("Sam's iPhone").
+		Player: playerState ? `${playerState.isPlaying ? "playing" : "paused"} · ${playerState.item?.name ?? "nothing"} · ${playerState.device ? `on a ${playerState.device.type.toLowerCase()}` : "no device"}` : loaded ? "nothing playing" : "not loaded",
 		"Player problem": issue ?? "none",
 		"Starting Spotify": String(launching),
 		Route: redactUrl(`${location.pathname}${location.search}`),

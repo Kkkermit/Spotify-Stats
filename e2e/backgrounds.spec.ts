@@ -4,7 +4,8 @@ import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
 
 /**
  * Where the backgrounds go: a see-through window is the same glass everywhere (pages outside the
- * app shell, the Lyrics page, the full-screen player), never the stand-in greens.
+ * app shell, the Lyrics page, the full-screen player), never the stand-in greens, and performance
+ * mode drops blur, glow and decorative animation.
  */
 
 desktopOnlyUnlessAllSizes();
@@ -125,5 +126,34 @@ test.describe("see-through window", () => {
 		await page.goto("/lyrics");
 		await expect(page.getByTestId("lyrics-backdrop")).toBeAttached();
 		await expect(page.getByTestId("lyrics-shade")).toBeAttached();
+	});
+});
+
+test.describe("performance mode", () => {
+	const eqAnimations = (page: Page) =>
+		page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "eq").length);
+
+	test("turns off glow, the playing bars' animation and blur behind dialogs", async ({ page }) => {
+		await seedDemo(page, { performance: true });
+		await page.goto("/now-playing");
+		await page.locator("#main").getByRole("button", { name: "Play", exact: true }).click();
+		await expect(page.locator("#main").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+		await expect(page.locator(".animate-eq").first()).toBeVisible();
+		expect(await eqAnimations(page)).toBe(0);
+		expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent-glow").trim())).toBe("transparent");
+		await page.locator("#main").getByRole("button", { name: /This PC/ }).click();
+		const dialog = page.locator("dialog[open]");
+		await expect(dialog).toBeVisible();
+		expect(await dialog.evaluate((el) => getComputedStyle(el, "::backdrop").backdropFilter)).toBe("none");
+		await page.keyboard.press("Escape");
+
+		// And back on without it (moving within the app, so the demo keeps playing).
+		const nav = page.getByRole("navigation", { name: "Main" });
+		await nav.getByRole("link", { name: "Settings" }).click();
+		await page.getByRole("switch", { name: "Performance mode" }).click();
+		await nav.getByRole("link", { name: "Now playing" }).click();
+		await expect(page.locator("#main").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+		await expect.poll(() => eqAnimations(page)).toBeGreaterThan(0);
+		expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent-glow").trim())).not.toBe("transparent");
 	});
 });

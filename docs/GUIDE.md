@@ -156,6 +156,9 @@ nothing behind it to see.
   cover's colours. With nothing playing, or a cover whose colours can't be read, the glass stays
   neutral. Every page is the same glass, the Lyrics page included (its blurred artwork shows when
   the window is solid), and so are the welcome and set-up pages before you sign in.
+- **Performance mode** (**Motion & performance**): no frosted blur, no accent glow, and no
+  decorative animation (the playing bars, the album-colour waves' motion, covers that follow your
+  mouse), for battery and older graphics. Spinners still turn while something loads.
 - **Covers that follow your mouse:** album covers (Now Playing, the full-screen player, album,
   playlist and artist pages, and a little in the cover grids) lean toward the pointer with a soft
   sheen. They stay still with **Motion & performance → Animations: Reduced** (or your system's

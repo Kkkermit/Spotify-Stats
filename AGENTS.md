@@ -530,7 +530,9 @@ The code works around these; don't "fix" code that looks odd without checking th
   option in view.
 - Motion: Framer Motion through `LazyMotion` (use `m.` components) or CSS keyframes. Everything
   must respect reduced motion (system or the app setting, `data-motion="reduced"`) and
-  performance mode (`data-perf`), which also removes blur and glow.
+  performance mode (`data-perf`), which also removes blur, glow (`--accent-glow`) and decorative
+  animation (the playing bars, the lyrics' breathing dots; `index.css`), keeping only spinners and
+  loading shimmer.
 
 ### Accessibility
 
@@ -639,7 +641,7 @@ modules that need context are welcome.
     performance mode, links under them still working, no sideways scroll.
   - `backgrounds.spec.ts`: a see-through window is the same glass everywhere (pages outside the
     shell, the Lyrics page, the full-screen player, measured in pixels: neutral with nothing
-    playing, never the stand-in greens).
+    playing, never the stand-in greens), and performance mode's missing glow, bars and blur.
   - `security.spec.ts`: attacks from outside: another site framing the app, sign-in scopes and
     PKCE parameters (web and desktop), secrets in the developer log's system info, double
     submits, and hostile values in every `ss.*` storage key.

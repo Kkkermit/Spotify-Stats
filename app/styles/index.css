@@ -755,8 +755,22 @@ html:has(#main) {
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
 }
 
+/*
+ * Performance mode: no blur, no glow and no decorative animation, each of which costs GPU time
+ * while the app sits open all day. The accent glow is an inline variable (settings/apply.ts), hence
+ * !important. Spinners and loading shimmer stay: they say something is happening.
+ */
 [data-perf="true"] {
 	--glass-blur: 0px !important;
+	--accent-glow: transparent !important;
+}
+[data-perf="true"] :is(.animate-eq, .animate-eq-soft, .lyric-gap) {
+	animation: none !important;
+}
+[data-perf="true"] .backdrop-blur-sm,
+[data-perf="true"] dialog::backdrop {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

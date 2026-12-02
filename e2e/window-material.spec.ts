@@ -157,8 +157,8 @@ test.describe("window material", () => {
 		await page.locator("body").press("f");
 		await expect(page.getByRole("dialog", { name: "Full-screen player" })).toBeVisible();
 		await expect(html).toHaveAttribute("data-transparent", "false");
-		// Solid before the window grows, not a few frames after.
-		expect(await pageAtFullscreen()).toEqual(["enter: false"]);
+		// Solid before the window grows, not a few frames after (it's asked to grow once that's painted).
+		await expect.poll(pageAtFullscreen).toEqual(["enter: false"]);
 		await desktop.emit("tauri://blur", null);
 		await burst(page, "tauri://resize", SIZE, 4);
 		await expect.poll(() => desktop.materials()).toEqual(["mica", "reassert mica"]);

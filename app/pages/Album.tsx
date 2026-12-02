@@ -1,4 +1,5 @@
 import { Disc3, ExternalLink, Play } from "lucide-react";
+import { Fragment } from "react";
 import { Link, useParams } from "react-router";
 import { Artwork } from "../components/media/Artwork";
 import { TiltCover } from "../components/media/TiltCover";
@@ -32,21 +33,40 @@ export default function Album() {
 				<div className="min-w-0">
 					<p className="eyebrow">{al?.albumType === "single" ? "Single" : al?.albumType === "compilation" ? "Compilation" : "Album"}</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">
-						{al?.name ?? <Skeleton className="h-10 w-2/3" />}
+						{/* Focus lands here on navigation: until the name arrives, it says what's coming. */}
+						{al?.name ?? (
+							<>
+								<span className="sr-only">Loading album</span>
+								<Skeleton className="h-10 w-2/3" />
+							</>
+						)}
 					</h1>
 					{al ? (
-						<p className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted [overflow-wrap:anywhere]">
-							{al.artists.map((a, i) => (
-								<span key={a.id}>
-									{i > 0 ? ", " : null}
-									<Link to={`/artist/${a.id}`} className="font-semibold text-fg hover:underline">
-										{a.name}
-									</Link>
-								</span>
-							))}
-							{al.releaseDate ? <span>· {formatReleaseDate(al.releaseDate)}</span> : null}
-							<span>· {al.tracks.length} tracks, {formatListening(total)}</span>
-							{al.label ? <span>· {al.label}</span> : null}
+						// Laid out like the playlist header: each fact its own item, the dots between them
+						// spaced evenly, and the artists one item (a gap would open before each comma).
+						<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted [overflow-wrap:anywhere]">
+							<span>
+								{al.artists.map((a, i) => (
+									<span key={`${a.id}-${i}`}>
+										{i > 0 ? ", " : null}
+										{a.id ? (
+											<Link to={`/artist/${a.id}`} className="font-semibold text-fg hover:underline">
+												{a.name}
+											</Link>
+										) : (
+											<span className="font-semibold text-fg">{a.name}</span>
+										)}
+									</span>
+								))}
+							</span>
+							{[al.releaseDate ? formatReleaseDate(al.releaseDate) : null, `${al.tracks.length} tracks, ${formatListening(total)}`, al.label || null]
+								.filter((fact): fact is string => Boolean(fact))
+								.map((fact) => (
+									<Fragment key={fact}>
+										<span aria-hidden>·</span>
+										<span>{fact}</span>
+									</Fragment>
+								))}
 						</p>
 					) : null}
 				</div>

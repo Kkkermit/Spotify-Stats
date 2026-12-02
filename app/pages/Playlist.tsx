@@ -111,7 +111,13 @@ function PlaylistView({ id }: { id: string | undefined }) {
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">{p?.collaborative ? "Collaborative playlist" : p?.public === false ? "Private playlist" : "Playlist"}</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-3xl font-extrabold tracking-tight text-balance outline-none sm:text-5xl">
-						{p?.name ?? <Skeleton className="h-10 w-2/3" />}
+						{/* Focus lands here on navigation: until the name arrives, it says what's coming. */}
+						{p?.name ?? (
+							<>
+								<span className="sr-only">Loading playlist</span>
+								<Skeleton className="h-10 w-2/3" />
+							</>
+						)}
 					</h1>
 					{p?.description ? <p className="mt-3 line-clamp-2 max-w-3xl text-muted [overflow-wrap:anywhere]">{p.description}</p> : null}
 					<p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted [overflow-wrap:anywhere]">

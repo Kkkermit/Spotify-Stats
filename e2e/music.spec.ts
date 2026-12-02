@@ -35,6 +35,19 @@ test("a song list as wide as a phone gives the title the room the length took", 
 	await expect(row.getByText(/^\d+:\d\d$/)).toBeVisible();
 });
 
+test("a page still loading says what's coming in its heading, which focus lands on", async ({ page }) => {
+	await mockSpotify(page, { latency: 2_500 });
+	for (const [path, loading, name] of [
+		["/playlist/playlist0", "Loading playlist", "Playlist 1"],
+		["/album/album0", "Loading album", "Album 1"],
+		["/artist/artist0", "Loading artist", "Artist 1"],
+	]) {
+		await page.goto(path);
+		await expect(page.getByRole("heading", { level: 1, name: loading })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 15_000 });
+	}
+});
+
 test("songs and covers arrive where their loading shapes were", async ({ page }) => {
 	await mockSpotify(page, { latency: 1_500 });
 	// A playlist's songs: the same row height, and the artwork where the grey square was.
@@ -67,4 +80,42 @@ test("songs and covers arrive where their loading shapes were", async ({ page })
 	});
 	expect(Math.abs(card.width - loadingCard!.width)).toBeLessThanOrEqual(1);
 	expect(Math.abs(card.x - loadingCard!.x)).toBeLessThanOrEqual(1);
+});
+
+test("an album's artists read as a list, without a gap before each comma", async ({ page }) => {
+	await mockSpotify(page);
+	const artists = [
+		{ id: "artist1", name: "Artist One", uri: "spotify:artist:artist1", type: "artist" },
+		{ id: "artist2", name: "Artist Two", uri: "spotify:artist:artist2", type: "artist" },
+	];
+	await page.route("https://api.spotify.com/v1/albums/duets*", (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			headers: { "access-control-allow-origin": "*" },
+			body: JSON.stringify({
+				id: "duets",
+				type: "album",
+				album_type: "album",
+				name: "Duets",
+				uri: "spotify:album:duets",
+				release_date: "1999-05-01",
+				release_date_precision: "day",
+				label: "Duet Records",
+				images: [],
+				artists,
+				total_tracks: 1,
+				tracks: {
+					items: [{ id: "song1", type: "track", name: "Song", uri: "spotify:track:song1", duration_ms: 200_000, explicit: false, track_number: 1, is_local: false, artists, external_urls: { spotify: "https://open.spotify.com/track/song1" } }],
+					total: 1,
+				},
+			}),
+		}),
+	);
+	await page.goto("/album/duets");
+	const header = page.locator("#main header");
+	const [one, two] = [(await header.getByRole("link", { name: "Artist One" }).boundingBox())!, (await header.getByRole("link", { name: "Artist Two" }).boundingBox())!];
+	// Just ", " between the names (about 7 px), not a flex gap on top of it.
+	expect(two.x - (one.x + one.width)).toBeLessThan(12);
+	await expect(header.getByText("Duet Records")).toBeVisible();
 });

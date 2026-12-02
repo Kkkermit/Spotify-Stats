@@ -72,7 +72,14 @@ export default function Artist() {
 				<div className="min-w-0 flex-1">
 					<p className="eyebrow">Artist</p>
 					<h1 tabIndex={-1} data-page-heading className="mt-2 text-4xl font-extrabold tracking-tight text-balance outline-none sm:text-6xl">
-						{a?.name ?? <Skeleton className="h-12 w-1/2" />}
+						{/* Focus lands here on navigation: until the name arrives, it says what's coming. */}
+						{a?.name ?? (
+							<>
+								<span className="sr-only">Loading artist</span>
+								{/* A set width on phones: centred, the heading is only as wide as what's in it. */}
+								<Skeleton className="mx-auto h-12 w-56 max-w-full sm:mx-0 sm:w-1/2" />
+							</>
+						)}
 					</h1>
 					<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
 						{a?.genres.slice(0, 4).map((g) => <Badge key={g}>{g}</Badge>)}

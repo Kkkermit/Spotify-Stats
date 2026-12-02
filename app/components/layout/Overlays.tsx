@@ -94,7 +94,7 @@ export function Toasts() {
 								</button>
 							) : null}
 						</div>
-						<button type="button" aria-label="Dismiss notification" onClick={() => close(t.id)} className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
+						<button type="button" aria-label="Dismiss notification" data-tip="Dismiss" aria-keyshortcuts="Escape" onClick={() => close(t.id)} className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
 							<X aria-hidden className="size-4" />
 						</button>
 					</m.div>
@@ -126,7 +126,7 @@ const SHORTCUTS: [string[], string][] = [
 	[["Ctrl", "+ / −"], "Bigger or smaller interface (desktop app; Ctrl 0 resets)"],
 	// One row with both keys: two rows both called "Search" read like a mistake.
 	[["/", " or ", "Ctrl", "K"], "Search"],
-	[["G", "then O / T / R / I / L"], "Go to Overview, Top, Recent, Insights, Library"],
+	[["G", "then O / T / R / I / L / S"], "Go to Overview, Top, Recent, Insights, Library, Settings"],
 	[["?"], "Show this list"],
 ];
 

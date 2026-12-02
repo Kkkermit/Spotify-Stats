@@ -74,7 +74,7 @@ export default function Search() {
 					/>
 					{remote.isFetching ? <Spinner label="Searching" /> : null}
 					{q ? (
-						<button type="button" aria-label="Clear search" onClick={() => setQ("")} className="grid size-9 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
+						<button type="button" aria-label="Clear search" data-tip="Clear search" onClick={() => setQ("")} className="grid size-9 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-fg">
 							<X aria-hidden className="size-5" />
 						</button>
 					) : null}

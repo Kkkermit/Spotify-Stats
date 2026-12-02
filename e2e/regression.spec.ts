@@ -204,3 +204,36 @@ test("search opened while the next page is still downloading keeps the focus", a
 	await expect(page.locator("#global-search")).toBeFocused();
 	await expect(page.locator("#global-search")).toHaveValue("dream");
 });
+
+test("page code arrives ahead of the click: likely pages while idle, others on hover, each once", async ({ page }) => {
+	const errors = trackErrors(page);
+	// Page chunks are named after their page: /assets/Recent-a1b2c3.js.
+	const fetched: string[] = [];
+	page.on("request", (request) => {
+		const chunk = /\/assets\/([A-Za-z]+)-[\w-]+\.js$/.exec(request.url())?.[1];
+		if (chunk) fetched.push(chunk);
+	});
+	await seedDemo(page);
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	// Idle after start-up: the pages people usually open next.
+	await expect.poll(() => fetched, { timeout: 15_000 }).toEqual(expect.arrayContaining(["Top", "Library", "Search", "NowPlaying", "Streams", "Insights"]));
+	expect(fetched).not.toContain("Recent");
+
+	const nav = page.getByRole("navigation", { name: "Main" });
+	await nav.getByRole("link", { name: "Recently played" }).hover();
+	await expect.poll(() => fetched).toContain("Recent");
+	await nav.getByRole("link", { name: "Recently played" }).click();
+	await expect(page.getByRole("heading", { level: 1, name: /recently played/i })).toBeVisible();
+	// Keyboard focus counts as intent too.
+	await nav.getByRole("link", { name: "Import history" }).focus();
+	await expect.poll(() => fetched).toContain("Import");
+	// Back and forth between pages already here asks for nothing again.
+	await nav.getByRole("link", { name: "Insights" }).click();
+	await expect(page.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
+	await nav.getByRole("link", { name: "Overview" }).click();
+	await nav.getByRole("link", { name: "Insights" }).hover();
+	await page.waitForTimeout(300);
+	expect(fetched.filter((name, i) => fetched.indexOf(name) !== i)).toEqual([]);
+	expect(errors).toEqual([]);
+});

@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
+import { prefetchOnIntent } from "../../routes";
 import { useReducedMotion } from "../../settings/apply";
 import { Artwork } from "../media/Artwork";
 import { Menu } from "../ui/Menu";
@@ -68,7 +69,11 @@ function PlaylistLink({ id, label, collapsed, nested, reorderable }: { id: strin
 	return (
 		<NavLink
 			to={`/playlist/${id}`}
+			{...prefetchOnIntent("/playlist/")}
 			data-tip={collapsed ? name : undefined}
+			// Alt + arrow chips next to a playlist's name would read like a way to open it.
+			data-tip-keys=""
+			data-tip-side="right"
 			aria-describedby={reorderable ? "pin-reorder-hint" : undefined}
 			aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
 			className={({ isActive }) =>
@@ -109,7 +114,10 @@ function FolderRow({
 				{/* A plain Link: NavLink would call every folder the current page anywhere on /library. */}
 				<Link
 					to={`/library?folder=${encodeURIComponent(folder.id)}`}
+					{...prefetchOnIntent("/library")}
 					data-tip={collapsed ? folder.name : undefined}
+					data-tip-keys=""
+					data-tip-side="right"
 					aria-current={active ? "page" : undefined}
 					aria-describedby="pin-reorder-hint"
 					aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -126,6 +134,7 @@ function FolderRow({
 						aria-expanded={open}
 						aria-controls={listId}
 						aria-label={`${open ? "Hide" : "Show"} playlists in ${folder.name}`}
+						data-tip={open ? "Hide playlists" : "Show playlists"}
 						onClick={onToggle}
 						className={cn("absolute top-1/2 right-9 hidden size-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg", !collapsed && "lg:grid")}
 					>
@@ -373,6 +382,7 @@ export function MobilePins({ onNavigate }: { onNavigate: () => void }) {
 						<li key={`${pin.kind}:${pin.id}`}>
 							<NavLink
 								to={folder ? `/library?folder=${encodeURIComponent(folder.id)}` : `/playlist/${pin.id}`}
+								{...prefetchOnIntent(folder ? "/library" : "/playlist/")}
 								onClick={onNavigate}
 								className="flex h-12 items-center gap-2.5 rounded-xl bg-surface-2 px-2.5 text-sm font-semibold"
 							>

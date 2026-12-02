@@ -1,13 +1,14 @@
 import { ArrowLeft, ExternalLink, KeyRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { Logo } from "../components/brand/Logo";
 import { TitleBar } from "../components/layout/TitleBar";
 import { Button } from "../components/ui/Button";
 import { CopyButton } from "../components/ui/CopyButton";
 import { Notice } from "../components/ui/Feedback";
+import { SignInProblem } from "../components/auth/ClientIdHelp";
 import { SigningIn } from "../components/auth/SigningIn";
-import { DESKTOP_REDIRECT_URI, IS_DESKTOP, isLocalhostOrigin, isValidClientId, SPOTIFY_DASHBOARD_URL, webRedirectUri } from "../lib/env";
+import { DESKTOP_REDIRECT_URI, envClientId, IS_DESKTOP, isLocalhostOrigin, isValidClientId, maskClientId, SPOTIFY_DASHBOARD_URL, webRedirectUri } from "../lib/env";
 import { useDocumentTitle } from "../lib/hooks";
 import { toast } from "../lib/notify";
 import { openExternal } from "../lib/platform";
@@ -27,33 +28,62 @@ function CopyField({ value, label }: { value: string; label: string }) {
 
 /**
  * First-run setup: each user creates their own (free) Spotify developer app and pastes the
- * Client ID. Nothing secret is involved; the ID is stored only on this device.
+ * Client ID. Nothing secret is involved; the ID is stored only on this device. It is also where a
+ * wrong Client ID gets fixed: signed-out people can't reach Settings, so the landing page, the
+ * sign-in wait and sign-in errors all link here, with the saved ID filled in.
  */
 export default function Setup() {
 	useDocumentTitle("Set up Spotify access");
 	const saved = useSettings((s) => s.clientId);
 	const set = useSettings((s) => s.set);
-	const error = useAuth((s) => s.error);
-	const signingIn = useAuth((s) => s.status === "signing-in");
+	const status = useAuth((s) => s.status);
+	const signingIn = status === "signing-in";
 	const navigate = useNavigate();
+	const location = useLocation();
 	const [value, setValue] = useState(saved);
 	const [touched, setTouched] = useState(false);
-	const valid = isValidClientId(value);
+	const fieldRef = useRef<HTMLInputElement>(null);
+	const buildId = envClientId();
+	// Empty is fine when the build has a Client ID of its own: sign-in falls back to it.
+	const valid = isValidClientId(value) || (!value.trim() && Boolean(buildId));
 	const redirectUri = IS_DESKTOP ? DESKTOP_REDIRECT_URI : webRedirectUri();
+
+	/** Ready to type over: a wrong ID is usually replaced with a fresh paste. */
+	const editField = () => {
+		fieldRef.current?.focus();
+		fieldRef.current?.select();
+	};
+	const editRequested = Boolean((location.state as { editClientId?: unknown } | null)?.editClientId);
+	useEffect(() => {
+		if (!editRequested) return;
+		fieldRef.current?.focus();
+		fieldRef.current?.select();
+	}, [editRequested]);
+
+	const signIn = () =>
+		beginLogin()
+			.then(() => navigate("/", { replace: true }))
+			.catch(() => undefined);
 
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
 		setTouched(true);
 		if (!valid) {
 			// Back to the field: screen readers then read it as invalid, with the message below it.
-			document.getElementById("client-id")?.focus();
+			fieldRef.current?.focus();
 			return;
 		}
 		set("clientId", value.trim());
 		toast("Client ID saved", { tone: "success" });
-		beginLogin()
-			.then(() => navigate("/", { replace: true }))
-			.catch(() => undefined);
+		void signIn();
+	};
+
+	const clear = () => {
+		set("clientId", "");
+		setValue("");
+		setTouched(false);
+		toast("Client ID removed", { tone: "success" });
+		fieldRef.current?.focus();
 	};
 
 	const steps = [
@@ -131,13 +161,22 @@ export default function Setup() {
 					</ol>
 
 					<form onSubmit={submit} className="card mt-4 p-5 sm:p-6" noValidate>
-						<label htmlFor="client-id" className="font-bold">
-							Client ID
-						</label>
-						<div className="mt-3 flex flex-col gap-3 sm:flex-row">
+						<div className="flex min-h-8 items-center justify-between gap-3">
+							<label htmlFor="client-id" className="font-bold">
+								Client ID
+							</label>
+							{/* Signed in, the session needs this ID to stay valid: it changes in Settings instead. */}
+							{saved && status !== "signed-in" && !signingIn ? (
+								<Button variant="ghost" size="sm" className="h-8 px-3" onClick={clear}>
+									Clear saved ID
+								</Button>
+							) : null}
+						</div>
+						<div className="mt-2 flex flex-col gap-3 sm:flex-row">
 							<div className="relative min-w-0 flex-1">
 								<KeyRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
 								<input
+									ref={fieldRef}
 									id="client-id"
 									value={value}
 									onChange={(e) => setValue(e.target.value)}
@@ -156,18 +195,18 @@ export default function Setup() {
 							</Button>
 						</div>
 						<p id="client-id-help" className={touched && !valid ? "mt-2 text-sm text-danger" : "mt-2 text-sm text-subtle"}>
-							{touched && !valid ? "That doesn't look right. A Client ID is 32 letters and numbers." : "Stored only on this device. You can change it later in Settings."}
+							{touched && !valid
+								? "That doesn't look right. A Client ID is 32 letters and numbers."
+								: buildId && !value.trim()
+									? `Leave it empty to use this build's Client ID (${maskClientId(buildId)}).`
+									: "Stored only on this device. You can change it here, or in Settings once you're signed in."}
 						</p>
 						{signingIn ? (
 							<div className="mt-4">
-								<SigningIn className="!max-w-none" />
+								<SigningIn className="!max-w-none" onChangeClientId={editField} />
 							</div>
 						) : null}
-						{error ? (
-							<Notice tone="warning" className="mt-4">
-								{error}
-							</Notice>
-						) : null}
+						<SignInProblem onRetry={() => void signIn()} onCheckClientId={editField} className="mt-4 !max-w-none" />
 					</form>
 				</main>
 			</div>

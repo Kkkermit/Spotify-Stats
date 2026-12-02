@@ -26,12 +26,14 @@ import { liveProgress, usePlayer } from "../../player/store";
 import type { Device } from "../../spotify/types";
 import { IconButton } from "../ui/Button";
 import { Slider } from "../ui/Controls";
+import { useKeyShortcuts } from "../ui/tips";
 
 export function PlayPauseButton({ size = "md" }: { size?: "md" | "lg" }) {
 	const playing = usePlayer((s) => Boolean(s.state?.isPlaying));
 	const toggle = usePlayer((s) => s.togglePlay);
+	const keys = useKeyShortcuts();
 	return (
-		<IconButton label={playing ? "Pause" : "Play"} tone="solid" size={size} onClick={() => void toggle()} aria-keyshortcuts="Space">
+		<IconButton label={playing ? "Pause" : "Play"} tone="solid" size={size} onClick={() => void toggle()} aria-keyshortcuts={keys("Space")}>
 			{playing ? <Pause aria-hidden className="size-5 fill-current" /> : <Play aria-hidden className="size-5 translate-x-px fill-current" />}
 		</IconButton>
 	);
@@ -41,18 +43,19 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 	const shuffle = usePlayer((s) => Boolean(s.state?.shuffle));
 	const repeat = usePlayer((s) => s.state?.repeat ?? "off");
 	const p = usePlayer.getState();
+	const keys = useKeyShortcuts();
 	const icon = size === "lg" ? "size-6" : "size-5";
 	return (
 		<div className="flex items-center justify-center gap-1 sm:gap-2">
 			{/* Toggles keep their name and report on/off as pressed: "Turn shuffle off, pressed" says two things. */}
 			<IconButton
 				label="Shuffle"
-				data-tip={shuffle ? "Shuffle is on" : "Shuffle"}
+				data-tip-state={shuffle ? "on" : "off"}
 				aria-pressed={shuffle}
 				active={shuffle}
 				size={size}
 				onClick={() => void p.toggleShuffle()}
-				aria-keyshortcuts="S"
+				aria-keyshortcuts={keys("S")}
 			>
 				<Shuffle aria-hidden className={icon} />
 			</IconButton>
@@ -67,12 +70,13 @@ export function TransportControls({ size = "md" }: { size?: "md" | "lg" }) {
 				// Named for what is on, never for what the next press does: "Repeat one track, pressed"
 				// while the whole list repeats would mislead.
 				label={repeat === "track" ? "Repeat one track" : "Repeat"}
-				data-tip={repeat === "off" ? "Repeat" : repeat === "context" ? "Repeating all (again for one track)" : "Repeating this track"}
+				data-tip="Repeat"
+				data-tip-state={repeat === "off" ? "off" : repeat === "context" ? "all" : "one track"}
 				aria-pressed={repeat !== "off"}
 				active={repeat !== "off"}
 				size={size}
 				onClick={() => void p.cycleRepeat()}
-				aria-keyshortcuts="R"
+				aria-keyshortcuts={keys("R")}
 			>
 				{repeat === "track" ? <Repeat1 aria-hidden className={icon} /> : <Repeat aria-hidden className={icon} />}
 			</IconButton>

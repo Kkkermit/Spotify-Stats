@@ -125,6 +125,7 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 				<button
 					type="button"
 					aria-label={isCurrentPlaying ? `Pause ${track.name}` : `Play ${track.name}`}
+					data-tip={isCurrentPlaying ? "Pause" : "Play"}
 					onClick={() => (current ? void togglePlay() : onPlay(track))}
 					disabled={track.isLocal}
 					className="absolute inset-0 grid place-items-center rounded-full text-fg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"

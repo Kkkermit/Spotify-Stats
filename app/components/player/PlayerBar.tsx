@@ -11,6 +11,7 @@ import { LikeButton } from "../library/LibraryActions";
 import { useLyricsToggle } from "../lyrics/useLyricsToggle";
 import { openImmersive } from "../../visuals/fullscreen";
 import { IconButton } from "../ui/Button";
+import { useKeyShortcuts } from "../ui/tips";
 import { DevicesDialog } from "./DevicesDialog";
 import { DeviceIcon, PlayPauseButton, ProgressBar, TransportControls, VolumeControl } from "./PlayerControls";
 
@@ -92,6 +93,7 @@ export function PlayerBar() {
 	const state = usePlayer((s) => s.state);
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const lyrics = useLyricsToggle();
+	const keys = useKeyShortcuts();
 	const track = state?.item ?? null;
 	const now = useNow(1000, Boolean(state?.isPlaying));
 	const pct = track ? (liveProgress(state, now) / Math.max(1, track.durationMs)) * 100 : 0;
@@ -108,7 +110,7 @@ export function PlayerBar() {
 						<span className="sr-only">, open player</span>
 					</div>
 				</Link>
-				<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle}>
+				<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle} data-tip-state={lyrics.on ? "on" : "off"} aria-keyshortcuts={keys("L")}>
 					<MicVocal aria-hidden className="size-4" />
 				</IconButton>
 				<IconButton label="Devices" size="sm" onClick={() => setDevicesOpen(true)}>
@@ -152,7 +154,7 @@ export function PlayerBar() {
 				</div>
 
 				<div className="flex items-center justify-end gap-1">
-					<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle} aria-keyshortcuts="L">
+					<IconButton label="Lyrics" size="sm" aria-pressed={lyrics.on} active={lyrics.on} onClick={lyrics.toggle} data-tip-state={lyrics.on ? "on" : "off"} aria-keyshortcuts={keys("L")}>
 						<MicVocal aria-hidden className="size-4" />
 					</IconButton>
 					<Link
@@ -172,7 +174,7 @@ export function PlayerBar() {
 						{state?.device ? <DeviceIcon type={state.device.type} className="size-4" /> : <MonitorSpeaker aria-hidden className="size-4" />}
 					</IconButton>
 					<VolumeControl className="hidden lg:flex" />
-					<IconButton label="Full-screen player" size="sm" onClick={() => void openImmersive()} aria-keyshortcuts="F">
+					<IconButton label="Full-screen player" size="sm" onClick={() => void openImmersive()} aria-keyshortcuts={keys("F")}>
 						<Maximize2 aria-hidden className="size-4" />
 					</IconButton>
 				</div>

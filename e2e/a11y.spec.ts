@@ -422,13 +422,107 @@ test.describe("pointer", () => {
 		await seedDemo(page);
 		await page.goto("/");
 		await page.getByRole("button", { name: "Keyboard shortcuts" }).hover();
-		const tip = page.getByRole("tooltip");
+		// It only repeats the button's name, so screen readers don't hear it (it's still on screen).
+		const tip = page.getByRole("tooltip", { includeHidden: true });
 		await expect(tip).toBeVisible();
+		await expect(tip).toHaveAttribute("aria-hidden", "true");
 		const box = (await tip.boundingBox())!;
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
 		await page.waitForTimeout(500);
 		await expect(tip).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(tip).toHaveCount(0);
+		// Dismissed means dismissed: moving within the button doesn't bring it back.
+		const button = (await page.getByRole("button", { name: "Keyboard shortcuts" }).boundingBox())!;
+		await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 3 });
+		await page.mouse.move(button.x + button.width / 2 + 2, button.y + button.height / 2 + 2, { steps: 3 });
+		await page.waitForTimeout(600);
+		await expect(tip).toHaveCount(0);
+	});
+
+	test("tooltips say a toggle's state and its shortcut, and advertise single keys only while they work", async ({ page }) => {
+		await seedDemo(page);
+		await page.goto("/");
+		const player = page.getByRole("region", { name: "Player" });
+		const tip = page.getByRole("tooltip", { includeHidden: true });
+		const shuffle = player.getByRole("button", { name: "Shuffle" });
+		await shuffle.hover();
+		await expect(tip).toHaveText("Shuffle: offS");
+		await expect(tip.locator("kbd")).toHaveText(["S"]);
+		await expect(shuffle).toHaveAttribute("aria-keyshortcuts", "S");
+		await player.getByRole("button", { name: "Previous" }).hover();
+		await expect(tip.locator("kbd")).toHaveText(["Shift", "←"]);
+		// The sidebar's links show their "g" sequence.
+		await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Insights" }).hover();
+		await expect(tip).toHaveText("InsightsGthenI");
+
+		await page.goto("/settings");
+		await page.getByRole("switch", { name: "Single-key shortcuts" }).click();
+		await shuffle.hover();
+		await expect(tip).toHaveText("Shuffle: off");
+		await expect(tip.locator("kbd")).toHaveCount(0);
+		// Nor to screen readers.
+		await expect(shuffle).not.toHaveAttribute("aria-keyshortcuts");
+		await player.getByRole("button", { name: "Previous" }).hover();
+		await expect(tip.locator("kbd")).toHaveText(["Shift", "←"]);
+		// Its label shows and its shortcut is off: the link has nothing to add, so no tip.
+		await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Insights" }).hover();
+		await page.waitForTimeout(600);
+		await expect(tip).toHaveCount(0);
+		await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Search" }).hover();
+		await expect(tip.locator("kbd")).toHaveText(["Ctrl", "K"]);
+	});
+
+	test("a tooltip that adds to a control's name describes it while it shows", async ({ page }) => {
+		await seedDemo(page);
+		await page.goto("/");
+		const table = page.getByRole("button", { name: "Table" }).first();
+		await table.hover();
+		const tip = page.getByRole("tooltip");
+		await expect(tip).toHaveText("Show as table");
+		await expect(table).toHaveAccessibleDescription("Show as table");
+		await page.mouse.move(0, 0);
+		await expect(tip).toHaveCount(0);
+		await expect(table).not.toHaveAttribute("aria-describedby");
+	});
+
+	test("tooltips stay readable in every theme, see-through or not", async ({ page }) => {
+		const tip = page.getByRole("tooltip", { includeHidden: true });
+		for (const theme of THEMES) {
+			for (const transparency of [false, true]) {
+				await page.addInitScript(
+					([t, see]) => {
+						localStorage.setItem("ss.demo", "true");
+						localStorage.setItem("ss.settings", JSON.stringify({ state: { theme: t, motion: "reduced", transparency: see, transparencyLevel: 90 }, version: 2 }));
+					},
+					[theme, transparency] as const,
+				);
+				await page.goto("/");
+				await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Shuffle" }).hover();
+				await expect(tip).toBeVisible();
+				const colours = await tip.evaluate((el) => ({
+					bg: getComputedStyle(el).backgroundColor,
+					text: getComputedStyle(el).color,
+					state: getComputedStyle(el.querySelector("span span")!).color,
+					key: getComputedStyle(el.querySelector("kbd")!).color,
+				}));
+				// Opaque whatever the transparency, so nothing behind it can lower its contrast.
+				expect(colours.bg, `${theme} tooltip background`).toMatch(/^rgb\(/);
+				for (const part of ["text", "state", "key"] as const)
+					expect(await contrastOf(page, colours[part], colours.bg), `${theme}${transparency ? " see-through" : ""} tooltip ${part}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+
+	test("on touch screens a tap never leaves a tooltip behind [all sizes]", async ({ page, isMobile }, info) => {
+		test.skip(!isMobile && info.project.name !== "tablet", "Needs a touch screen");
+		await seedDemo(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+		const play = page.getByRole("region", { name: "Player" }).getByRole("button", { name: /^(Play|Pause)$/ }).first();
+		await play.tap();
+		await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Lyrics" }).first().tap();
+		await page.waitForTimeout(800);
+		await expect(page.getByRole("tooltip", { includeHidden: true })).toHaveCount(0);
 	});
 });

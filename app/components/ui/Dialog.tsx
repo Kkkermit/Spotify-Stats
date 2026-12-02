@@ -63,7 +63,7 @@ export function Dialog({
 								{description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
 							</div>
 						)}
-						<IconButton label="Close" size="sm" onClick={onClose}>
+						<IconButton label="Close" size="sm" onClick={onClose} aria-keyshortcuts="Escape">
 							<X aria-hidden className="size-4" />
 						</IconButton>
 					</div>

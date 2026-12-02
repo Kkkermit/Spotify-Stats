@@ -43,8 +43,8 @@ export default function Callback() {
 						</p>
 						<div className="flex flex-wrap justify-center gap-3">
 							<ButtonLink to="/">Back to start</ButtonLink>
-							<ButtonLink to="/setup" variant="outline">
-								Check setup
+							<ButtonLink to="/setup" state={{ editClientId: true }} variant="outline">
+								Check your Client ID
 							</ButtonLink>
 						</div>
 					</>

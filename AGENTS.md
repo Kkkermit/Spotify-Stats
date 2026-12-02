@@ -88,7 +88,7 @@ index.html           entry page; its inline script applies the saved theme befor
 
 | Folder        | What lives there                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| (root)        | `main.tsx` (installs the developer log, mounts the app), `App.tsx` (router, providers, session boundary), `vite-env.d.ts`                                                                                                                                                                                                                                                                                                  |
+| (root)        | `main.tsx` (installs the developer log, mounts the app), `App.tsx` (router, providers, session boundary), `routes.ts` (the page loaders and prefetching), `vite-env.d.ts`                                                                                                                                                                                                                                                  |
 | `spotify/`    | Sign-in (PKCE helpers, token lifecycle), the Web API client, one function per endpoint, normalisers from raw JSON to domain types, TanStack Query hooks, domain types; `demo/` holds the mock API and fictional catalogue for demo mode                                                                                                                                                                                    |
 | `history/`    | The listening-history dataset (columnar typed arrays), export parsers and the import Web Worker, "recently played" sync, storage (IndexedDB on web, SQLite via Rust on desktop), save diffs, CSV export, the generated demo history                                                                                                                                                                                        |
 | `analytics/`  | Pure functions over the dataset and top lists: totals, streaks, heatmaps, rankings, streams over a period, per-song/artist/album details                                                                                                                                                                                                                                                                                   |
@@ -152,6 +152,14 @@ loading and syncing, the tray and tooltip (desktop), keyboard shortcuts, the det
 handling after navigation in `useRouteFocus.ts`, next to it. Pages are lazy-loaded, and a crash inside a page shows a
 route-level error while navigation and the player keep working.
 
+**Prefetching** (`routes.ts`): every page's loader is wrapped so the route (`React.lazy`), hovers
+and the idle preload share one load per page (loaded code is never fetched again; a failed load is
+tried again next time). Links in the sidebar, its pins, the phone tabs and the More sheet spread
+`prefetchOnIntent(to)`: 60 ms of hover, or keyboard focus, starts loading that page. Two seconds
+after the page on screen has its code and the window has loaded, the next idle moment fetches
+`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, never with
+Save-Data or on 2G. Nothing of this runs before the first paint.
+
 ### Sign-in (OAuth Authorization Code + PKCE)
 
 `spotify/auth.ts` owns the session in a Zustand store (`signed-out`, `signing-in`, `signed-in`,
@@ -166,6 +174,14 @@ route-level error while navigation and the player keep working.
   answers anything else with an error page and keeps waiting, closes after the first genuine
   callback, and times out after five minutes. A sign-in started while one is pending reuses the
   listener with the new `state`. If no browser opens, the UI shows the link to copy.
+- **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
+  landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
+  offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
+  (`signInFailed` in the store) or a browser sign-in still pending on return
+  (`hasAbandonedSignIn`) offers **Check your Client ID** with the redirect URI to compare
+  (`components/auth/`). `/setup` is public, so it is where the ID is fixed: it opens with the
+  saved ID selected (`state.editClientId`) and can clear it. A failed or cancelled desktop sign-in
+  removes its pending login.
 - `completeLogin` trusts nothing in the callback URL until its `state` matches the pending login,
   maps OAuth error codes to fixed messages (attacker text is never shown), and exchanges the code
   with the verifier. There is no client secret anywhere.
@@ -538,6 +554,15 @@ through `announce()`; errors are `role="alert"`, progress is `role="status"`.
   2.1.4); check the setting in any new one.
 - **Content on hover** (tooltips) can be hovered and dismissed with Esc (1.4.13); toasts wait while
   hovered or focused, and sit in one polite live region (no live roles of their own).
+- **Tooltips** come from one layer (`components/ui/Tooltips.tsx`, helpers in `tips.ts`) reading
+  `data-tip` (never `title`). Give every icon-only or ambiguous control one; don't add one that
+  only repeats a visible label. `data-tip-state` adds a toggle's state ("Repeat: off": say it
+  through `aria-pressed` too), `data-tip-side` a side (flips and shifts to stay on screen), and the
+  key chips come from `aria-keyshortcuts` (first working combination) or `data-tip-keys` for
+  sequences ("G I"; "" for none). Set shortcut attributes with `useKeyShortcuts()`
+  (`keys("S")`), which drops single-key ones while they're off. A tip that repeats the name is
+  `aria-hidden`; one that adds to it describes the control while it shows. Tooltips never show on
+  touch, and their colours are the opaque `--tip-*` tokens.
 - **Form errors** are shown next to the field (`aria-invalid`, `aria-describedby`) and focus
   returns to it, not only in a toast.
 
@@ -585,7 +610,7 @@ modules that need context are welcome.
     horizontal scroll; player, library, import, settings, keyboard, memory, extreme sizes.
   - `real.spec.ts`: the signed-in code path against `mock-spotify.ts` (empty accounts, 5xx, 429,
     offline, expired and revoked tokens, no Premium, hostile names and links, callback replay,
-    corrupt storage, 10,000-track playlists).
+    corrupt storage, 10,000-track playlists, fixing a wrong Client ID on the web and desktop).
   - `autostart.spec.ts`: starting Spotify hidden, with `fake-desktop.ts` (fake `__TAURI_INTERNALS__`
     bridge that records every command and rejects unknown ones) and `fakeConnect` (devices coming
     online).
@@ -596,12 +621,13 @@ modules that need context are welcome.
     timing, dragging and keyboard-moving pins.
   - `regression.spec.ts`: races and bad networks: saves that outlive their page, two tabs sharing
     storage, going offline and back, requests that never answer, quick full-screen toggling,
-    focus while a page's code is still downloading.
+    focus while a page's code is still downloading, page code prefetched once on hover and idle.
   - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
     extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
     full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
-    dragging, hoverable tooltips, form errors.
+    dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
+    behind by a tap), form errors.
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
@@ -685,9 +711,11 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
    history data. Handle loading, empty and error states.
 3. If it calls a new Spotify endpoint, answer it in `spotify/demo/api.ts` (raw Spotify shape) and
    in `e2e/mock-spotify.ts`.
-4. Add a lazy route in `App.tsx` inside the session-guarded children, and a nav entry in
-   `components/layout/nav.ts` (and `MOBILE_TABS`, or the `g` shortcuts in
-   `components/layout/useShortcuts.ts`, if it deserves one).
+4. Add its loader to `pages` and its path to `BY_PATH` in `routes.ts` (and to `LIKELY_NEXT` if
+   people often open it next), a `lazy(pages.<name>)` route in `App.tsx` inside the
+   session-guarded children, and a nav entry in `components/layout/nav.ts` (and `MOBILE_TABS`, or
+   the `g` shortcuts in `components/layout/useShortcuts.ts` plus the entry's `keys`, if it
+   deserves one).
 5. Add the route to `ROUTES` in `e2e/app.spec.ts` (renders, no errors, axe, no horizontal scroll,
    at every size) and spec its behaviour.
 
@@ -746,7 +774,7 @@ Linux; check again when you touch these paths):
 
 | What                              | Budget                                                                               |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
-| Initial JS (gzip)                 | about 180 KB (React, router, motion and query vendor chunks); pages load on demand   |
+| Initial JS (gzip)                 | about 180 KB (React, router, motion and query vendor chunks); pages load on demand, prefetched on hover and once when idle |
 | JS heap after visiting every page | about 50 MB (an e2e test fails above 120 MB)                                         |
 | History in memory                 | at most 19 bytes per play (checked in tests)                                         |
 | Full Insights on 300k plays       | about 0.3 s, in a deferred render so controls stay responsive                        |

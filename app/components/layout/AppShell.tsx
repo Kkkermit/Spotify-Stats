@@ -8,7 +8,7 @@ import { onTrayAction, setTrayTooltip } from "../../lib/platform";
 import { usePollingBoosted } from "../../player/polling";
 import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
-import { LIKELY_NEXT, once, prefetchPage, preloadLikelyPages } from "../../routes";
+import { once, preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
@@ -29,19 +29,24 @@ import { TopBar } from "./TopBar";
 import { useRouteFocus } from "./useRouteFocus";
 import { useShortcuts } from "./useShortcuts";
 
-/** The full-screen player's code: one load, shared by the component and the idle preload. */
+/** The full-screen player's code: one load, shared by the component and the preload. */
 const loadImmersive = once(() => import("../immersive/Immersive"));
 const Immersive = lazy(loadImmersive);
-/** Stands for the full-screen player among the likely next pages (no page path looks like it). */
-const PLAYER = "full-screen player";
 
 /**
- * Once the page on screen is ready and the app is idle, fetch the code of the pages people usually
- * open next, and the full-screen player's. Fetched on the first F instead, the window would turn
- * solid for full screen before the player could draw anything: a frame or more of bare canvas.
+ * The full-screen player opens from anywhere with one key, and its code is small: it's fetched as
+ * soon as the window has loaded. Fetched on the first F instead, the window would turn solid for
+ * full screen (and the app behind it invisible) before the player could draw: a bare canvas
+ * meanwhile. Not left for the idle preload of likely pages, which can take several seconds.
  */
-const preloadNext = () =>
-	preloadLikelyPages(window.location.pathname, [...LIKELY_NEXT, PLAYER], (path) => (path === PLAYER ? loadImmersive().then(() => undefined, () => undefined) : prefetchPage(path)));
+function usePreloadPlayer() {
+	useEffect(() => {
+		const load = () => void loadImmersive().catch(() => undefined);
+		if (document.readyState === "complete") load();
+		else window.addEventListener("load", load, { once: true });
+		return () => window.removeEventListener("load", load);
+	}, []);
+}
 
 /** Polls playback gently: 5 s while visible (3 s while lyrics are playing), 30 s in the background. */
 function usePlaybackPolling() {
@@ -128,7 +133,9 @@ function useDesktopIntegration() {
 export function AppShell() {
 	const scrollRef = useRef<HTMLElement>(null);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
-	useEffect(preloadNext, []);
+	// Once the page on screen is ready and the app is idle, fetch the code of the likely next ones.
+	useEffect(() => preloadLikelyPages(window.location.pathname), []);
+	usePreloadPlayer();
 	usePlaybackPolling();
 	useHistorySync();
 	useDesktopIntegration();

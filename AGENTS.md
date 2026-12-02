@@ -159,10 +159,10 @@ and the idle preload share one load per page (loaded code is never fetched again
 tried again next time). Links in the sidebar, its pins, the phone tabs and the More sheet spread
 `prefetchOnIntent(to)`: 60 ms of hover, or keyboard focus, starts loading that page. Two seconds
 after the page on screen has its code and the window has loaded, the next idle moment fetches
-`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, and the
-full-screen player's code (`AppShell`: fetched on the first F instead, the window would turn
-solid for full screen before the player could draw), never with Save-Data or on 2G. Nothing of
-this runs before the first paint.
+`LIKELY_NEXT` (Top, Library, Search, Now playing, Streams, Insights) side by side, never with
+Save-Data or on 2G. Nothing of this runs before the first paint. The full-screen player's code
+(small, one key away anywhere) is fetched as soon as the window has loaded (`AppShell`): fetched
+on the first F instead, the window would turn solid for full screen before the player could draw.
 
 ### Sign-in (OAuth Authorization Code + PKCE)
 

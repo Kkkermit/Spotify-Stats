@@ -270,8 +270,8 @@ test("going in and out of full screen with another window active never shows a f
 	for (let i = 0; i < 10; i++) await desktop.emit(i % 2 ? "tauri://focus" : "tauri://blur", null);
 	await fullScreen(false);
 	for (let i = 0; i < 10; i++) await desktop.emit("tauri://resize", { width: 1200 + i * 10, height: 700 });
-	// The player's code is here before the first F (fetched while idle): otherwise the window turns
-	// solid for full screen before the player can draw anything.
+	// The player's code is here before the first F (fetched once the window has loaded): otherwise
+	// the window turns solid for full screen before the player can draw anything.
 	await expect.poll(() => fetched, { timeout: 15_000 }).toContain("Immersive");
 	await page.locator("body").press("f");
 	await expect(player(page)).toBeVisible();

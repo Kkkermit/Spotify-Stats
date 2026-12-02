@@ -207,10 +207,11 @@ test("search opened while the next page is still downloading keeps the focus", a
 
 test("page code arrives ahead of the click: likely pages while idle, others on hover, each once", async ({ page }) => {
 	const errors = trackErrors(page);
-	// Page chunks are named after their page: /assets/Recent-a1b2c3.js.
+	// Chunks are named after their module plus an 8-character hash: /assets/Recent-a1b2c3d4.js. The
+	// whole name counts, so two icons sharing a prefix (mic-signal, mic-vocal) aren't one chunk.
 	const fetched: string[] = [];
 	page.on("request", (request) => {
-		const chunk = /\/assets\/([A-Za-z]+)-[\w-]+\.js$/.exec(request.url())?.[1];
+		const chunk = /\/assets\/([\w.-]+?)-[\w-]{8}\.js$/.exec(request.url())?.[1];
 		if (chunk) fetched.push(chunk);
 	});
 	await seedDemo(page);

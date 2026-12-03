@@ -4,17 +4,26 @@
  * Pure functions, plus the hook controls use for `aria-keyshortcuts`.
  */
 import { useCallback } from "react";
+import { IS_MAC } from "../../lib/env";
 import { useSettings } from "../../settings/store";
 
+// A Mac's keys are printed with their symbols (⌃ Control, ⌘ Command), as its own menus show them.
 const KEY_LABELS: Record<string, string> = {
 	ArrowRight: "→",
 	ArrowLeft: "←",
 	ArrowUp: "↑",
 	ArrowDown: "↓",
-	Control: "Ctrl",
+	Control: IS_MAC ? "⌃" : "Ctrl",
+	Meta: "⌘",
 	Escape: "Esc",
 	Space: "Space",
 };
+
+/**
+ * The modifier of the app's Ctrl shortcuts (search, interface size), as `aria-keyshortcuts` names
+ * it: Command (⌘) on a Mac, where their handlers take it as well as Control, Control elsewhere.
+ */
+export const MOD_KEY = IS_MAC ? "Meta" : "Control";
 
 /** Modifiers that make a shortcut more than a single key press (Shift doesn't: "?" is Shift + /). */
 const MODIFIERS = new Set(["Control", "Alt", "Meta"]);

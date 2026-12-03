@@ -73,6 +73,8 @@ or click **Explore the demo** to look around with fictional data first.
   adjusted to stay readable); interface size from 75 % to 150 %; and a see-through window
   (0–90 %) tinted by the playing song's colours. On Windows, choose what shows through: the apps
   behind the window (Clear), the same frosted (Acrylic) or a tint of your wallpaper (Mica).
+- **At home on a Mac:** the desktop app has the Mac's own window, with the traffic lights, rounded
+  corners and full screen in a space of its own; it can keep running in the menu bar.
 - **Accessible:** WCAG 2.2 AA, checked in CI; full keyboard support, single-key shortcuts you can
   turn off, reduced motion and a performance mode.
 - **Developer log:** right-click anywhere → **Developer log** (or <kbd>Ctrl</kbd> <kbd>Shift</kbd>

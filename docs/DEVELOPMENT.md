@@ -123,6 +123,14 @@ would be shrunk onto a grey tile instead. To change it, edit the SVG, run
 from that folder over `src-tauri/icons/icon.icns`. The command makes a whole set; the other files
 would replace the round logo.
 
+**The window on macOS** keeps the system's frame, where Windows and Linux draw their own title bar:
+`src-tauri/tauri.macos.conf.json`, which Tauri merges over `tauri.conf.json` on a Mac, turns the
+decorations on with the traffic lights over the app's title bar. The merge replaces the `windows`
+list whole, so the Mac file repeats the main window: change a window setting in both files
+(`scripts/tauri-config.test.ts` checks they match apart from the Mac keys). How it looks (rounded
+corners with a see-through window, the shadow, where the traffic lights sit) can only be checked
+on a Mac, with `npm run desktop:dev`.
+
 ### Production web build
 
 ```bash
@@ -213,6 +221,12 @@ There are three projects: `desktop` (1366 × 768), `tablet` (820 × 1180, touch)
 test's title contains `[all sizes]` (`playwright.config.ts` filters them, so `--project=phone`
 lists only the tests that run there). To see why a test failed, run it again with `--trace on`
 and open the trace with `npx playwright show-trace`.
+
+Desktop-only behaviour runs against `e2e/fake-desktop.ts`, a fake Tauri bridge that answers and
+records the app's commands. It plays the Windows app; `fakeDesktop(page, { os: "macos" })` plays
+the Mac app instead (a Mac's user agent, which the app goes by when the build doesn't name its
+system), as `e2e/macos.spec.ts` does. It checks what the page does with the Mac's window (no
+buttons of its own, the drag region, close and full screen), not how macOS draws it.
 
 CI splits the tests between four jobs. To run one job's share, as CI does:
 

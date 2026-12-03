@@ -7,9 +7,9 @@ import { useMe } from "../../spotify/queries";
 import { Logo } from "../brand/Logo";
 import { Artwork } from "../media/Artwork";
 import { IconButton } from "../ui/Button";
-import { useKeyShortcuts } from "../ui/tips";
+import { MOD_KEY, useKeyShortcuts } from "../ui/tips";
 import { IS_DESKTOP } from "../../lib/platform";
-import { toggleWindowFullscreen, useFullscreen } from "../../visuals/fullscreen";
+import { toggleWindowFullscreen, useFullscreen, WINDOW_FULLSCREEN_KEYS } from "../../visuals/fullscreen";
 import { Menu } from "../ui/Menu";
 
 export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
@@ -55,7 +55,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 								onChange={(e) => setQ(e.target.value)}
 								placeholder="Search songs, artists, playlists"
 								className="min-w-0 flex-1 bg-transparent text-sm text-fg placeholder:text-subtle focus:outline-none"
-								aria-keyshortcuts={keys("/ Control+K")}
+								aria-keyshortcuts={keys(`/ ${MOD_KEY}+K`)}
 							/>
 						</label>
 					</form>
@@ -71,7 +71,7 @@ export function TopBar({ onShortcuts }: { onShortcuts: () => void }) {
 						size="sm"
 						onClick={() => void toggleWindowFullscreen()}
 						aria-pressed={fullscreen}
-						aria-keyshortcuts={IS_DESKTOP ? "F11" : undefined}
+						aria-keyshortcuts={IS_DESKTOP ? WINDOW_FULLSCREEN_KEYS : undefined}
 						className="max-sm:hidden"
 					>
 						{fullscreen ? <Shrink aria-hidden className="size-4" /> : <Expand aria-hidden className="size-4" />}

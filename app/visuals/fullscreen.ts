@@ -1,11 +1,20 @@
 /**
- * Full screen: the window itself (F11 in the desktop app, the Fullscreen API in a browser), and
- * the immersive player views (album cover, lyrics, or both side by side) that cover the whole app.
+ * Full screen: the window itself (F11 in the desktop app, ⌃⌘F on a Mac, the Fullscreen API in a
+ * browser), and the immersive player views (album cover, lyrics, or both side by side) that cover
+ * the whole app.
  */
 import { useEffect } from "react";
 import { create } from "zustand";
-import { IS_DESKTOP } from "../lib/env";
+import { IS_DESKTOP, IS_MAC } from "../lib/env";
 import { pageSeeThrough } from "./windowMaterial";
+
+/**
+ * The desktop app's key for a full-screen window, as `aria-keyshortcuts` writes it. On a Mac, F11
+ * shows the desktop, and ⌃⌘F is the system's own: the app menu's Toggle Full Screen answers it
+ * (the page lets it through) and the window ends up just as it does from F11 here, through the
+ * resize that useWindowFullscreenSync follows.
+ */
+export const WINDOW_FULLSCREEN_KEYS = IS_MAC ? "Control+Meta+F" : "F11";
 
 export type ImmersiveView = "cover" | "lyrics" | "both";
 
@@ -129,6 +138,53 @@ export function setWindowFullscreen(on: boolean): Promise<boolean> {
 
 export function toggleWindowFullscreen(): Promise<boolean> {
 	return setWindowFullscreen(!fullscreenSoon());
+}
+
+/**
+ * Desktop: take the window out of full screen and resolve once it is out for real, so that it can
+ * be hidden. macOS reports a window out of full screen the moment it's asked (tao), while it is
+ * still animating back to its place, and a window hidden before that leaves its full-screen Space
+ * behind, empty. The way out ends with a resize that finds the window no longer full screen: done
+ * once `quietMs` pass without another, or after `timeoutMs` whatever happened. Resolves at once if
+ * the window isn't full screen.
+ */
+export async function leaveWindowFullscreen({ quietMs = 400, timeoutMs = 1500 } = {}): Promise<void> {
+	if (!IS_DESKTOP || !(await readWindowFullscreen())) return;
+	const win = await desktopWindow();
+	await new Promise<void>((resolve) => {
+		let over = false;
+		let quiet = 0;
+		let stop: (() => void) | undefined;
+		const end = () => {
+			over = true;
+			window.clearTimeout(deadline);
+			window.clearTimeout(quiet);
+			stop?.();
+			resolve();
+		};
+		const deadline = window.setTimeout(end, timeoutMs);
+		// Listening before asking, so the resize that ends it can't be missed.
+		void win
+			.onResized(() => {
+				window.clearTimeout(quiet);
+				void win.isFullscreen().then(
+					(on) => {
+						if (on || over) return;
+						window.clearTimeout(quiet);
+						quiet = window.setTimeout(end, quietMs);
+					},
+					() => undefined,
+				);
+			})
+			.then(
+				(fn) => {
+					if (over) fn();
+					else stop = fn;
+				},
+				() => undefined,
+			)
+			.then(() => setWindowFullscreen(false));
+	});
 }
 
 let returnFocus: HTMLElement | null = null;

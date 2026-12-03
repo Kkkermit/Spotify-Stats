@@ -1,0 +1,8 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "macos",
+	"description": "macOS only: the UI answers the window's own close button and Cmd+W (useMacWindowClose), hiding the window for \"Keep running in the menu bar\" or closing it, which the API does with destroy.",
+	"platforms": ["macOS"],
+	"windows": ["main"],
+	"permissions": ["core:window:allow-destroy"]
+}

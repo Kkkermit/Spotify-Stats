@@ -6,7 +6,7 @@ import { ThemePicker } from "../components/settings/ThemePicker";
 import { Segmented, Slider, Switch } from "../components/ui/Controls";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { cn } from "../lib/cn";
-import { IS_DESKTOP, windowMaterialsAvailable } from "../lib/platform";
+import { IS_DESKTOP, IS_MAC, windowMaterialsAvailable } from "../lib/platform";
 import { clampScale, LYRICS_OFFSET_LIMIT_MS, UI_SCALE, useSettings, type DefaultRange } from "../settings/store";
 import { TIME_RANGES } from "../spotify/types";
 
@@ -37,7 +37,12 @@ export default function Settings() {
 								</button>
 							) : null
 						}
-						hint={<>Makes text, artwork and controls bigger or smaller.{IS_DESKTOP ? " Ctrl + and Ctrl − work anywhere; Ctrl 0 resets." : " Your browser's zoom (Ctrl + / Ctrl −) works too."}</>}
+						hint={
+							<>
+								Makes text, artwork and controls bigger or smaller.
+								{IS_MAC ? " ⌘+ and ⌘− work anywhere; ⌘0 resets." : IS_DESKTOP ? " Ctrl + and Ctrl − work anywhere; Ctrl 0 resets." : " Your browser's zoom (Ctrl + / Ctrl −) works too."}
+							</>
+						}
 					>
 						<Slider
 							label="Interface size"
@@ -159,7 +164,17 @@ export default function Settings() {
 							checked={s.resumeSongs}
 							onChange={(v) => s.set("resumeSongs", v)}
 						/>
-						{IS_DESKTOP ? <Switch label="Keep running in the tray" description="Closing the window hides it; control playback from the tray icon." checked={s.closeToTray} onChange={(v) => s.set("closeToTray", v)} /> : null}
+						{/* A Mac's tray is its menu bar, and its windows come back from the Dock too. */}
+						{IS_MAC ? (
+							<Switch
+								label="Keep running in the menu bar"
+								description="Closing the window hides it; the Dock icon or the menu bar icon brings it back, and the menu bar icon controls playback."
+								checked={s.closeToTray}
+								onChange={(v) => s.set("closeToTray", v)}
+							/>
+						) : IS_DESKTOP ? (
+							<Switch label="Keep running in the tray" description="Closing the window hides it; control playback from the tray icon." checked={s.closeToTray} onChange={(v) => s.set("closeToTray", v)} />
+						) : null}
 					</SettingsGroup>
 
 					<SettingsGroup title="Lyrics">
@@ -187,7 +202,7 @@ export default function Settings() {
 					<SettingsGroup title="Keyboard">
 						<Switch
 							label="Single-key shortcuts"
-							description="Space to play or pause, S, R, L, F, [, / and ?, and G then a letter to go to a page. Turn them off if you use speech input or they get in your way; Shift + arrows, Ctrl + K and Esc keep working."
+							description={`Space to play or pause, S, R, L, F, [, / and ?, and G then a letter to go to a page. Turn them off if you use speech input or they get in your way; Shift + arrows, ${IS_MAC ? "⌘K" : "Ctrl + K"} and Esc keep working.`}
 							checked={s.singleKeyShortcuts}
 							onChange={(v) => s.set("singleKeyShortcuts", v)}
 						/>

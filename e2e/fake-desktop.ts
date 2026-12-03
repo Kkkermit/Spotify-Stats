@@ -7,7 +7,8 @@
  *   storage, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
  *   `window_set_material`...). Every command is recorded; unknown ones are rejected and listed in
  *   `unknown`. The window's maximised, minimised and full-screen state can be set (`setWindow`);
- *   window events (`tauri://focus`, `tauri://resize`...) are sent with `emit`.
+ *   window events (`tauri://focus`, `tauri://resize`...) are sent with `emit`. It plays the
+ *   Windows app unless `os: "macos"` asks for a Mac's (its user agent, and `app_info`).
  * - `fakeConnect(page, desktop, options)` sits in front of `mockSpotify` (call it after) and
  *   decides which devices are online: none or a phone at first, and "this PC" a while after
  *   Spotify was started. Player commands answer 404 NO_ACTIVE_DEVICE until a device is active,
@@ -22,6 +23,11 @@ export interface FakeDesktopOptions {
 	launch?: LaunchBehaviour;
 	/** For "slow": how long the command takes before it succeeds (ms). */
 	launchDelayMs?: number;
+	/**
+	 * The system the app runs on (default "windows"). A real build knows it from the platform it was
+	 * built for; the web build the tests serve has none, so the app goes by the user agent (`desktopOs`).
+	 */
+	os?: "windows" | "macos";
 }
 
 interface TauriCall {
@@ -56,6 +62,9 @@ export interface FakeDesktop {
 /** The error message the Rust command returns when spawning Spotify fails. */
 const LAUNCH_ERROR = "Couldn't start Spotify: Access is denied. (os error 5)";
 
+/** What the Mac app's WebView (WKWebView) says it is. */
+const MAC_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
 /** Make the page think it runs inside the Tauri desktop app. Call before page.goto(). */
 export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}): Promise<FakeDesktop> {
 	const launches: LaunchRecord[] = [];
@@ -63,8 +72,9 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 		launches.push({ at: Date.now(), behaviour });
 	});
 	await page.addInitScript(
-		({ launch, launchDelayMs, launchError }) => {
+		({ launch, launchDelayMs, launchError, os, macUserAgent }) => {
 			type Callback = (data: unknown) => unknown;
+			if (os === "macos") Object.defineProperty(navigator, "userAgent", { get: () => macUserAgent, configurable: true });
 			const w = window as unknown as Record<string, unknown> & {
 				__fakeDesktopLaunched?: (b: string) => Promise<void>;
 			};
@@ -136,9 +146,14 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 					case "history_delete":
 						return null;
 					case "history_info":
-						return { path: "C:\\Users\\Test\\AppData\\Roaming\\statsify\\listening-history.sqlite3", bytes: 0, plays: 0, songs: 0 };
+						return {
+							path: os === "macos" ? "/Users/test/Library/Application Support/com.kkkermit.spotifystats/listening-history.sqlite3" : "C:\\Users\\Test\\AppData\\Roaming\\statsify\\listening-history.sqlite3",
+							bytes: 0,
+							plays: 0,
+							songs: 0,
+						};
 					case "app_info":
-						return { version: "1.0.0", os: "windows", arch: "x86_64" };
+						return os === "macos" ? { version: "1.0.0", os: "macos", arch: "aarch64" } : { version: "1.0.0", os: "windows", arch: "x86_64" };
 					case "set_tray_tooltip":
 					case "oauth_cancel":
 					case "window_set_material":
@@ -205,7 +220,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 				},
 			};
 		},
-		{ launch: options.launch ?? "ok", launchDelayMs: options.launchDelayMs ?? 0, launchError: LAUNCH_ERROR },
+		{ launch: options.launch ?? "ok", launchDelayMs: options.launchDelayMs ?? 0, launchError: LAUNCH_ERROR, os: options.os ?? "windows", macUserAgent: MAC_USER_AGENT },
 	);
 
 	return {

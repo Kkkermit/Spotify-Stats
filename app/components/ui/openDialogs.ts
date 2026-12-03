@@ -21,14 +21,23 @@ export function dialogOpened(dialog: HTMLDialogElement): () => void {
 	return () => set(open.filter((d) => d !== dialog));
 }
 
-/** The dialog on top, while one is open. */
+/**
+ * The dialog on top, while one is open. A dialog closed with Esc leaves the top layer at once but
+ * is only reported closed a moment later, so one the browser has already closed doesn't count: a
+ * layer drawn into it in that moment (a right-click menu) would be hidden with it.
+ */
+export function topDialog(): HTMLDialogElement | null {
+	return open.findLast((d) => d.open) ?? null;
+}
+
+/** topDialog(), kept up to date. */
 export function useTopDialog(): HTMLDialogElement | null {
 	return useSyncExternalStore(
 		(listener) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
-		() => open.at(-1) ?? null,
+		topDialog,
 		() => null,
 	);
 }

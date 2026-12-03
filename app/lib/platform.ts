@@ -4,10 +4,10 @@
  */
 import type { MaterialWindow } from "../visuals/windowMaterial";
 import { log } from "./devlog";
-import { IS_DESKTOP } from "./env";
+import { desktopOs, IS_DESKTOP, IS_MAC } from "./env";
 import { toast } from "./notify";
 
-export { IS_DESKTOP };
+export { IS_DESKTOP, IS_MAC };
 
 /**
  * Only real web links and Spotify app URIs may be opened. URLs can come from API responses,
@@ -152,25 +152,27 @@ export type DesktopEffect = "mica" | "acrylic" | "none";
 
 /**
  * Whether window materials exist here: the Windows desktop app. Desktop builds know their OS at
- * build time; without that (the fake desktop of the end-to-end tests) they are assumed.
+ * build time; without that (the fake desktop of the end-to-end tests) they are assumed, unless
+ * the fake plays a Mac.
  */
 export function windowMaterialsAvailable(): boolean {
-	const platform = import.meta.env.TAURI_ENV_PLATFORM;
-	return IS_DESKTOP && (!platform || platform === "windows");
+	return IS_DESKTOP && desktopOs(import.meta.env.TAURI_ENV_PLATFORM, navigator.userAgent) === "windows";
 }
 
 /**
- * Windows draws Mica and Acrylic light or dark by the window's theme, which otherwise follows
- * Windows' own setting: a dark app on light Windows would get pale glass behind its light text.
- * `null` follows Windows again (the app's System theme).
+ * Make the window light or dark with the app's theme, where the system draws by the window's
+ * theme, which otherwise follows the system's own setting. Windows draws Mica and Acrylic by it: a
+ * dark app on light Windows would get pale glass behind its light text. macOS draws the window's
+ * frame by it (the edge and shadow, the traffic lights of an inactive window). `null` follows the
+ * system again (the app's System theme). Linux draws nothing of the app's by it.
  */
 export async function setWindowTheme(theme: "light" | "dark" | null): Promise<void> {
-	if (!windowMaterialsAvailable()) return;
+	if (!IS_DESKTOP || desktopOs(import.meta.env.TAURI_ENV_PLATFORM, navigator.userAgent) === "linux") return;
 	try {
 		const { getCurrentWindow } = await import("@tauri-apps/api/window");
 		await getCurrentWindow().setTheme(theme);
 	} catch {
-		/* the glass keeps Windows' tint */
+		/* the window keeps the system's look */
 	}
 }
 
@@ -245,6 +247,20 @@ export async function windowControl(action: "minimize" | "toggleMaximize" | "clo
 	else if (action === "toggleMaximize") await win.toggleMaximize();
 	else if (action === "hide") await win.hide();
 	else await win.close();
+}
+
+/**
+ * Decide what the window's own close requests do (on macOS its close button, ⌘W and File → Close
+ * Window). While this listens, the shell leaves every close to it: the window closes as usual
+ * (Tauri's `destroy`) unless `keepOpen` returns true, and then it stays for `keepOpen` to deal
+ * with. Resolves to a function that stops listening; does nothing in the browser.
+ */
+export async function onWindowCloseRequested(keepOpen: () => boolean): Promise<() => void> {
+	if (!IS_DESKTOP) return () => {};
+	const { getCurrentWindow } = await import("@tauri-apps/api/window");
+	return getCurrentWindow().onCloseRequested((event) => {
+		if (keepOpen()) event.preventDefault();
+	});
 }
 
 export async function appInfo(): Promise<{ version: string; os: string; arch: string } | null> {

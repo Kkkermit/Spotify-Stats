@@ -89,6 +89,9 @@ export function useApplySettings(): void {
 		void setWebviewZoom(s.uiScale).then((zoomed) => {
 			if (cancelled) return;
 			root.style.fontSize = zoomed || s.uiScale === 1 ? "" : `${s.uiScale * 100}%`;
+			// The webview's zoom scales the page but not the window's own controls (a Mac's traffic
+			// lights): what has to line up with them divides by it, staying the same size on screen.
+			root.style.setProperty("--ui-zoom", zoomed ? String(s.uiScale) : "1");
 		});
 		return () => {
 			cancelled = true;
@@ -100,7 +103,8 @@ export function useApplySettings(): void {
 	useWindowMaterial({ material: s.desktopEffect, transparency: s.transparency, performance: s.performance });
 
 	// Windows: the material's light or dark tint follows the app's theme, so dark themes get dark
-	// glass (and light text keeps its contrast) on light Windows too. System follows Windows.
+	// glass (and light text keeps its contrast) on light Windows too. macOS: the window's frame
+	// follows it. System follows the system.
 	const windowTheme = s.theme === "system" ? null : theme === "light" ? "light" : "dark";
 	useEffect(() => {
 		void setWindowTheme(windowTheme);

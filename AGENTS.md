@@ -106,7 +106,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
 | `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
-| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
+| `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar (its Mac form too), the Mac close button (`useMacWindowClose`), mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
 
 Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
@@ -116,7 +116,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | Path                        | What it is                                                                                                                       |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.rs`               | Entry point; hides the console window in Windows release builds                                                                  |
-| `src/lib.rs`                | `run()`: plugins, tray and history-path set-up; `with_commands` (every command and its state); `app_info`, `open_devtools`      |
+| `src/lib.rs`                | `run()`: plugins (window state without decorations), tray and history-path set-up, the Dock's reopen on macOS; `with_commands` (every command and its state); `app_info`, `open_devtools` |
 | `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
@@ -124,21 +124,25 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
+| `capabilities/macos.json`   | macOS only (`"platforms": ["macOS"]`): `core:window:allow-destroy`, for the window's own close button answered by the UI          |
 | `icons/`                    | App icons: the round logo for Windows and Linux; `icon.icns`, a full square made from `macos.svg`, for macOS (docs/DEVELOPMENT.md) |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
+| `tauri.macos.conf.json`     | macOS: the same main window with the system's frame (traffic lights over the title bar); merged over `tauri.conf.json` on a Mac  |
 | `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
 - `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
   the accounts service, LRCLIB and image hosts with scriptable scenarios; `fake-desktop.ts` fakes
-  the Tauri bridge (full screen and maximised included) and Spotify Connect devices; `helpers.ts`
-  has the shared helpers, `pixels.ts` the pixel measurements of the background specs.
+  the Tauri bridge (full screen and maximised included; the Windows app, or a Mac with
+  `os: "macos"`) and Spotify Connect devices; `helpers.ts` has the shared helpers, `pixels.ts` the
+  pixel measurements of the background specs.
 - `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
   `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
-  differ only by case (they would clash on Windows and macOS). `scripts/set-version.mjs`: sets or
-  checks the version in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and
-  `Cargo.lock` (`npm run version:set`).
+  differ only by case (they would clash on Windows and macOS). `scripts/tauri-config.test.ts`: the
+  Mac window entry is the base one plus exactly the Mac keys, and its capability is macOS-only.
+  `scripts/set-version.mjs`: sets or checks the version in `package.json`, `package-lock.json`,
+  `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` (`npm run version:set`).
 - `site/`: the project's website, published by `pages.yml` at https://kkkermit.github.io/Statsify/.
   Plain TypeScript and CSS built by its own Vite config (`site/vite.config.ts`, with a `<meta>`
   CSP), no framework and no network calls. Its releases come from git while it builds: each
@@ -473,7 +477,8 @@ in them, and never deletes a playlist.
   to paint before the window grows (`enteringFullscreen`). Windows tints the material light or
   dark by the window's theme, which would follow Windows' own setting, so `apply.ts` sets it to
   the app's (`setWindowTheme`; `null` for the System theme): a dark theme on light Windows gets
-  dark glass behind its light text. The Settings control shows only in the Windows build
+  dark glass behind its light text. macOS draws its window frame by the same theme, so the Mac
+  build sets it too (Linux doesn't). The Settings control shows only in the Windows build
   (`windowMaterialsAvailable`, from `TAURI_ENV_PLATFORM`).
 - **Themes** are sets of CSS custom properties per `[data-theme]` in `styles/index.css`
   (Midnight, OLED, Forest, Light, High contrast; "system" resolves to Midnight or Light). Tailwind
@@ -506,8 +511,10 @@ WebView inspector (`open_devtools`).
 ### Desktop shell
 
 `lib/platform.ts` is the only bridge to Tauri. Its functions degrade gracefully in the browser,
-import Tauri modules lazily, and log every command. `IS_DESKTOP` (`lib/env.ts`) is read once at
-start-up.
+import Tauri modules lazily, and log every command. `IS_DESKTOP` and `IS_MAC` (`lib/env.ts`) are
+read once at start-up. `desktopOs()` names the system from `TAURI_ENV_PLATFORM` (`"darwin"` is
+macOS); only the e2e fake desktop has none, and there a Mac's user agent means macOS and anything
+else Windows.
 
 | Command                 | Purpose                                                     | Notes                                               |
 | ----------------------- | ----------------------------------------------------------- | --------------------------------------------------- |
@@ -525,17 +532,45 @@ start-up.
 
 Events from Rust: `oauth-callback` (`{ url }`) and `tray-action` (`play-pause`, `next`,
 `previous`). The tray menu also has Open and Quit; left click shows the window. A second launch
-focuses the running app (single-instance plugin), and window size and position are remembered.
-The window is frameless and transparent; `TitleBar` draws the controls and drag region (its
-buttons touch the window's edges, so their focus rings are drawn inside them; Close takes Windows'
-caption red, `--caption-close`, under the pointer or focus).
+focuses the running app (single-instance plugin), and window size, position, maximised, visible
+and full-screen state are remembered (`window_state_flags()`: everything but decorations, which
+come from the config alone; Mac installs from before the native frame saved `decorated: false`).
+On Windows and Linux the window is frameless and transparent; `TitleBar` draws the controls and
+drag region (its buttons touch the window's edges, so their focus rings are drawn inside them;
+Close takes Windows' caption red, `--caption-close`, under the pointer or focus).
+
+**macOS** keeps the system's frame (`tauri.macos.conf.json`: decorations, `titleBarStyle:
+Overlay`, hidden title, the traffic lights placed in the app's 36 pt title bar,
+`acceptFirstMouse`): native rounded corners, shadow and full screen in its own Space, and the
+frame light or dark with the app's theme (`setWindowTheme`). `TitleBar` then has no buttons, only
+a drag region (`data-tauri-drag-region="deep"`, so its centred title drags too; a double-click
+zooms) with 80 pt clear each side for the lights. Those are window points: the interface size
+zooms the WebView but not the lights, so `apply.ts` publishes the zoom as `--ui-zoom` and the bar
+(and the full-screen player's top, `MAC_TITLE_BAR_HEIGHT`) divide by it. Full screen is the green
+button or ⌃⌘F, which the default app menu's Toggle Full Screen answers (the page lets it through;
+F11 is Show Desktop on a Mac); the window's resize brings the app's full-screen state along
+(`useWindowFullscreenSync`, in `App` so the landing and set-up pages follow it too), and
+`WINDOW_FULLSCREEN_KEYS` is what the app advertises. Esc doesn't leave full screen there (it
+still closes the full-screen player, menus and dialogs). The Ctrl shortcuts take ⌘ too, and the
+Mac build advertises ⌘ (`MOD_KEY` in `ui/tips.ts`, the shortcuts list, Settings, the right-click
+menu, which also drops the keys WKWebView doesn't have). The red button and ⌘W ask the UI
+(`useMacWindowClose` in `App`, through `onWindowCloseRequested`): with "Keep running in the menu
+bar" the window hides, otherwise the API closes it (`destroy`) and the app quits. A full-screen
+window leaves full screen first and hides once it is out (`leaveWindowFullscreen`: the resize
+that finds it out, then 400 ms without another, 1.5 s at most), since tao reports it out at once
+while macOS still animates, and a window hidden then leaves its Space behind, black; more close
+requests meanwhile are ignored. A Dock click while it is hidden (`RunEvent::Reopen`) shows it
+again. Window materials are Windows-only. `acceptFirstMouse` is a trade-off: an inactive window
+drags by its title bar in one go (without it, the first click only activates it; tauri#4316),
+but the first click on an inactive window also acts on the page, as on Windows.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
 window's light or dark theme, and reading whether it is maximised, minimised or full screen),
 webview zoom, and opening `https://`
-and `spotify:` links. Window materials go through the app's own `window_set_material`, not
-Tauri's `set_effects` (not granted). App commands need no entry (there is
+and `spotify:` links. `capabilities/macos.json` adds, on macOS only, `destroy` for the close
+button the UI answers there, so Windows and Linux get nothing more. Window materials go through
+the app's own `window_set_material`, not Tauri's `set_effects` (not granted). App commands need no entry (there is
 no app manifest), but only the app's own origin can call them; `tests/remote_origins_ipc.rs` checks
 that every registered command refuses remote origins under the shipped config. **CSP**: `tauri.conf.json` limits scripts to the app itself and network access to
 Spotify's API and accounts hosts, LRCLIB and the IPC channel; images and media to Spotify's CDNs;
@@ -759,6 +794,12 @@ modules that need context are welcome.
     full-screen player), moved to another scale and minimised: set once, never switched, one
     re-assert after each settles; the page solid before the window goes full screen; Settings,
     performance mode and see-through off.
+  - `macos.spec.ts`: the Mac app (`fakeDesktop(page, { os: "macos" })`): no window buttons and
+    nothing to click under the traffic lights, the drag region, the bar at 380 px and in window
+    points at 75 % interface size, ⌃⌘F let through to the app menu, the bar gone in full screen
+    (also on the landing and set-up pages), Esc leaving full screen alone, ⌘ shortcuts and their
+    labels, the red button hiding (in full screen, once out of it) or closing the window by "Keep
+    running in the menu bar", no window materials. How the real frame looks needs a Mac.
   - `library-actions.spec.ts`: liking from the player bar and from a song's menu, adding to an
     existing playlist and to a new one, the duplicate question, missing permissions (before
     trying and from Spotify's 403), and that list rows don't each ask Spotify; demo and fake.
@@ -963,7 +1004,8 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
    `tests/common/` (the exact argument shapes the UI sends, rejection of remote origins), plus unit
    tests for the logic.
 5. If the UI needs a new Tauri core or plugin API (not your command), add the narrowest permission
-   to `capabilities/default.json`. Update the command table in this file.
+   to `capabilities/default.json` (or, for one system only, a capability with `platforms`, like
+   `capabilities/macos.json`). Update the command table in this file.
 
 ## Definition of done
 
@@ -1013,5 +1055,11 @@ Linux; check again when you touch these paths):
   `-webkit-backdrop-filter`.
 - `IS_DESKTOP` is decided once at start-up; a Tauri bridge appearing later is ignored on purpose.
 - The bundle identifier in `tauri.conf.json` decides where users' data lives; never change it.
+- `acceptFirstMouse: true` on the Mac window: the first click on an inactive window acts on the
+  page too (like Windows), in exchange for dragging an inactive window by its title bar in one go
+  (tauri#4316). Keep it unless that click-through causes trouble.
+- `tauri.macos.conf.json` is merged over `tauri.conf.json` as a JSON merge patch (RFC 7396), which
+  replaces arrays whole: it repeats the entire `main` window. Change a window setting in both
+  files (`scripts/tauri-config.test.ts` fails if they drift apart beyond the Mac keys).
 - Changing the history schema or the binary load format needs matching changes in
   `src-tauri/src/history.rs`, `app/history/sqlite.ts`, their tests and `docs/DATABASE.md`.

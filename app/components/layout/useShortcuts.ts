@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, type NavigateFunction } from "react-router";
 import { isTypingTarget } from "../../lib/hooks";
-import { IS_DESKTOP } from "../../lib/platform";
+import { IS_DESKTOP, IS_MAC } from "../../lib/platform";
 import { usePlayer } from "../../player/store";
 import { useSettings } from "../../settings/store";
 import { closeImmersive, openImmersive, setWindowFullscreen, toggleWindowFullscreen, useFullscreen } from "../../visuals/fullscreen";
@@ -66,8 +66,9 @@ export function useShortcuts(openShortcuts: () => void): void {
 				void toggleWindowFullscreen();
 				return;
 			}
-			if (key === "Escape" && IS_DESKTOP && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
-				// Like a browser: Esc leaves full screen (the title bar is hidden until then).
+			if (key === "Escape" && IS_DESKTOP && !IS_MAC && useFullscreen.getState().windowFullscreen && !useFullscreen.getState().view) {
+				// Like a browser: Esc leaves full screen (the title bar is hidden until then). Not on a
+				// Mac, where full screen is the system's and apps leave Esc to what's on screen.
 				void setWindowFullscreen(false);
 				return;
 			}

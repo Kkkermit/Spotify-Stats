@@ -8,9 +8,10 @@ import { useSettings } from "../../settings/store";
 import type { Track } from "../../spotify/types";
 import { AlbumWaves } from "../../visuals/AlbumWaves";
 import { useAlbumColors, useWaveMotion } from "../../visuals/hooks";
-import { IS_DESKTOP } from "../../lib/platform";
-import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, type ImmersiveView } from "../../visuals/fullscreen";
+import { IS_DESKTOP, IS_MAC } from "../../lib/platform";
+import { closeImmersive, switchImmersive, takeReturnFocus, toggleWindowFullscreen, useFullscreen, useSeeThrough, WINDOW_FULLSCREEN_KEYS, type ImmersiveView } from "../../visuals/fullscreen";
 import { LyricsBadge, LyricsNotice, LyricsPanel, LyricsTiming } from "../lyrics/LyricsPanel";
+import { MAC_TITLE_BAR_HEIGHT } from "../layout/macTitleBar";
 import { Artwork } from "../media/Artwork";
 import { TiltCover } from "../media/TiltCover";
 import { ProgressBar, TransportControls, VolumeControl } from "../player/PlayerControls";
@@ -172,7 +173,7 @@ export default function Immersive() {
 			tabIndex={-1}
 			data-idle={idle}
 			data-view={view}
-			style={{ top: belowTitleBar ? "2.25rem" : 0 }}
+			style={{ top: belowTitleBar ? (IS_MAC ? MAC_TITLE_BAR_HEIGHT : "2.25rem") : 0 }}
 			className={cn("immersive fixed inset-x-0 bottom-0 z-[75] flex animate-fade-in flex-col overflow-hidden text-fg outline-none", idle && "cursor-none")}
 		>
 			{seeThrough || waiting ? null : (
@@ -196,7 +197,7 @@ export default function Immersive() {
 					]}
 				/>
 				<div className="flex-1" />
-				<IconButton label={windowFullscreen ? "Show the window frame" : "Fill the screen"} onClick={() => void toggleWindowFullscreen()} aria-keyshortcuts={IS_DESKTOP ? "F11" : undefined}>
+				<IconButton label={windowFullscreen ? "Show the window frame" : "Fill the screen"} onClick={() => void toggleWindowFullscreen()} aria-keyshortcuts={IS_DESKTOP ? WINDOW_FULLSCREEN_KEYS : undefined}>
 					{windowFullscreen ? <Minimize2 aria-hidden className="size-5" /> : <Maximize2 aria-hidden className="size-5" />}
 				</IconButton>
 				<IconButton label="Close full screen" onClick={() => void closeImmersive()} aria-keyshortcuts="Escape">

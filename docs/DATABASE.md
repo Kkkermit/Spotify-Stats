@@ -120,8 +120,9 @@ FROM plays WHERE ms_played >= 30000 GROUP BY day ORDER BY day;
 
 ## Backups and moving PCs
 
-Close the app, then copy `listening-history.sqlite3`: as it quits, the app folds its write-ahead
-log into that file. If `listening-history.sqlite3-wal` is there too (the app didn't get to quit
+Quit Statsify (with **Keep running in the tray** on, closing the window only hides it: choose
+**Quit** in the tray menu), then copy `listening-history.sqlite3`: as it quits, the app folds its
+write-ahead log into that file. If `listening-history.sqlite3-wal` is there too (the app didn't get to quit
 normally), copy it as well. To restore, put the files back in the same folder before starting the
 app. You can also export a CSV of any period from the Streams page, or everything from the Import
 page.

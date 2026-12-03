@@ -1,4 +1,5 @@
 import { Activity, ChartColumn, Disc3, History, House, Library, Search, Settings, Trophy, Upload, type LucideIcon } from "lucide-react";
+import { MOD_KEY } from "../ui/tips";
 
 interface NavItem {
 	to: string;
@@ -17,7 +18,7 @@ export const NAV: NavItem[] = [
 	{ to: "/recent", label: "Recently played", icon: History, group: "Stats", keys: "G R" },
 	{ to: "/insights", label: "Insights", icon: ChartColumn, group: "Stats", keys: "G I" },
 	{ to: "/library", label: "Library", icon: Library, group: "Music", keys: "G L" },
-	{ to: "/search", label: "Search", icon: Search, group: "Music", keys: "Control+K" },
+	{ to: "/search", label: "Search", icon: Search, group: "Music", keys: `${MOD_KEY}+K` },
 	{ to: "/now-playing", label: "Now playing", icon: Disc3, group: "Music" },
 	{ to: "/import", label: "Import history", icon: Upload, group: "App" },
 	{ to: "/settings", label: "Settings", icon: Settings, group: "App", keys: "G S" },

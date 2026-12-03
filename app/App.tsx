@@ -3,6 +3,7 @@ import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
 import { lazy, useEffect, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
+import { useMacWindowClose } from "./components/layout/useMacWindowClose";
 import { ContextMenu } from "./components/devlog/ContextMenu";
 import { DevlogPanel } from "./components/devlog/DevlogPanel";
 import { TooltipLayer } from "./components/ui/Tooltips";
@@ -15,6 +16,7 @@ import { resetSyncStatus } from "./history/sync";
 import { usePlayer } from "./player/store";
 import { stopWebPlayer } from "./player/webPlayer";
 import { useApplySettings, useReducedMotion, useZoomShortcuts } from "./settings/apply";
+import { useWindowFullscreenSync } from "./visuals/fullscreen";
 import { useAuth } from "./spotify/auth";
 import { queryClient } from "./spotify/queries";
 
@@ -108,6 +110,11 @@ function useSessionBoundary() {
 
 export default function App() {
 	useApplySettings();
+	// Here rather than in the app shell: the title bar (and the solid full-screen page) shows on
+	// the landing and set-up pages too, and the window can go full screen there (on a Mac, the
+	// green button).
+	useWindowFullscreenSync();
+	useMacWindowClose();
 	useZoomShortcuts();
 	useSessionBoundary();
 	const reduced = useReducedMotion();

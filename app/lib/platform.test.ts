@@ -5,6 +5,8 @@ import type * as Env from "./env";
 vi.mock("./env", async (importOriginal) => ({ ...(await importOriginal<typeof Env>()), IS_DESKTOP: true }));
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
+const setTheme = vi.fn(async (_theme: string | null) => undefined);
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTheme }) }));
 
 describe("window material bridge", () => {
 	afterEach(() => {
@@ -21,6 +23,16 @@ describe("window material bridge", () => {
 			expect(windowMaterialsAvailable(), other).toBe(false);
 		}
 		vi.stubEnv("TAURI_ENV_PLATFORM", "");
+		expect(windowMaterialsAvailable()).toBe(true);
+	});
+
+	it("offers none to the fake desktop when it plays a Mac (no build platform, a Mac's user agent)", async () => {
+		const { windowMaterialsAvailable } = await import("./platform");
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)");
+		vi.stubEnv("TAURI_ENV_PLATFORM", "");
+		expect(windowMaterialsAvailable()).toBe(false);
+		// A build's own platform still decides.
+		vi.stubEnv("TAURI_ENV_PLATFORM", "windows");
 		expect(windowMaterialsAvailable()).toBe(true);
 	});
 
@@ -42,5 +54,27 @@ describe("window material bridge", () => {
 		invoke.mockRejectedValue("refused");
 		const { desktopMaterialWindow } = await import("./platform");
 		await expect(desktopMaterialWindow().setMaterial("acrylic", false)).rejects.toBe("refused");
+	});
+});
+
+describe("window theme", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		setTheme.mockClear();
+	});
+
+	it("follows the app on Windows (the material's tint) and macOS (the frame), not on Linux", async () => {
+		const { setWindowTheme } = await import("./platform");
+		for (const [platform, followed] of [
+			["windows", true],
+			["darwin", true],
+			["linux", false],
+		] as const) {
+			setTheme.mockClear();
+			vi.stubEnv("TAURI_ENV_PLATFORM", platform);
+			await setWindowTheme("dark");
+			await setWindowTheme(null);
+			expect(setTheme.mock.calls, platform).toEqual(followed ? [["dark"], [null]] : []);
+		}
 	});
 });

@@ -42,7 +42,8 @@ To turn this off: **Settings → Stats & playback → Start Spotify in the backg
 - **Close to tray:** in Spotify's settings, *Close button should minimise the Spotify window* keeps it
   running if you ever open and close its window.
 - **Statsify in the tray too:** *Settings → Stats & playback → Keep running in the tray* lets you
-  close Statsify's window and keep the play/pause/next controls in the tray.
+  close Statsify's window and keep the play/pause/next controls in the tray. On a Mac it's *Keep
+  running in the menu bar*, and the Dock icon brings the window back too.
 - **Songs pick up where they stopped:** a song you skipped or that stopped when Spotify closed
   carries on from that point the next time it plays, with a **Start over** button. Turn it off with
   *Settings → Stats & playback → Resume songs where they stopped*.
@@ -246,7 +247,9 @@ chosen, so the next song with lyrics shows them again.
 
 It opens on the view you used last. <kbd>Esc</kbd> or <kbd>F</kbd> closes it. The window goes full
 screen with it; **Show the window frame** (top right) keeps the player but brings back the title
-bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves.
+bar. <kbd>F11</kbd> makes the whole app full screen, and <kbd>Esc</kbd> leaves. On a Mac,
+<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>F</kbd> or the green button does both (<kbd>Esc</kbd> closes the
+player but leaves the window full screen, as in other Mac apps).
 
 With a see-through window, the app itself is hidden while the player is open, so only the player
 and what's behind the window show: the player sits on the same glass as the app, tinted by the
@@ -333,6 +336,17 @@ or you're working in another one. The window material comes back when you leave 
   them.
 - **Messages:** messages in the corner wait while the pointer is over them or one of their buttons
   has keyboard focus.
+- **On a Mac:** the window has the usual traffic lights at the top left. The green one (or
+  <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>F</kbd>, or the **View** menu) makes Statsify full
+  screen in a space of its own, like any Mac app, and takes it out again; <kbd>F11</kbd> is the
+  Mac's Show Desktop, and <kbd>Esc</kbd> doesn't leave full screen. The red one (or <kbd>⌘</kbd>
+  <kbd>W</kbd>) follows *Settings → Stats & playback → Keep running in the menu bar*: on, the
+  window hides and Statsify keeps running (click its Dock icon, or **Open Statsify** in its menu
+  bar icon, to bring it back), leaving full screen first if it's in it; off, Statsify quits.
+  Shortcuts with <kbd>Ctrl</kbd> use <kbd>⌘</kbd> instead: <kbd>⌘</kbd> <kbd>K</kbd> to search,
+  <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> for the interface size. Drag the
+  window by its title bar, and double-click the bar to zoom it. The window's frame is light or
+  dark with Statsify's theme.
 
 ## Your account
 

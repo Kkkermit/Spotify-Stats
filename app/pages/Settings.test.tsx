@@ -5,14 +5,17 @@ import type * as Platform from "../lib/platform";
 import { enterDemo, signOut } from "../spotify/auth";
 import Settings from "./Settings";
 
-/** Which build the page thinks it's in: the browser, or the desktop app with or without window materials. */
-const build = vi.hoisted(() => ({ desktop: false, materials: false }));
+/** Which build the page thinks it's in: the browser, or the desktop app (on a Mac or not) with or without window materials. */
+const build = vi.hoisted(() => ({ desktop: false, mac: false, materials: false }));
 vi.mock("../lib/platform", async (importOriginal) => {
 	const actual = await importOriginal<typeof Platform>();
 	return {
 		...actual,
 		get IS_DESKTOP() {
 			return build.desktop;
+		},
+		get IS_MAC() {
+			return build.mac;
 		},
 		windowMaterialsAvailable: () => build.materials,
 	};
@@ -22,6 +25,7 @@ beforeEach(() => enterDemo());
 afterEach(() => {
 	signOut();
 	build.desktop = false;
+	build.mac = false;
 	build.materials = false;
 });
 
@@ -56,5 +60,21 @@ describe("Settings", () => {
 		renderWithProviders(<Settings />);
 		expect(toggle()).toHaveAccessibleDescription(/window material below\.$/);
 		expect(screen.getByRole("radiogroup", { name: "Window material" })).toBeInTheDocument();
+	});
+
+	it("calls the tray the menu bar on a Mac, where the Dock brings the window back too", () => {
+		const { unmount } = renderWithProviders(<Settings />);
+		expect(screen.queryByRole("switch", { name: /Keep running/ })).not.toBeInTheDocument();
+		unmount();
+
+		build.desktop = true;
+		const windows = renderWithProviders(<Settings />);
+		expect(screen.getByRole("switch", { name: "Keep running in the tray" })).toBeInTheDocument();
+		windows.unmount();
+
+		build.mac = true;
+		renderWithProviders(<Settings />);
+		expect(screen.getByRole("switch", { name: "Keep running in the menu bar" })).toHaveAccessibleDescription(/the Dock icon or the menu bar icon brings it back/);
+		expect(screen.queryByRole("switch", { name: "Keep running in the tray" })).not.toBeInTheDocument();
 	});
 });

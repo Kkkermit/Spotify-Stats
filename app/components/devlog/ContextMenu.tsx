@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { devlog, openDevlog } from "../../lib/devlog";
-import { IS_DESKTOP } from "../../lib/platform";
+import { IS_DESKTOP, IS_MAC } from "../../lib/platform";
 import { useTopDialog } from "../ui/openDialogs";
 import { openDevTools } from "./devtools";
 
@@ -51,12 +51,14 @@ export function ContextMenu() {
 			const selection = window.getSelection()?.toString() ?? "";
 			const items: Item[] = [
 				...(selection.trim()
-					? [{ label: "Copy", icon: <ClipboardCopy />, keys: "Ctrl C", run: () => void copyText(selection, "Copied") }]
+					? [{ label: "Copy", icon: <ClipboardCopy />, keys: IS_MAC ? "⌘C" : "Ctrl C", run: () => void copyText(selection, "Copied") }]
 					: []),
-				{ label: "Back", icon: <ArrowLeft />, keys: "Alt ←", run: () => history.back(), separatorBefore: Boolean(selection.trim()) },
-				{ label: "Forward", icon: <ArrowRight />, keys: "Alt →", run: () => history.forward() },
-				{ label: "Reload", icon: <RotateCw />, keys: "Ctrl R", run: () => location.reload() },
-				{ label: "Developer log", icon: <Bug />, keys: "Ctrl Shift L", run: () => openDevlog(), separatorBefore: true },
+				// The Mac's WebView has no keys for going back, forward or reloading (Safari's are its
+				// own menus), so none are shown there; ⌘ takes Ctrl's place in the rest.
+				{ label: "Back", icon: <ArrowLeft />, keys: IS_MAC ? undefined : "Alt ←", run: () => history.back(), separatorBefore: Boolean(selection.trim()) },
+				{ label: "Forward", icon: <ArrowRight />, keys: IS_MAC ? undefined : "Alt →", run: () => history.forward() },
+				{ label: "Reload", icon: <RotateCw />, keys: IS_MAC ? undefined : "Ctrl R", run: () => location.reload() },
+				{ label: "Developer log", icon: <Bug />, keys: IS_MAC ? "⇧⌘L" : "Ctrl Shift L", run: () => openDevlog(), separatorBefore: true },
 				{ label: "Developer tools", icon: <SquareTerminal />, keys: IS_DESKTOP ? "F12" : undefined, run: openDevTools },
 				{ label: "Keyboard shortcuts", icon: <Keyboard />, keys: "?", run: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) },
 			];

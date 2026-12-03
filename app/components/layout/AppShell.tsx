@@ -12,7 +12,7 @@ import { once, preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
 import { useMe } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
-import { useFullscreen, useWindowFullscreenSync } from "../../visuals/fullscreen";
+import { useFullscreen } from "../../visuals/fullscreen";
 import { ConsentDialog } from "../auth/ConsentDialog";
 import { useDevlogWatchers } from "../devlog/useDevlogWatchers";
 import { EntitySheet } from "../history/EntitySheet";
@@ -143,7 +143,6 @@ export function AppShell() {
 	useResumePlayback();
 	useDevlogWatchers();
 	useRouteFocus(scrollRef);
-	useWindowFullscreenSync();
 	const immersive = useFullscreen((s) => s.view !== null);
 
 	return (

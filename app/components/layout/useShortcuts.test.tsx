@@ -1,8 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Platform from "../../lib/platform";
 import { usePlayer } from "../../player/store";
+import { useFullscreen } from "../../visuals/fullscreen";
 import { useShortcuts } from "./useShortcuts";
+
+/** The browser (the default), or the desktop app on Windows and Linux, or on a Mac. */
+const build = vi.hoisted(() => ({ desktop: false, mac: false }));
+vi.mock("../../lib/platform", async (importOriginal) => ({
+	...(await importOriginal<typeof Platform>()),
+	get IS_DESKTOP() {
+		return build.desktop;
+	},
+	get IS_MAC() {
+		return build.mac;
+	},
+}));
 
 function Shell() {
 	useShortcuts(() => undefined);
@@ -46,5 +60,35 @@ describe("Space", () => {
 			expect(event).toBe(true);
 		}
 		expect(togglePlay).not.toHaveBeenCalled();
+	});
+});
+
+describe("Esc in a full-screen window", () => {
+	beforeEach(() => {
+		build.desktop = true;
+		useFullscreen.setState({ windowFullscreen: true, view: null });
+		render(
+			<MemoryRouter>
+				<Shell />
+			</MemoryRouter>,
+		);
+	});
+	afterEach(() => {
+		build.desktop = false;
+		build.mac = false;
+		useFullscreen.setState({ windowFullscreen: false });
+	});
+
+	it("leaves full screen on Windows and Linux, like a browser", async () => {
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		await vi.waitFor(() => expect(useFullscreen.getState().windowFullscreen).toBe(false));
+	});
+
+	it("is left alone on a Mac, where full screen is the system's (the green button, ⌃⌘F)", async () => {
+		build.mac = true;
+		const event = fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(event).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(useFullscreen.getState().windowFullscreen).toBe(true);
 	});
 });

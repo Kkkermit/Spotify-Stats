@@ -14,8 +14,9 @@ mod tray;
 pub mod window_material;
 
 use tauri::{Manager, Runtime};
+use tauri_plugin_window_state::StateFlags;
 
-/// Bring the main window to the front (the tray, a second launch, a finished sign-in).
+/// Bring the main window to the front (the tray, a second launch, a finished sign-in, the Dock).
 pub(crate) fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -69,13 +70,24 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         ])
 }
 
+/// What the window-state plugin saves and restores: everything but the window's decorations.
+/// Those come from the config alone (none on Windows and Linux, the system's frame on macOS):
+/// Mac installs from before the frame saved `decorated: false`, which would take it away again.
+fn window_state_flags() -> StateFlags {
+    StateFlags::all().difference(StateFlags::DECORATIONS)
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         // Must be registered first so a second launch focuses the running app instead.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(window_state_flags())
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init());
     with_commands(builder)
         .setup(|app| {
@@ -90,8 +102,44 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Statsify")
         .run(|app, event| {
+            // macOS: a click on the Dock icon while the window is hidden ("Keep running in the
+            // menu bar") brings it back, as with any Mac app.
+            #[cfg(target_os = "macos")]
+            {
+                if let tauri::RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                } = event
+                {
+                    show_main_window(app);
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 app.state::<history::HistoryDb>().close();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_state_keeps_everything_but_the_frame() {
+        let flags = window_state_flags();
+        assert!(!flags.contains(StateFlags::DECORATIONS));
+        for kept in [
+            StateFlags::SIZE,
+            StateFlags::POSITION,
+            StateFlags::MAXIMIZED,
+            StateFlags::VISIBLE,
+            StateFlags::FULLSCREEN,
+        ] {
+            assert!(flags.contains(kept), "{kept:?} is still restored");
+        }
+        assert_eq!(
+            (flags | StateFlags::DECORATIONS).bits(),
+            StateFlags::all().bits()
+        );
+    }
 }

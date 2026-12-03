@@ -678,8 +678,15 @@ mod tests {
         .unwrap();
         let mut page = String::new();
         done.read_to_string(&mut page).unwrap();
-        assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
-        assert!(page.contains("\r\nCache-Control: no-store\r\n"), "{page}");
+        // The messages don't echo the response: it's data from a socket, kept out of test logs.
+        assert!(
+            page.starts_with("HTTP/1.1 200 OK\r\n"),
+            "the callback wasn't answered with 200 OK"
+        );
+        assert!(
+            page.contains("\r\nCache-Control: no-store\r\n"),
+            "the sign-in page can be cached"
+        );
         assert!(page.ends_with(DONE_PAGE));
         let url = running.handle.join().unwrap();
         assert_eq!(
@@ -814,7 +821,10 @@ mod tests {
         }
         let mut page = String::new();
         stream.read_to_string(&mut page).unwrap();
-        assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
+        assert!(
+            page.starts_with("HTTP/1.1 200 OK\r\n"),
+            "a callback sent in pieces wasn't answered with 200 OK"
+        );
         assert!(running.handle.join().unwrap().is_some());
     }
 

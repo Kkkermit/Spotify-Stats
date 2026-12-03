@@ -2,13 +2,17 @@ name: Desktop app
 
 # Builds the installable desktop app on Windows, Linux and macOS and uploads the installers as
 # downloadable artifacts of the run (Windows .exe/.msi and a portable .exe, Linux .deb/.AppImage,
-# a macOS .dmg for both Apple silicon and Intel). Runs when the app's code changes, by hand, and
-# from the release workflow, which attaches these files to the GitHub Release.
+# a macOS .dmg for both Apple silicon and Intel). Runs by hand, from the release workflow, which
+# attaches these files to the GitHub Release, when a change to the app reaches main, and on pull
+# requests that change what the installers are built from: the Rust shell, the dependencies
+# (Tauri's CLI and API among them) or the build configuration. Pull requests that change only the
+# web app don't build them: CI builds and tests the same web app, and builds of main keep
+# installers of the latest code to download.
 on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
     paths:
       - "app/**"
       - "src-tauri/**"
@@ -20,10 +24,7 @@ on:
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
-      - "app/**"
       - "src-tauri/**"
-      - "public/**"
-      - "index.html"
       - "package.json"
       - "package-lock.json"
       - "vite.config.ts"

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, trackErrors } from "./helpers";
+import { trackErrors } from "./helpers";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
 
 /**
@@ -10,8 +10,6 @@ import { CLIENT_ID, mockSpotify } from "./mock-spotify";
  * developer log, more Spotify permissions than it uses, double submits, and local storage that
  * another program (or a hand edit) has filled with hostile values.
  */
-
-desktopOnlyUnlessAllSizes();
 
 /** Nothing reaches the real internet; the tests route what they expect. Call before other routes. */
 async function offline(page: Page) {

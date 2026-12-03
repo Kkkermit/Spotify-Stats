@@ -255,7 +255,10 @@ plain: |
 		expect(parseLyricsfile("x".repeat(600_000))).toBeNull();
 	});
 
-	it("stays fast on crafted input (no catastrophic backtracking)", () => {
+	// Each case takes from under a millisecond to a couple of hundred (more on a busy machine, or
+	// while the code is still being compiled); a parser that backtracks or rescans would take
+	// minutes on inputs this size. The limit sits far from both, so only that fails it.
+	it("stays fast on crafted input (no catastrophic backtracking)", { timeout: 30_000 }, () => {
 		const cases = [
 			() => parseLyricsfile(`lines:\n  - text: a${" ".repeat(400_000)}b\n`),
 			() => parseLyricsfile(`a${" ".repeat(400_000)}b`),
@@ -268,7 +271,7 @@ plain: |
 		for (const run of cases) {
 			const started = performance.now();
 			expect(() => run()).not.toThrow();
-			expect(performance.now() - started).toBeLessThan(500);
+			expect(performance.now() - started).toBeLessThan(3_000);
 		}
 	});
 

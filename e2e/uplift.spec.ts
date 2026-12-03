@@ -1,12 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y, settled, trackErrors } from "./helpers";
+import { enterDemo, noSeriousA11y, settled, trackErrors } from "./helpers";
 
 /**
  * Tooltips, interface size, the sidebar handle, remembered playlist order, the heatmap and
  * calendar, rankings and detail views, podcasts and the import summary. Demo mode.
  */
-
-desktopOnlyUnlessAllSizes();
 
 test("tooltips are themed, follow the pointer and keyboard, and hide on Escape", async ({ page }) => {
 	await enterDemo(page);

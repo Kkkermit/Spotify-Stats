@@ -714,11 +714,17 @@ modules that need context are welcome.
   player's autostart and resume logic (fake timers), the developer log's redaction, and key
   components. Prefer testing pure functions directly.
 - **Playwright** (`npm run e2e`): builds the app and serves it on `127.0.0.1:4173`; three projects:
-  `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone` (Pixel 7). Specs call
-  `desktopOnlyUnlessAllSizes()` (from `e2e/helpers.ts`) so their tests run on the desktop project
-  only, unless the title contains `[all sizes]`; `app.spec.ts` runs everything at every size.
+  `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone` (Pixel 7).
+  `playwright.config.ts` gives tablet and phone `app.spec.ts` and, from the other specs, only the
+  tests whose title contains `[all sizes]` (a `grep` per project, so the rest are never queued
+  rather than skipped). Mark a test `[all sizes]` only when its layout or input differs at those
+  sizes. Each test should earn its time: check a behaviour once, in the spec that owns it, and
+  wait with web-first assertions or `expect.poll` (a fixed `waitForTimeout` only to prove that
+  something does _not_ happen), or with `page.clock` for the app's own long timers. CI splits the
+  tests between four jobs with `e2e/shard.ts` (below).
   - `app.spec.ts`: demo mode end to end: every route renders without errors, axe-clean, no
-    horizontal scroll; player, library, import, settings, keyboard, memory, extreme sizes.
+    horizontal scroll, at every size; player, library, import, settings and the skip link;
+    memory and extreme sizes (desktop project only).
   - `real.spec.ts`: the signed-in code path against `mock-spotify.ts` (empty accounts, 5xx, 429,
     offline, expired and revoked tokens, no Premium, hostile names and links, callback replay,
     corrupt storage, 10,000-track playlists, fixing a wrong Client ID on the web and desktop).
@@ -739,9 +745,10 @@ modules that need context are welcome.
     storage, going offline and back, requests that never answer, quick full-screen toggling,
     held shortcut keys, a seek set without pointer or keys (a screen reader), focus while a
     page's code is still downloading, page code prefetched once on hover and idle.
-  - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
-    extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
-    full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,
+  - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and 90 % see-through,
+    with the extreme accents (Mono, yellow, black; one test per theme and look) and the focus
+    ring's contrast, open menus, dialogs, sheets, toasts and the full-screen player, the phone's
+    More sheet, and what axe can't see: focus order out of menus,
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
     dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
     behind by a tap), form errors.
@@ -788,6 +795,11 @@ modules that need context are welcome.
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).
   - Tests assert what users see, using roles and accessible names, not CSS classes.
+  - `e2e/shard.ts <n> <total> <file>` writes the `n`th of `total` lists of tests, dealt out in
+    turn (Playwright's `--shard` cuts consecutive runs, which gave one job all the slowest specs),
+    for `npx playwright test --test-list <file>`; it fails if Playwright doesn't pick every test
+    it wrote. CI's jobs serve a build made once (`E2E_PREBUILT=1` skips the build in the
+    config's web server) and run two workers each.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
   validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
   requests, launch plans, window-material plans) and integration tests through the IPC layer
@@ -798,11 +810,22 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
-  - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to
-    `main` or `feature/**` and on pull requests; uploads the web build (`statsify-web`) and, on
-    failure, e2e screenshots (`e2e-failures`). Also callable (`workflow_call`).
-  - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code changes;
-    also callable. Pre-release versions skip the MSI (WiX accepts numeric versions only).
+  - `ci.yml`: on pull requests and pushes to `main` (not pushes to other branches, which would
+    run every pull request twice; start it by hand for a branch without one). Jobs side by side:
+    **Build** (`vite build` once, uploaded as `statsify-web`), **Types, lint & unit tests**, four
+    **End-to-end tests** jobs that download that build (`e2e/shard.ts`; screenshots of failures
+    as `e2e-failures-<n>`), and the three cargo checks. The branch rules require two checks by
+    name: **Lint, test & build**, a job that needs the others and fails unless each passed or
+    wasn't needed, and **Desktop shell (Rust)**; keep both names when changing the jobs. A
+    "What changed" job skips the end-to-end tests for changes to Markdown, `docs/` and
+    `.github/` (other than `ci.yml`), and the Rust checks for changes outside `src-tauri/`;
+    a skipped job counts as passed, so use a job-level `if`, never `on: paths`, in this
+    workflow (a required check that never starts blocks merging). Also callable
+    (`workflow_call`, `run: all` or `build`).
+  - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code reaches
+    `main`, and on pull requests that change `src-tauri/`, the dependencies, `vite.config.ts` or
+    the workflow; also callable. Pre-release versions skip the MSI (WiX accepts numeric versions
+    only).
   - `release-on-main.yml`: on every push to `main`, reads the version from `package.json` and,
     when `v<version>` has no tag yet, calls `release.yml` for that commit; otherwise it stops
     there. Releasing is setting the version (`npm run version:set`) and merging it.
@@ -812,9 +835,11 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     Release with generated notes, creating the tag on the commit when it doesn't exist. The
     "release tags" ruleset must not restrict creating `v*` tags for that (RELEASING.md,
     One-time set-up: a personal repository's ruleset can't list GitHub Actions as a bypass
-    actor); otherwise the release is left as a draft for an admin to publish. Changes
-    to it run a dry run.
-  - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
+    actor); otherwise the release is left as a draft for an admin to publish. Pull requests
+    that change it or the version script run a dry run, which calls `ci.yml` with `run: build`
+    (the pull request's own CI run has the checks).
+  - `codeql.yml`: code scanning for TypeScript, Rust and the workflows, on pull requests,
+    pushes to `main` and weekly.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
     release notes group by those labels (`.github/release.yml`). Runs on `pull_request` (GitHub
     blocks `pull_request_target` on public repositories by default) and skips pull requests from

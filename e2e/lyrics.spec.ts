@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 import { contrastBehind } from "./pixels";
 
 /**
  * Lyrics against a fake LRCLIB and a fake Spotify player. The player starts paused at 0:30,
  * where the test lyrics are on "one two three" (word-synced) or "Sing it from the top".
  */
-
-desktopOnlyUnlessAllSizes();
 
 const FULL_MOTION = { motion: "full" };
 const activeLine = (page: Page) => page.locator('.lyric-line[data-status="active"]');

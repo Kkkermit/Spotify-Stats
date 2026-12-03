@@ -1,13 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { seedDemo, trackErrors } from "./helpers";
 
 /**
  * Covers that lean toward the pointer: on for a mouse with motion welcome, off with reduced motion
  * or in performance mode, and never in the way of clicks or the page's width. Demo mode, desktop
  * (a mouse); touch screens never get it (see app/components/media/tilt.ts).
  */
-
-desktopOnlyUnlessAllSizes();
 
 const mainCover = (page: Page) =>
 	page

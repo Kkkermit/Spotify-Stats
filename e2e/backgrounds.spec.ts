@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { seedDemo, trackErrors } from "./helpers";
 import { colourAt, contrastBehind } from "./pixels";
 
 /**
@@ -8,8 +8,6 @@ import { colourAt, contrastBehind } from "./pixels";
  * app shell, the Lyrics page, the full-screen player), never the stand-in greens, and performance
  * mode drops blur, glow and decorative animation.
  */
-
-desktopOnlyUnlessAllSizes();
 
 const backdrop = (page: Page) => page.getByTestId("album-backdrop");
 

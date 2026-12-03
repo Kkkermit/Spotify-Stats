@@ -1,13 +1,11 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo, seedDemo, settled, trackErrors } from "./helpers";
+import { enterDemo, seedDemo, settled, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
  * Things a person notices while using the app: choices and pins that stay in view, whole values
  * instead of clipped ones, honest loading states, the import nudge and clear wording.
  */
-
-desktopOnlyUnlessAllSizes();
 
 /** True when every element inside `root` shows its whole text (nothing clipped or cut short). */
 const nothingClipped = (root: Locator) =>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { seedDemo, trackErrors } from "./helpers";
 
 /**
  * The Windows material behind the see-through desktop window (visuals/windowMaterial.ts), through
@@ -10,8 +10,6 @@ import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
  * each settles it is re-asserted once (the shell then checks what Windows draws). Only the page
  * turns solid in full screen.
  */
-
-desktopOnlyUnlessAllSizes();
 
 /** How long the app waits for a burst of window events to stop, plus room for the IPC. */
 const SETTLED_MS = 600;

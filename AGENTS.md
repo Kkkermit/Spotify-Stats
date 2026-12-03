@@ -2,9 +2,9 @@
 
 A guide to the Statsify codebase for AI coding agents and new contributors: what the app is, where
 things live, how data flows, the rules the code follows, and what "done" means. Read it before
-changing code. Human-facing docs: [README.md](README.md) (install and setup),
-[docs/GUIDE.md](docs/GUIDE.md) (user guide), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (setting
-up, running, testing, debugging), [docs/DATABASE.md](docs/DATABASE.md) (history file format),
+changing code. Human-facing docs: [README.md](README.md) (features, install, Spotify setup, FAQ),
+[docs/GUIDE.md](docs/GUIDE.md) (user guide and troubleshooting),
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (setting up, commands, testing, debugging), [docs/DATABASE.md](docs/DATABASE.md) (history file format),
 [docs/RELEASING.md](docs/RELEASING.md) (versions and the release pipeline),
 [CONTRIBUTING.md](CONTRIBUTING.md) (workflow), [SECURITY.md](SECURITY.md).
 
@@ -79,7 +79,7 @@ app/                 the React app (web and desktop UI)
 src-tauri/           the desktop shell (Rust, Tauri 2)
 e2e/                 Playwright specs and their fakes
 scripts/             test set-up, repository-wide checks, the version script
-docs/                user guide, database format, screenshots
+docs/                user guide, development, database and release docs, README screenshots
 public/              static files served as-is (icons, web manifest, logo)
 .github/             workflows, release-notes and PR-label config, funding, CODEOWNERS, issue and PR templates, Dependabot
 index.html           entry page; its inline script applies the saved theme before first paint
@@ -99,7 +99,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
 | `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
-| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
+| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
 | `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
@@ -201,7 +201,7 @@ on the first F instead, the window would turn solid for full screen before the p
 - **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
   `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
   the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
-  tokens. Otherwise a tab left open wrote its tokens back after a sign-out elsewhere.
+  tokens. Without this, a tab left open would write its tokens back after a sign-out elsewhere.
 
 ### Spotify API client and query layer
 
@@ -920,8 +920,9 @@ A change is done when:
       and phone to desktop sizes are handled; demo mode still works.
 - [ ] No secrets, personal data or new network hosts slipped in; anything secret-bearing is
       redacted in the developer log.
-- [ ] Docs match the code: README (features, setup), `docs/GUIDE.md` (user-visible behaviour),
-      `docs/DEVELOPMENT.md` (set-up, commands, CI), `docs/DATABASE.md` (schema), and this file
+- [ ] Docs match the code: README (features, install, setup, FAQ), `docs/GUIDE.md` (user-visible
+      behaviour and troubleshooting), `docs/DEVELOPMENT.md` (set-up, commands, CI),
+      `docs/DATABASE.md` (schema), `docs/RELEASING.md` (the release pipeline), and this file
       (architecture, commands, conventions).
 - [ ] Commits follow the [commit style](CONTRIBUTING.md#commits) on a `feature/<name>` branch.
 

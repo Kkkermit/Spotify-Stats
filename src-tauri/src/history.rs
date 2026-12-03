@@ -116,12 +116,14 @@ fn open(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|e| e.to_string())?;
-    // WAL: fast appends, and a crash mid-write can't corrupt earlier history.
+    // Before anything else: a file from a newer Statsify is refused untouched.
+    migrate(&conn)?;
+    // WAL: fast appends, and a crash mid-write can't corrupt earlier history. NORMAL is as
+    // safe with WAL (a power cut can lose only the last save) and syncs far less often.
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(|e| e.to_string())?;
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(|e| e.to_string())?;
-    migrate(&conn)?;
     Ok(conn)
 }
 
@@ -886,6 +888,30 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1, "the file is left alone");
+    }
+
+    /// A file from a newer Statsify is refused before anything is written to it, its journal
+    /// mode included.
+    #[test]
+    fn a_newer_file_is_left_untouched() {
+        let dir = std::env::temp_dir().join(format!("ss-newer-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILE_NAME);
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(SCHEMA).unwrap();
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+                .unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+        let err = open(&path).unwrap_err();
+        assert!(err.contains("newer version of Statsify"), "{err}");
+        assert!(
+            std::fs::read(&path).unwrap() == before,
+            "the file was changed"
+        );
+        assert!(!path.with_extension("sqlite3-wal").exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -38,7 +38,7 @@ with no account and no network; the end-to-end tests use it.
 | Imports       | `fflate` (zip) in a Web Worker                                                          |
 | Icons, font   | `lucide-react`, Figtree (bundled via `@fontsource-variable`, no network fonts)          |
 | Charts        | Hand-built SVG and a WebGL shader (album-colour waves)                                  |
-| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite), `tiny_http`                |
+| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite)                             |
 | Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
@@ -177,9 +177,10 @@ on the first F instead, the window would turn solid for full screen before the p
   user's normal browser, and waits for the `oauth-callback` event. The listener only accepts
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
-  callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
-  link to copy.
+  callback, and times out after five minutes. It reads one request per connection, its headers
+  capped at 8 KB and 10 s and never its body, so slow or oversized requests can't stall or
+  crash it. A sign-in started while one is pending reuses the listener with the new `state` and
+  five minutes from then. If no browser opens, the UI shows the link to copy.
 - **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
   landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
   offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
@@ -494,7 +495,7 @@ start-up.
 | `app_info`              | Version, OS, architecture                                   |                                                     |
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
-| `oauth_cancel`          | Stop a pending listener                                     |                                                     |
+| `oauth_cancel`          | Stop a pending listener                                     | Async (waits for a sign-in still binding the port)  |
 | `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |

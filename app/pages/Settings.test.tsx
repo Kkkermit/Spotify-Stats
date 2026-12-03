@@ -41,19 +41,20 @@ describe("Settings", () => {
 	});
 
 	it("describes the transparent background for the build it's in: materials only on Windows", () => {
-		const description = () => screen.getByRole("switch", { name: "Transparent background" }).closest("[class]")?.parentElement?.textContent ?? "";
+		const toggle = () => screen.getByRole("switch", { name: "Transparent background" });
 		const { unmount } = renderWithProviders(<Settings />);
-		expect(description()).toContain("soft glow from your current track's artwork");
+		expect(toggle()).toHaveAccessibleDescription("Let a soft glow from your current track's artwork show through.");
 		unmount();
 
 		build.desktop = true;
 		const mac = renderWithProviders(<Settings />);
-		expect(description()).toContain("Let your desktop show through the window.");
-		expect(description()).not.toMatch(/frosted|Windows/);
+		expect(toggle()).toHaveAccessibleDescription("Let your desktop show through the window.");
+		expect(screen.queryByRole("radiogroup", { name: "Window material" })).not.toBeInTheDocument();
 		mac.unmount();
 
 		build.materials = true;
 		renderWithProviders(<Settings />);
-		expect(description()).toContain("window material below");
+		expect(toggle()).toHaveAccessibleDescription(/window material below\.$/);
+		expect(screen.getByRole("radiogroup", { name: "Window material" })).toBeInTheDocument();
 	});
 });

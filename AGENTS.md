@@ -43,7 +43,8 @@ with no account and no network; the end-to-end tests use it.
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
 
-Node 22.12+ (`.nvmrc`), npm with exact versions (`.npmrc` `save-exact`).
+Node 26+ (`.nvmrc`; the long-term-support line until April 2029), npm with exact versions
+(`.npmrc` `save-exact`).
 
 ## Commands
 
@@ -809,8 +810,9 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     version (`scripts/set-version.mjs --check`, and that a full release is on `main`), calls
     `ci.yml` and `desktop.yml`, packages the files with `SHA256SUMS.txt` and publishes a GitHub
     Release with generated notes, creating the tag on the commit when it doesn't exist. The
-    "release tags" ruleset must let GitHub Actions create `v*` tags for that (RELEASING.md,
-    One-time set-up); otherwise the release is left as a draft for an admin to publish. Changes
+    "release tags" ruleset must not restrict creating `v*` tags for that (RELEASING.md,
+    One-time set-up: a personal repository's ruleset can't list GitHub Actions as a bypass
+    actor); otherwise the release is left as a draft for an admin to publish. Changes
     to it run a dry run.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the

@@ -133,7 +133,7 @@ into the computer_ → **Minimized**. More in the [user guide](docs/GUIDE.md).
 
 ## Build from source
 
-You need [Node.js](https://nodejs.org/) 22.12 or newer, and for the desktop app
+You need [Node.js](https://nodejs.org/) 26 or newer, and for the desktop app
 [Rust](https://rustup.rs/) plus the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 for your system ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites) lists them).
 

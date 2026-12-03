@@ -83,23 +83,24 @@ A full release's tag must be on `main`; a pre-release's may be on any branch.
 
 ### One-time set-up: let GitHub Actions tag releases
 
-The repository's **release tags** ruleset lets only admins create, move or delete `v*` tags. A
-release from a merge is tagged by GitHub Actions, so the ruleset has to let it do that too, or
-the pipeline stops with the release ready as a **draft** (publishing it from the Releases page, as
-an admin, creates the tag). To allow it, add GitHub Actions to the ruleset's bypass list, once,
-with an admin's `gh`:
+The repository's **release tags** ruleset protects `v*` tags. A release from a merge is tagged by
+GitHub Actions, so the ruleset must not stop it creating one, or the pipeline stops with the
+release ready as a **draft** (publishing it from the Releases page, as an admin, creates the tag).
+A ruleset can only name GitHub Actions in its bypass list in an organization's repository, so in
+a personal one the ruleset keeps tags from being moved or deleted, and leaves creating them to
+anyone who can push. Once, with an admin's `gh`, drop its "creation" rule:
 
 ```bash
 repo=Kkkermit/Spotify-Stats
 id=$(gh api "repos/$repo/rulesets" --jq '.[] | select(.name == "release tags") | .id')
-gh api "repos/$repo/rulesets/$id" --jq '{name, target, enforcement, conditions, rules,
-  bypass_actors: (.bypass_actors + [{actor_id: 15368, actor_type: "Integration", bypass_mode: "always"}])}' \
+gh api "repos/$repo/rulesets/$id" --jq '{name, target, enforcement, conditions, bypass_actors,
+  rules: [.rules[] | select(.type != "creation")]}' \
   | gh api -X PUT "repos/$repo/rulesets/$id" --input -
 ```
 
-(15368 is the GitHub Actions app.) Tags still can't be moved or deleted by anyone else, and only
-workflows running this repository's own code on `main`, a tag or a feature branch hold a token
-that can write; pull requests from forks don't.
+A published tag still can't be moved or deleted. Only people with write access, and workflows
+running this repository's own code on `main`, a tag or a feature branch, can create tags;
+pull requests from forks get a read-only token.
 
 ### What a release contains
 

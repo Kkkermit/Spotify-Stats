@@ -6,3 +6,6 @@ contact_links:
   - name: Help with the Spotify developer app setup
     url: https://github.com/Kkkermit/Spotify-Stats#one-time-spotify-setup-about-2-minutes
     about: Client ID, redirect URIs and user management, step by step.
+  - name: Troubleshooting and FAQ
+    url: https://github.com/Kkkermit/Spotify-Stats/blob/main/docs/GUIDE.md#troubleshooting
+    about: What Statsify's messages mean (sign-in, playback, lyrics, importing) and what to do.

@@ -971,7 +971,7 @@ Linux; check again when you touch these paths):
 | Full Insights on 300k plays       | about 0.3 s, in a deferred render so controls stay responsive                        |
 | 10,000-track playlist             | about 20 rows in the DOM (virtualised)                                               |
 | Network while idle                | one player poll every 5 s visible, 30 s hidden; history sync every 10 min            |
-| Desktop release binary            | about 5 MB (LTO, `opt-level = "s"`, stripped)                                        |
+| Desktop release binary            | about 6 MB on Linux with Tauri 2.13 (LTO, `opt-level = "s"`, stripped)               |
 | Idle CPU                          | effectively zero once the UI settles; WebGL waves at most 24 fps, paused when hidden |
 
 ## Gotchas

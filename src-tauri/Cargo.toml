@@ -24,8 +24,8 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tiny_http = "0.12"
+# raw_value: the history load passes stored JSON on without parsing it (Tauri enables it too).
+serde_json = { version = "1", features = ["raw_value"] }
 # Listening history: SQLite compiled in, so there is nothing extra to install.
 rusqlite = { version = "0.43", features = ["bundled"] }
 

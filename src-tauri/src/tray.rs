@@ -100,5 +100,13 @@ mod tests {
         // Never half a pair: one unit short of a whole emoji leaves it out.
         let odd = clip_tooltip(&format!("a{}", "🎵".repeat(100)));
         assert_eq!(odd.encode_utf16().count(), MAX_TOOLTIP - 1);
+        // At the edge: an emoji that ends exactly on the limit stays, one past it goes.
+        let fits = format!("{}🎵", "a".repeat(MAX_TOOLTIP - 2));
+        assert_eq!(clip_tooltip(&fits), fits);
+        let over = format!("{}🎵", "a".repeat(MAX_TOOLTIP - 1));
+        assert_eq!(clip_tooltip(&over), "a".repeat(MAX_TOOLTIP - 1));
+        // Units, not bytes: "€" is three bytes but one unit.
+        assert_eq!(clip_tooltip(&"€".repeat(200)), "€".repeat(MAX_TOOLTIP));
+        assert_eq!(clip_tooltip(""), "");
     }
 }

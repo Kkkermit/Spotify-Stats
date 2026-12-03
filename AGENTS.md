@@ -38,7 +38,7 @@ with no account and no network; the end-to-end tests use it.
 | Imports       | `fflate` (zip) in a Web Worker                                                          |
 | Icons, font   | `lucide-react`, Figtree (bundled via `@fontsource-variable`, no network fonts)          |
 | Charts        | Hand-built SVG and a WebGL shader (album-colour waves)                                  |
-| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite), `tiny_http`                |
+| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite)                             |
 | Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
@@ -120,7 +120,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -177,9 +177,10 @@ on the first F instead, the window would turn solid for full screen before the p
   user's normal browser, and waits for the `oauth-callback` event. The listener only accepts
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
-  callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
-  link to copy.
+  callback, and times out after five minutes. It reads one request per connection, its headers
+  capped at 8 KB and 10 s and never its body, so slow or oversized requests can't stall or
+  crash it. A sign-in started while one is pending reuses the listener with the new `state` and
+  five minutes from then. If no browser opens, the UI shows the link to copy.
 - **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
   landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
   offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
@@ -252,8 +253,10 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   History left in IndexedDB by older desktop versions moves into the database on first load.
 - **Rust side**: one connection behind a mutex, opened lazily in the app data folder, WAL mode,
   every save in one transaction, inputs validated (dates, lengths, text clipped to 300 bytes),
-  schema migrations in a transaction, files from a newer schema refused, unused songs removed, and
-  all work on a blocking worker thread so the window never freezes.
+  schema migrations in a transaction, files from a newer schema refused untouched, unused songs
+  removed, and all work on a blocking worker thread so the window never freezes. Erasing compacts
+  the file and empties the write-ahead log, and quitting closes the database, which folds the log
+  into the file.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
   at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
@@ -494,11 +497,11 @@ start-up.
 | `app_info`              | Version, OS, architecture                                   |                                                     |
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
-| `oauth_cancel`          | Stop a pending listener                                     |                                                     |
+| `oauth_cancel`          | Stop a pending listener                                     | Async (waits for a sign-in still binding the port)  |
 | `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
-| `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
+| `history_delete`        | Erase an account, drop unused songs, VACUUM, empty the log  | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
 | `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |
@@ -801,13 +804,17 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     it wrote. CI's jobs serve a build made once (`E2E_PREBUILT=1` skips the build in the
     config's web server) and run two workers each.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
-  validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
-  requests, launch plans, window-material plans) and integration tests through the IPC layer
-  with Tauri's mock runtime (`tests/`), including rejecting remote origins and answering off the
-  calling thread. Launcher tests use a fake `spotify` script and skip themselves if a real Spotify
-  is installed at a fixed path. Windows-only code (the window material's subclass) isn't compiled
-  on the Linux CI runners: check it with `cargo check --target x86_64-pc-windows-msvc` where the
-  Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
+  validation, the binary format, random saves checked against a model, a 200k-play history, the
+  sign-in listener against raw, malformed, slow and oversized HTTP requests, launch plans,
+  window-material plans) and integration tests through the IPC layer with Tauri's mock runtime
+  (`tests/`), including hostile input, damaged database files, concurrent calls, rejecting remote
+  origins and answering off the calling thread. `tests/history_bench.rs` times the history
+  commands and their heap on 200k plays; run it before and after touching that code:
+  `cargo test --release --test history_bench -- --ignored --nocapture`. Launcher tests use a fake
+  `spotify` script and skip themselves if a real Spotify is installed at a fixed path. Windows-only
+  code (the window material's subclass) isn't compiled on the Linux CI runners: check it with
+  `cargo check --target x86_64-pc-windows-msvc` where the Windows SDK is available, or rely on the
+  Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
   - `ci.yml`: on pull requests and pushes to `main` (not pushes to other branches, which would

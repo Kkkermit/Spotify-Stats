@@ -738,12 +738,13 @@ fn erase(conn: &mut Connection, owner: &str) -> rusqlite::Result<bool> {
 
 fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
     check_owner(owner)?;
-    if !erase(conn, owner).map_err(db_error)? {
-        return Ok(());
-    }
+    erase(conn, owner).map_err(db_error)?;
     // Give the space back and leave nothing of the erased history in the files: VACUUM
     // rewrites the database without its free pages, and the checkpoint copies that into the
-    // file and empties the write-ahead log, which still holds the erased plays' pages.
+    // file and empties the write-ahead log, which still holds the erased plays' pages. Even
+    // when there was nothing left to erase: an earlier erase may have deleted the plays and
+    // then failed here (a full disk, another program writing), and trying again is how the
+    // UI finishes it.
     conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
         .map_err(db_error)
 }
@@ -1408,6 +1409,16 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// The database file or its write-ahead log that still holds `secret`, if either does.
+    fn file_holding(path: &Path, secret: &str) -> Option<PathBuf> {
+        [path.to_path_buf(), path.with_extension("sqlite3-wal")]
+            .into_iter()
+            .find(|file| {
+                let bytes = std::fs::read(file).unwrap_or_default();
+                bytes.windows(secret.len()).any(|w| w == secret.as_bytes())
+            })
+    }
+
     /// Erasing an account leaves none of its history in the database's files, the
     /// write-ahead log included, while the app keeps the database open.
     #[test]
@@ -1422,14 +1433,34 @@ mod tests {
             .collect();
         apply(&mut conn, "me", &change(true, plays, vec![])).unwrap();
         delete(&mut conn, "me").unwrap();
-        for file in [path.clone(), path.with_extension("sqlite3-wal")] {
-            let bytes = std::fs::read(&file).unwrap_or_default();
-            assert!(
-                !bytes.windows(secret.len()).any(|w| w == secret.as_bytes()),
-                "{} still holds erased plays",
-                file.display()
-            );
-        }
+        assert_eq!(file_holding(&path, secret), None, "erased plays are left");
+        drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// An erase whose clean-up failed after the plays were deleted (the disk full, another
+    /// program writing) reports the failure, and the UI offers to try again. The retry finds
+    /// nothing left to delete, but must still clean up what the first one left in the files.
+    #[test]
+    fn erasing_again_cleans_up_what_a_failed_erase_left() {
+        let dir = std::env::temp_dir().join(format!("ss-erase-retry-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILE_NAME);
+        let mut conn = open(&path).unwrap();
+        let secret = "Erase me on the second try";
+        let plays = (0..2_000)
+            .map(|i| row(T0 + i, &format!("{secret} {i}"), 0))
+            .collect();
+        apply(&mut conn, "me", &change(true, plays, vec![])).unwrap();
+        // The first attempt: its plays are gone, its clean-up never ran.
+        assert!(erase(&mut conn, "me").unwrap());
+        assert!(load(&conn, "me").unwrap().is_empty());
+        assert!(
+            file_holding(&path, secret).is_some(),
+            "the test starts with erased plays left in the files"
+        );
+        delete(&mut conn, "me").unwrap();
+        assert_eq!(file_holding(&path, secret), None, "erased plays are left");
         drop(conn);
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -1,7 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// findBy* and waitFor give up after 1 s by default. The demo API answers each request after a
+// simulated 60-200 ms of network, and a page can take a few of them in a row: on a busy machine
+// (a CI runner, the whole suite at once) that passed 1 s. Waiting longer costs nothing when the
+// element turns up, only when a test is failing anyway.
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
 	cleanup();

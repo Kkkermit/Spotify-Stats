@@ -553,8 +553,11 @@ fn delete(conn: &mut Connection, owner: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     drop_unused_songs(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
-    // Give the space back: erased history shouldn't linger in free pages.
-    conn.execute_batch("VACUUM").map_err(|e| e.to_string())?;
+    // Give the space back and leave nothing of the erased history in the files: VACUUM
+    // rewrites the database without its free pages, and the checkpoint copies that into the
+    // file and empties the write-ahead log, which still holds the erased plays' pages.
+    conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -586,6 +589,13 @@ impl HistoryDb {
 
     pub fn set_path(&self, path: PathBuf) {
         *self.0.path.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    /// Close the database (the app is quitting), after any command still running. SQLite then
+    /// folds the write-ahead log into the file and removes it, so the file alone is the whole
+    /// history: a backup that copies only it misses nothing. A later command opens it again.
+    pub fn close(&self) {
+        drop(self.0.conn.lock().unwrap_or_else(|e| e.into_inner()).take());
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Connection) -> Result<T, String>) -> Result<T, String> {
@@ -1064,6 +1074,52 @@ mod tests {
         let (_, ts, ..) = decode(&load(&conn, "me").unwrap());
         assert_eq!(ts.len(), 1);
         drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Erasing an account leaves none of its history in the database's files, the
+    /// write-ahead log included, while the app keeps the database open.
+    #[test]
+    fn erasing_leaves_no_trace_in_the_files() {
+        let dir = std::env::temp_dir().join(format!("ss-erase-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILE_NAME);
+        let mut conn = open(&path).unwrap();
+        let secret = "Erase me completely";
+        let plays = (0..2_000)
+            .map(|i| row(T0 + i, &format!("{secret} {i}"), 0))
+            .collect();
+        apply(&mut conn, "me", &change(true, plays, vec![])).unwrap();
+        delete(&mut conn, "me").unwrap();
+        for file in [path.clone(), path.with_extension("sqlite3-wal")] {
+            let bytes = std::fs::read(&file).unwrap_or_default();
+            assert!(
+                !bytes.windows(secret.len()).any(|w| w == secret.as_bytes()),
+                "{} still holds erased plays",
+                file.display()
+            );
+        }
+        drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Quitting closes the database, which folds the write-ahead log into the file: a backup
+    /// of the file alone then has every play.
+    #[test]
+    fn closing_folds_the_log_into_the_file() {
+        let dir = std::env::temp_dir().join(format!("ss-close-test-{}", std::process::id()));
+        let db = HistoryDb::new();
+        db.set_path(dir.join(FILE_NAME));
+        let saved = db.with(|conn| apply(conn, "me", &change(true, vec![row(T0, "a", 0)], vec![])));
+        assert_eq!(saved, Ok(1));
+        let log = dir.join(FILE_NAME).with_extension("sqlite3-wal");
+        assert!(log.exists());
+        db.close();
+        assert!(!log.exists(), "the log is still there");
+        // The next command opens it again.
+        let (_, ts, ..) = decode(&db.with(|conn| load(conn, "me")).unwrap());
+        assert_eq!(ts.len(), 1);
+        db.close();
         std::fs::remove_dir_all(&dir).ok();
     }
 

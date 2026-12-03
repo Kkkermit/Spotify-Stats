@@ -253,8 +253,10 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   History left in IndexedDB by older desktop versions moves into the database on first load.
 - **Rust side**: one connection behind a mutex, opened lazily in the app data folder, WAL mode,
   every save in one transaction, inputs validated (dates, lengths, text clipped to 300 bytes),
-  schema migrations in a transaction, files from a newer schema refused, unused songs removed, and
-  all work on a blocking worker thread so the window never freezes.
+  schema migrations in a transaction, files from a newer schema refused untouched, unused songs
+  removed, and all work on a blocking worker thread so the window never freezes. Erasing compacts
+  the file and empties the write-ahead log, and quitting closes the database, which folds the log
+  into the file.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
   at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
@@ -499,7 +501,7 @@ start-up.
 | `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
-| `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
+| `history_delete`        | Erase an account, drop unused songs, VACUUM, empty the log  | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
 | `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |

@@ -118,9 +118,11 @@ FROM plays WHERE ms_played >= 30000 GROUP BY day ORDER BY day;
 
 ## Backups and moving PCs
 
-Close the app, then copy `listening-history.sqlite3` (and `listening-history.sqlite3-wal` if it
-exists). To restore, put the files back in the same folder before starting the app. You can also
-export a CSV of any period from the Streams page, or everything from the Import page.
+Close the app, then copy `listening-history.sqlite3`: as it quits, the app folds its write-ahead
+log into that file. If `listening-history.sqlite3-wal` is there too (the app didn't get to quit
+normally), copy it as well. To restore, put the files back in the same folder before starting the
+app. You can also export a CSV of any period from the Streams page, or everything from the Import
+page.
 
 ## Design notes
 
@@ -132,6 +134,7 @@ export a CSV of any period from the Streams page, or everything from the Import 
   opened the app stops saving rather than risk overwriting it. Only the app's own window can call
   the history commands; content from anywhere else is rejected.
 - **Erasing:** Settings → "Sign out and erase data" deletes the account's plays and any songs no
-  longer used, then compacts the file.
+  longer used, then compacts the file and empties its write-ahead log, so nothing of the erased
+  history is left in either file.
 - Code: `src-tauri/src/history.rs` (database), `app/history/sqlite.ts` (UI side),
   `app/history/diff.ts` (what changed between saves).

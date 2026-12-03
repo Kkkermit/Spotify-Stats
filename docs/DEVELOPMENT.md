@@ -44,6 +44,24 @@ npm ci
 `npm install <package>`: `.npmrc` saves exact versions (no `^`), and the lockfile change goes in
 the same commit.
 
+## Commands
+
+| Command                             | What it does                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `npm run dev`                       | Web dev server on `http://127.0.0.1:5173`                                  |
+| `npm run desktop:dev`               | Desktop app with hot reload (starts the web dev server too)                |
+| `npm run desktop:build`             | Desktop installers for your system                                         |
+| `npm run build` / `npm run preview` | Production web build in `dist/`, and serving it on `http://127.0.0.1:4173` |
+| `npm run typecheck`                 | TypeScript (`tsc -b`)                                                      |
+| `npm run lint`                      | ESLint                                                                     |
+| `npm test` / `npm run test:watch`   | Unit and component tests (Vitest)                                          |
+| `npm run test:coverage`             | Unit tests with a coverage report in `coverage/`                           |
+| `npm run e2e`                       | End-to-end tests with accessibility checks (Playwright)                    |
+| `npm run check`                     | Typecheck, lint, unit tests and build: run it before every push            |
+| `npm run version:set -- 1.2.0`      | Set the version in all six places (see [RELEASING.md](RELEASING.md))       |
+
+The Rust checks run with `cargo` inside `src-tauri/` (see [Rust checks](#rust-checks)).
+
 ## Run it
 
 ### Web app
@@ -104,9 +122,18 @@ npm run build      # type-checks, then builds into dist/
 npm run preview    # serves dist/ on http://127.0.0.1:4173
 ```
 
-`dist/` is a static site: any host that serves files over HTTPS works. Add
-`https://<your-domain>/callback` as a redirect URI, and set `VITE_SPOTIFY_REDIRECT_URI` at build
-time if the app doesn't live at the root of the domain.
+`dist/` is a static site (each release also has it as `Statsify_<version>_web.zip`). To host it:
+
+- Serve it over HTTPS at the root of a domain or subdomain: its files are linked from `/`.
+- Answer every path that isn't a file (such as `/callback` or `/top`) with `index.html`, as
+  single-page apps need.
+- Add `https://<your-domain>/callback` as a redirect URI in your Spotify app.
+- If your host can send headers, add `Content-Security-Policy: frame-ancestors 'none'` (the
+  page's own policy can't, so the app refuses to start inside a frame instead).
+
+Set `VITE_SPOTIFY_CLIENT_ID` at build time to fill in the Client ID for everyone using it (at most
+five accounts, see the [README](../README.md#why-do-i-need-my-own-client-id)); leave it unset and
+each person enters their own.
 
 ### Ports and settings
 
@@ -119,11 +146,11 @@ taken, stop whatever uses it rather than picking another port.
 | 4173  | `npm run preview` and the end-to-end tests |
 | 43821 | The desktop app's sign-in listener         |
 
-| Variable                    | What it does                                                                |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `VITE_SPOTIFY_CLIENT_ID`    | Fills in the Client ID (in `.env.local`, or in CI as a repository variable) |
-| `VITE_SPOTIFY_REDIRECT_URI` | Overrides the redirect address of a hosted web build                        |
-| `E2E_PORT`                  | Runs the end-to-end tests on another port, so two runs can share a machine  |
+| Variable                    | What it does                                                                     |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| `VITE_SPOTIFY_CLIENT_ID`    | Fills in the Client ID (in `.env.local`, or in CI as a repository variable)      |
+| `VITE_SPOTIFY_REDIRECT_URI` | Only when Spotify must send people back somewhere other than `<origin>/callback` |
+| `E2E_PORT`                  | Runs the end-to-end tests on another port, so two runs can share a machine       |
 
 ## Test it
 
@@ -196,16 +223,17 @@ checks above cover it. Elsewhere, `rustup target add x86_64-pc-windows-msvc` and
 
 ### Common problems
 
-| Problem                                                        | Fix                                                                                                                        |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Spotify says `INVALID_CLIENT: Invalid redirect URI`            | Add the exact address from the table above to your Spotify app, `127.0.0.1` and all.                                       |
-| Spotify says the user isn't registered, or answers 403         | Add the account under **User Management** in the Spotify dashboard.                                                        |
-| Playback buttons say Premium is required                       | A Spotify rule for every third-party app: playback control needs Premium. Stats, previews and the library work without it. |
-| `Port 5173 is already in use`                                  | Another dev server is running; stop it.                                                                                    |
-| Cargo can't find `../dist`                                     | Build the web app first, or make the placeholder (see [Rust checks](#rust-checks)).                                        |
-| Linux build can't find `webkit2gtk-4.1` or `javascriptcoregtk` | Install the Linux packages from [Prerequisites](#prerequisites).                                                           |
-| Playwright says the browser executable doesn't exist           | `npx playwright install chromium`                                                                                          |
-| End-to-end tests see old behaviour                             | An old preview server is still on port 4173; stop it, or run with `E2E_PORT`.                                              |
+| Problem                                                        | Fix                                                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Spotify says `INVALID_CLIENT: Invalid redirect URI`            | Add the exact address from [With your own Spotify account](#with-your-own-spotify-account) to your Spotify app, `127.0.0.1` and all. |
+| Sign-in fails on `http://localhost:5173`                       | Open `http://127.0.0.1:5173` instead: Spotify rejects `localhost`, and sign-in state is kept per address.                            |
+| "Spotify didn't allow this", or Spotify answers 403            | Add the account under **User Management** in the Spotify dashboard.                                                                  |
+| Playback buttons say Premium is required                       | A Spotify rule for every third-party app: playback control needs Premium. Stats, previews and the library work without it.           |
+| `Port 5173 is already in use`                                  | Another dev server is running; stop it.                                                                                              |
+| Cargo can't find `../dist`                                     | Build the web app first, or make the placeholder (see [Rust checks](#rust-checks)).                                                  |
+| Linux build can't find `webkit2gtk-4.1` or `javascriptcoregtk` | Install the Linux packages from [Prerequisites](#prerequisites).                                                                     |
+| Playwright says the browser executable doesn't exist           | `npx playwright install chromium`                                                                                                    |
+| End-to-end tests see old behaviour                             | An old preview server is still on port 4173; stop it, or run with `E2E_PORT`.                                                        |
 
 ## Continuous integration
 

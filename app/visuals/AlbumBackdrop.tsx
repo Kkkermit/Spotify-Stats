@@ -15,10 +15,7 @@ import type { RGB } from "./palette";
  *   (the theme's canvas) with the playing song's colours drifting in as a soft tint (see
  *   backdrop.ts). Without colours from the artwork, it stays neutral: never the stand-in greens,
  *   and no flash of them while a new cover is read.
- * Whether it shows at all is decided by backdropShown (backdrop.ts): whenever the window isn't
- * see-through (a full-screen desktop window never is, see useSeeThrough), the opaque choice applies,
- * whatever the transparency setting, and it stays under the full-screen player (still, when the
- * player's own waves cover it).
+ * Whether it shows at all is decided by backdropShown (backdrop.ts).
  */
 export function AlbumBackdrop() {
 	const s = useSettings();

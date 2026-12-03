@@ -742,7 +742,7 @@
  * Opaque, text sits straight on the waves, whose lit crests reach well above the theme's canvas,
  * and which start from a random phase each time: the canvas keeps 55 %. Measured over the
  * brightest crests of many phases, muted text stays at 5.4:1 or more in every theme (Midnight is
- * the lowest); at 45 % it fell to 4.5:1 and below. Subtle text takes the muted colour, since no
+ * the lowest); at 45 % it falls to 4.5:1 and below. Subtle text takes the muted colour, since no
  * veil that still shows the colours could keep it 4.5:1. Panels over the waves get both for free.
  */
 [data-backdrop="album"]:not([data-transparent="true"]) {
@@ -755,7 +755,7 @@
 }
 /* See-through, text on the glass has the window's material (or the desktop) behind it, lightened
    further by the album tint: subtle text takes the muted colour there too (measured over Windows'
-   dark Acrylic with the tint on, subtle text fell to 4.4:1; muted keeps well above 4.5:1). */
+   dark Acrylic with the tint on, subtle text falls to 4.4:1; muted keeps well above 4.5:1). */
 [data-transparent="true"] {
 	--text-subtle: var(--text-muted);
 }

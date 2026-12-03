@@ -199,6 +199,25 @@ describe("parseNotes", () => {
 		]);
 	});
 
+	it("leaves out lines in HTML comments, on one line or several", () => {
+		const notes = parseNotes(
+			[
+				"<!-- * a change in a comment -->",
+				"### Changes",
+				"* fix: a real change",
+				"<!--",
+				"* hidden: still in the comment",
+				"-->",
+				"* fix: another real change",
+				"<!-- an unclosed comment",
+				"* never shown",
+			].join("\n"),
+		);
+		expect(notes.groups).toEqual([
+			{ title: "Changes", changes: [{ text: "A real change" }, { text: "Another real change" }] },
+		]);
+	});
+
 	it("has no groups for an empty body", () => {
 		expect(parseNotes("")).toEqual({ groups: [], compareUrl: undefined });
 	});

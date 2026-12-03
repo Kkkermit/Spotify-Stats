@@ -190,9 +190,19 @@ export function parseNotes(body: string): Notes {
 	let compareUrl: string | undefined;
 	let current: ChangeGroup | undefined;
 	let skipping = false;
-	const lines = body.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
-	for (const raw of lines) {
+	let inComment = false;
+	for (const raw of body.split(/\r?\n/)) {
 		const line = raw.trim();
+		// Lines in HTML comments (GitHub adds one naming the notes' configuration) are left out
+		// whole. Nothing here is ever HTML: the page renders every part as text.
+		if (inComment) {
+			inComment = !line.includes("-->");
+			continue;
+		}
+		if (line.startsWith("<!--")) {
+			inComment = !line.includes("-->");
+			continue;
+		}
 		const heading = /^(#{1,4})\s+(.+)$/.exec(line);
 		if (heading) {
 			const title = heading[2].replace(/[*_`]/g, "").trim();

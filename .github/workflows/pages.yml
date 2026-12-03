@@ -1,0 +1,94 @@
+name: Website
+
+# Builds the website in site/ (downloads, changelog, set-up guide, troubleshooting and FAQ), tests
+# it, and publishes it on GitHub Pages. The page reads the releases from a list saved while it is
+# built (scripts/site-releases.mjs), so it is built again whenever the site changes on main and
+# after every release: release.yml starts this workflow once it has published one. Pull requests
+# that change the site build and test it without publishing.
+#
+# One-time set-up: Settings → Pages → Source: GitHub Actions (docs/RELEASING.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "public/favicon.svg"
+      - "public/logo.svg"
+      - "public/apple-touch-icon.png"
+      - "docs/screenshots/**"
+      - "scripts/site-releases.mjs"
+      - "package-lock.json"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "public/favicon.svg"
+      - "public/logo.svg"
+      - "public/apple-touch-icon.png"
+      - "docs/screenshots/**"
+      - "scripts/site-releases.mjs"
+      - "package-lock.json"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer build replaces one still running, but a publish already under way finishes.
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and test the website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Save the release list
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/site-releases.mjs
+      - run: npm run site:build
+      - name: Install Playwright's browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Test the website (axe accessibility, layout from phone to 4K, downloads, changelog)
+        env:
+          SITE_PREBUILT: "1"
+        run: npm run site:test
+      - name: Upload screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-test-failures
+          path: test-results/
+          retention-days: 7
+      - name: Package the website for Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

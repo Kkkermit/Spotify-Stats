@@ -135,6 +135,24 @@ Set `VITE_SPOTIFY_CLIENT_ID` at build time to fill in the Client ID for everyone
 five accounts, see the [README](../README.md#why-do-i-need-my-own-client-id)); leave it unset and
 each person enters their own.
 
+### The website
+
+`site/` is the project's website at https://kkkermit.github.io/Statsify/: downloads, the
+changelog, the set-up guide, troubleshooting and the FAQ. It's a separate static page built with
+its own Vite config, and the **Website** workflow publishes it to GitHub Pages.
+
+```bash
+npm run site:releases   # saves the release list it shows to site/public/releases.json
+npm run site:dev        # http://127.0.0.1:5174
+npm run site:build      # builds into site/dist/
+npm run site:preview    # serves site/dist/ on http://127.0.0.1:4174
+npm run site:test       # its Playwright tests (they build it first)
+```
+
+Without `site/public/releases.json` the page still works, and links to GitHub Releases where the
+downloads and changelog would be. `site:releases` asks GitHub's API anonymously; set
+`GITHUB_TOKEN` if you hit the rate limit.
+
 ### Ports and settings
 
 The ports are fixed (`strictPort`), because Spotify needs the exact redirect address. If one is
@@ -144,6 +162,8 @@ taken, stop whatever uses it rather than picking another port.
 | ----- | ------------------------------------------ |
 | 5173  | `npm run dev` (and `npm run desktop:dev`)  |
 | 4173  | `npm run preview` and the end-to-end tests |
+| 5174  | `npm run site:dev` (the website)           |
+| 4174  | `npm run site:preview` and its tests       |
 | 43821 | The desktop app's sign-in listener         |
 
 | Variable                    | What it does                                                                     |
@@ -255,6 +275,7 @@ them, and npm and Cargo dependencies, every week (`.github/dependabot.yml`).
 | **Desktop app** (`desktop.yml`)             | Changes to the app reaching `main`; pull requests that change `src-tauri/`, dependencies or the build | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days                              |
 | **Release on main** (`release-on-main.yml`) | Pushes to `main`                                                                                      | Releases the version in `package.json` when it has no tag yet, by running **Release** on that commit                                |
 | **Release** (`release.yml`)                 | Called by Release on main, version tags (`v1.2.0`); dry runs when the workflow itself changes         | Checks the version, runs CI and the desktop builds, and publishes a GitHub Release ([RELEASING.md](RELEASING.md))                   |
+| **Website** (`pages.yml`)                   | Website changes on `main` and in pull requests; after each release                                    | Builds and tests `site/` and, from `main`, publishes it to GitHub Pages                                                             |
 | **CodeQL** (`codeql.yml`)                   | Pull requests, pushes to `main`, weekly                                                               | Security scanning of the TypeScript, the Rust and the workflows                                                                     |
 | **Label pull requests** (`labeler.yml`)     | Pull requests                                                                                         | Labels each pull request by its files and its title's type, for the release notes                                                   |
 
@@ -270,8 +291,9 @@ How **CI** is laid out, and why:
   as each other (see [End-to-end tests](#end-to-end-tests-playwright)). Each job runs two
   browsers, half of a 4-core runner. A failing job uploads its screenshots as `e2e-failures-<n>`;
   the other jobs still run to the end.
-- **What changed** decides what a change needs. Changes to Markdown, `docs/` or `.github/` (other
-  than `ci.yml`) skip the end-to-end tests; changes outside `src-tauri/` skip the Rust checks.
+- **What changed** decides what a change needs. Changes to Markdown, `docs/`, the website
+  (`site/`, which the **Website** workflow tests) or `.github/` (other than `ci.yml`) skip the
+  end-to-end tests; changes outside `src-tauri/` skip the Rust checks.
   Runs by hand and releases run everything.
 - The branch rules require **Lint, test & build** and **Desktop shell (Rust)**. **Lint, test &
   build** waits for the build, the checks and every end-to-end job, and passes only if each passed

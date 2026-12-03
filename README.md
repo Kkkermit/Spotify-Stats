@@ -28,6 +28,9 @@
   <img src="docs/screenshots/overview.webp" alt="Overview: now playing, 30-day listening time, plays, top artist, streak, top tracks and recent plays" width="900" />
 </p>
 
+**Website:** [kkkermit.github.io/Statsify](https://kkkermit.github.io/Statsify/) has the downloads,
+the set-up guide, the changelog and answers to common problems.
+
 Statsify works with your own Spotify account through Spotify's official Web API. You create a free
 **Client ID** for it once (about two minutes, [see below](#one-time-spotify-setup-about-2-minutes)),
 or click **Explore the demo** to look around with fictional data first.

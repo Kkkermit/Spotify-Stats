@@ -62,6 +62,10 @@ npm run e2e               # Playwright: builds, previews on :4173, runs desktop/
 E2E_PORT=4801 npm run e2e # the same on another port (several runs on one machine)
 npm run check             # typecheck + lint + test + build
 npm run version:set -- 1.2.0  # set the version in all six places (--check 1.2.0, --print)
+npm run site:dev          # the website (site/) on http://127.0.0.1:5174
+npm run site:releases     # save the releases it shows to site/public/releases.json
+npm run site:build        # the website -> site/dist/ (site:preview serves it on :4174)
+npm run site:test         # the website's Playwright tests (builds it first)
 
 # Rust (inside src-tauri/). The crate embeds dist/, so build the web app first or create a
 # placeholder: mkdir -p dist && echo '<!doctype html><title>ci</title>' > dist/index.html
@@ -70,7 +74,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Ports are fixed (`strictPort`): 5173 dev, 4173 preview/e2e, 43821 desktop sign-in listener.
+Ports are fixed (`strictPort`): 5173 dev, 4173 preview/e2e, 43821 desktop sign-in listener,
+5174 and 4174 the website's dev server and preview.
 
 ## Repository map
 
@@ -78,6 +83,7 @@ Ports are fixed (`strictPort`): 5173 dev, 4173 preview/e2e, 43821 desktop sign-i
 app/                 the React app (web and desktop UI)
 src-tauri/           the desktop shell (Rust, Tauri 2)
 e2e/                 Playwright specs and their fakes
+site/                the website on GitHub Pages: downloads, changelog, set-up guide, troubleshooting, FAQ
 scripts/             test set-up, repository-wide checks, the version script
 docs/                user guide, development, database and release docs, README screenshots
 public/              static files served as-is (icons, web manifest, logo)
@@ -133,6 +139,15 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
   differ only by case (they would clash on Windows and macOS). `scripts/set-version.mjs`: sets or
   checks the version in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and
   `Cargo.lock` (`npm run version:set`).
+- `site/`: the project's website, published by `pages.yml` at https://kkkermit.github.io/Statsify/.
+  Plain TypeScript and CSS built by its own Vite config (`site/vite.config.ts`, with a
+  `<meta>` CSP), no framework. `index.html` holds the content; `main.ts` adds the downloads and
+  changelog from `releases.json` (saved at build time by `scripts/site-releases.mjs`, so
+  visitors' browsers never call GitHub's API), the install tabs, copy buttons, help search and
+  the menu; `releases.ts` is the pure part (reading releases, picking each system's files,
+  parsing GitHub's generated notes), tested in `releases.test.ts`; `e2e/` has its Playwright
+  tests and a fixture release list. It uses the app's colours and font and follows the system's
+  light or dark mode. Keep its text in step with the README and the user guide.
 - `docs/GUIDE.md` user guide, `docs/DEVELOPMENT.md` developer set-up and debugging,
   `docs/DATABASE.md` the SQLite schema and binary format, `docs/RELEASING.md` the release process,
   `docs/screenshots/` README images.
@@ -848,6 +863,12 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     actor); otherwise the release is left as a draft for an admin to publish. Pull requests
     that change it or the version script run a dry run, which calls `ci.yml` with `run: build`
     (the pull request's own CI run has the checks).
+  - `pages.yml` (**Website**): builds `site/` with the current release list, runs its tests
+    (`npm run site:test`: axe in both colour schemes, no sideways scroll from 320 px to 4K, the
+    downloads per system, the changelog, tabs, search and the menu) and publishes it to GitHub
+    Pages, on pushes to `main` that change the site and when `release.yml` starts it after a
+    release; pull requests that change the site run the build and tests only. CI's end-to-end
+    tests skip changes that only touch `site/`.
   - `codeql.yml`: code scanning for TypeScript, Rust and the workflows, on pull requests,
     pushes to `main` and weekly.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the

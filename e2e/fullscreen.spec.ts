@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { seedDemo, settleAnimations, trackErrors, WCAG_TAGS } from "./helpers";
+import { seedDemo, settleAnimations, trackErrors, wakePlayerControls, WCAG_TAGS } from "./helpers";
 import { contrastBehind } from "./pixels";
 
 const waves = (page: Page) => page.getByRole("dialog").locator("[data-renderer]");
@@ -231,6 +231,7 @@ test.describe("full-screen lyrics for a song without lyrics", () => {
 		const switcher = dialog(page).getByRole("radiogroup", { name: "Full-screen view" });
 		await expect(switcher.getByRole("radio", { name: "Lyrics" })).toHaveAttribute("aria-checked", "true");
 		await noSeriousA11yIn(page, "no lyrics, Lyrics view");
+		await wakePlayerControls(page);
 		await switcher.getByRole("radio", { name: "Both" }).click();
 		await expect(page.getByRole("dialog", { name: "Full-screen player and lyrics" })).toBeVisible();
 		await expect(note(page)).toHaveText("Lyrics aren't available for this song.");

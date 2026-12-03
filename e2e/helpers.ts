@@ -42,6 +42,18 @@ export async function settleAnimations(page: Page): Promise<void> {
 	);
 }
 
+/**
+ * Move the pointer, as a person reaching for the full-screen player's controls does. They fade
+ * after 3 s without input, and a click can't reach them then (Playwright waits for the element
+ * to take the click before it moves the mouse, so it would wait for ever). Call it before
+ * clicking them after a slow step: axe or a screenshot can take that long on a busy machine.
+ */
+export async function wakePlayerControls(page: Page): Promise<void> {
+	await page.mouse.move(300, 300);
+	await page.mouse.move(320, 320);
+	await expect(page.getByRole("dialog", { name: /^Full-screen/ })).toHaveAttribute("data-idle", "false");
+}
+
 /** Wait until deferred work (anything marked aria-busy) has settled. */
 export async function settled(page: Page): Promise<void> {
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

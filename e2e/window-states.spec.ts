@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
-import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors, wakePlayerControls } from "./helpers";
 import { backgroundFrames, clearBackgroundFrames, paintedAlpha, recordBackground, type BackgroundFrame } from "./pixels";
 
 /**
@@ -440,6 +440,8 @@ test("the full-screen player and lyrics sit on the same glass as the app, at eve
 	const { width, height } = page.viewportSize()!;
 	await expect.poll(() => player(page).boundingBox()).toEqual({ x: 0, y: 0, width, height });
 	for (const view of ["Lyrics", "Both", "Cover"]) {
+		// Measuring the glass can take as long as the controls stay up.
+		await wakePlayerControls(page);
 		await player(page).getByRole("radio", { name: view }).click();
 		await expect(player(page).getByRole("radio", { name: view })).toHaveAttribute("aria-checked", "true");
 		await expectGlass(page, 40, view);

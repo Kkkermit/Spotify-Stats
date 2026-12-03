@@ -793,6 +793,31 @@ mod tests {
         drop((idle, trickle));
     }
 
+    /// A request that arrives in pieces, the blank line that ends it split between two of
+    /// them, is read whole.
+    #[test]
+    fn a_request_sent_in_pieces_is_read_whole() {
+        let running = start("s3cret", Duration::from_secs(30));
+        let port = running.port;
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        let request = format!(
+            "GET /callback?code=abc&state=s3cret HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+        );
+        let (head, last) = request.split_at(request.len() - 3);
+        for piece in [&head[..10], &head[10..], last] {
+            stream.write_all(piece.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        let mut page = String::new();
+        stream.read_to_string(&mut page).unwrap();
+        assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
+        assert!(running.handle.join().unwrap().is_some());
+    }
+
     #[test]
     fn an_oversized_request_is_refused_and_the_wait_goes_on() {
         let running = start("s3cret", Duration::from_secs(30));

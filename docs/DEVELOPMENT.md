@@ -155,8 +155,17 @@ E2E_PORT=4801 npm run e2e                              # on another port
 ```
 
 There are three projects: `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone`
-(Pixel 7). Specs run on `desktop` only unless the test's title contains `[all sizes]`. To see why a
-test failed, run it again with `--trace on` and open the trace with `npx playwright show-trace`.
+(Pixel 7). `app.spec.ts` runs on all three; the other specs run on `desktop` only, unless the
+test's title contains `[all sizes]` (`playwright.config.ts` filters them, so `--project=phone`
+lists only the tests that run there). To see why a test failed, run it again with `--trace on`
+and open the trace with `npx playwright show-trace`.
+
+CI splits the tests between four jobs. To run one job's share, as CI does:
+
+```bash
+node e2e/shard.ts 2 4 /tmp/shard.txt                   # the second of four lists
+npx playwright test --test-list /tmp/shard.txt
+```
 
 Outside CI, Playwright reuses a server already listening on the port. After changing code, stop an
 old `npm run preview` (or use `E2E_PORT`) so the tests build and serve the new code.
@@ -212,14 +221,33 @@ checks above cover it. Elsewhere, `rustup target add x86_64-pc-windows-msvc` and
 Every workflow is in `.github/workflows/`. Actions are pinned to commit SHAs; Dependabot updates
 them, and npm and Cargo dependencies, every week (`.github/dependabot.yml`).
 
-| Workflow                                    | When                                                                                          | What it does                                                                                                      |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **CI** (`ci.yml`)                           | Pushes to `main` and `feature/**`, pull requests                                              | Typecheck, lint, unit tests, build, end-to-end tests with axe, then `cargo fmt`, `clippy` and `cargo test`        |
-| **Desktop app** (`desktop.yml`)             | Pushes and pull requests that change the app                                                  | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days            |
-| **Release on main** (`release-on-main.yml`) | Pushes to `main`                                                                              | Releases the version in `package.json` when it has no tag yet, by running **Release** on that commit              |
-| **Release** (`release.yml`)                 | Called by Release on main, version tags (`v1.2.0`); dry runs when the workflow itself changes | Checks the version, runs CI and the desktop builds, and publishes a GitHub Release ([RELEASING.md](RELEASING.md)) |
-| **CodeQL** (`codeql.yml`)                   | Pushes to `main` and `feature/**`, pull requests, weekly                                      | Security scanning of the TypeScript, the Rust and the workflows                                                   |
-| **Label pull requests** (`labeler.yml`)     | Pull requests                                                                                 | Labels each pull request by its files and its title's type, for the release notes                                 |
+| Workflow                                    | When                                                                                                  | What it does                                                                                                                        |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **CI** (`ci.yml`)                           | Pull requests, pushes to `main`, by hand                                                              | Typecheck, lint, unit tests, one build, end-to-end tests with axe in four jobs side by side, `cargo fmt`, `clippy` and `cargo test` |
+| **Desktop app** (`desktop.yml`)             | Changes to the app reaching `main`; pull requests that change `src-tauri/`, dependencies or the build | Builds the installers on Windows, Linux and macOS and keeps them as downloadable artifacts for 14 days                              |
+| **Release on main** (`release-on-main.yml`) | Pushes to `main`                                                                                      | Releases the version in `package.json` when it has no tag yet, by running **Release** on that commit                                |
+| **Release** (`release.yml`)                 | Called by Release on main, version tags (`v1.2.0`); dry runs when the workflow itself changes         | Checks the version, runs CI and the desktop builds, and publishes a GitHub Release ([RELEASING.md](RELEASING.md))                   |
+| **CodeQL** (`codeql.yml`)                   | Pull requests, pushes to `main`, weekly                                                               | Security scanning of the TypeScript, the Rust and the workflows                                                                     |
+| **Label pull requests** (`labeler.yml`)     | Pull requests                                                                                         | Labels each pull request by its files and its title's type, for the release notes                                                   |
 
-A failed end-to-end run uploads its screenshots as the `e2e-failures` artifact, and every CI run
-keeps the web build as `statsify-web`.
+Pushes to other branches start nothing: open a pull request (a draft is fine), or start **CI** by
+hand from the Actions tab (Run workflow) for a branch without one.
+
+How **CI** is laid out, and why:
+
+- **Build** runs `vite build` once and uploads `dist/` as `statsify-web`. The four **End-to-end
+  tests** jobs download it and serve it (`E2E_PREBUILT=1`), instead of each building again.
+- **Types, lint & unit tests** runs beside them, so the end-to-end jobs don't wait for it.
+- `e2e/shard.ts` deals the tests out between the four jobs in turn, so they take about as long
+  as each other (see [End-to-end tests](#end-to-end-tests-playwright)). Each job runs two
+  browsers, half of a 4-core runner. A failing job uploads its screenshots as `e2e-failures-<n>`;
+  the other jobs still run to the end.
+- **What changed** decides what a change needs. Changes to Markdown, `docs/` or `.github/` (other
+  than `ci.yml`) skip the end-to-end tests; changes outside `src-tauri/` skip the Rust checks.
+  Runs by hand and releases run everything.
+- The branch rules require **Lint, test & build** and **Desktop shell (Rust)**. **Lint, test &
+  build** waits for the build, the checks and every end-to-end job, and passes only if each passed
+  or wasn't needed. A skipped job counts as passed, so these skip with a job-level `if`; a workflow
+  filtered with `on: paths` would leave a required check waiting for ever.
+- A release runs every check (`run: all`); a pull request's release dry run only builds the web
+  app to package (`run: build`), since the pull request's own CI run has the checks.

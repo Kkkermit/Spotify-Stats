@@ -120,7 +120,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -792,13 +792,17 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     `settled` (wait for `aria-busy` to clear).
   - Tests assert what users see, using roles and accessible names, not CSS classes.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
-  validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
-  requests, launch plans, window-material plans) and integration tests through the IPC layer
-  with Tauri's mock runtime (`tests/`), including rejecting remote origins and answering off the
-  calling thread. Launcher tests use a fake `spotify` script and skip themselves if a real Spotify
-  is installed at a fixed path. Windows-only code (the window material's subclass) isn't compiled
-  on the Linux CI runners: check it with `cargo check --target x86_64-pc-windows-msvc` where the
-  Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
+  validation, the binary format, random saves checked against a model, a 200k-play history, the
+  sign-in listener against raw, malformed, slow and oversized HTTP requests, launch plans,
+  window-material plans) and integration tests through the IPC layer with Tauri's mock runtime
+  (`tests/`), including hostile input, damaged database files, concurrent calls, rejecting remote
+  origins and answering off the calling thread. `tests/history_bench.rs` times the history
+  commands and their heap on 200k plays; run it before and after touching that code:
+  `cargo test --release --test history_bench -- --ignored --nocapture`. Launcher tests use a fake
+  `spotify` script and skip themselves if a real Spotify is installed at a fixed path. Windows-only
+  code (the window material's subclass) isn't compiled on the Linux CI runners: check it with
+  `cargo check --target x86_64-pc-windows-msvc` where the Windows SDK is available, or rely on the
+  Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
   - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to

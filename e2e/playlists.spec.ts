@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /** Instant playlists from your stats, per-song lyrics timing, and reordering sidebar pins. */
-
-desktopOnlyUnlessAllSizes();
 
 const playerTitle = (page: Page) => page.getByRole("region", { name: "Player" }).locator("p").first();
 

@@ -107,7 +107,8 @@ export default function NowPlaying() {
 			<div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
 				<section aria-label="Now playing" className="flex flex-col items-center text-center">
 					{/* As big as the window's height allows the song's name and heart to show under it
-					    without scrolling (a laptop's 768 px left the name under the player bar). */}
+					    without scrolling (at full size, a 768 px laptop screen hides the name under the
+					    player bar). */}
 					<div className="relative w-full max-w-[min(28rem,max(14rem,calc(100dvh-26rem)))]">
 						<div aria-hidden className="absolute -inset-x-4 -inset-y-10 -z-10 opacity-70 sm:-inset-10" style={{ background: "radial-gradient(closest-side, var(--accent-glow), transparent)" }} />
 						<TiltCover className="rounded-2xl">

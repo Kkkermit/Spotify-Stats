@@ -234,7 +234,7 @@ export function accentTokens(hex: string, theme: ResolvedTheme): Record<string, 
 	const L = lightness(accent);
 	// On Light, the pale steps tint white with a mid tone of the hue (white mixed with a dark accent
 	// is grey, darker than the steps after it), and the deep steps always step down: capped at the
-	// accent's own lightness they used to repeat a colour for a red, a blue or a near-black accent.
+	// accent's own lightness, a red, a blue or a near-black accent would repeat a colour.
 	const tone = L >= 0.74 ? accent : withLightness(accent, 0.74);
 	const deepest = Math.min(0.48, L);
 	const heat = light

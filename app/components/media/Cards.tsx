@@ -142,8 +142,8 @@ export function Shelf({ children, label }: { children: ReactNode; label: string 
 	const items = Children.toArray(children);
 	return (
 		// Scroll padding as wide as the gutter: snapping lines the first card up with the page's
-		// edge. Without it the row snapped 16 px on loading, the first card against the screen's
-		// edge, and the scroll closed any menu open at the time.
+		// edge. Without it the row would snap 16 px on loading, putting the first card against the
+		// screen's edge, and that scroll would close any open menu.
 		<div
 			ref={ref}
 			role="list"

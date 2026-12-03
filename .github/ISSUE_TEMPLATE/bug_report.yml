@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking the time to report a bug. Please check the [open issues](https://github.com/Kkkermit/Spotify-Stats/issues) first, and **don't use this form for security problems**: report those privately (see [SECURITY.md](https://github.com/Kkkermit/Spotify-Stats/blob/main/SECURITY.md)).
 
-        Never paste access tokens, your Client ID's sign-in links, or your listening history here.
+        Never paste access tokens, sign-in links (they carry one-time codes), or your listening history here. Many problems already have an answer in the user guide's [Troubleshooting](https://github.com/Kkkermit/Spotify-Stats/blob/main/docs/GUIDE.md#troubleshooting).
   - type: textarea
     id: what-happened
     attributes:
@@ -41,8 +41,8 @@ body:
     id: version
     attributes:
       label: Statsify version
-      description: Settings → Data & about, or right-click anywhere → Developer log → System.
-      placeholder: "1.0.0"
+      description: In the desktop app, Settings → Data & about. In a browser, the release or commit you built from.
+      placeholder: "1.1.1"
     validations:
       required: true
   - type: dropdown

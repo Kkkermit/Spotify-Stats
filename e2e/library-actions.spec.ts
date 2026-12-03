@@ -1,10 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /** Liking songs (Liked Songs) and adding them to playlists: demo mode and the signed-in fake. */
-
-desktopOnlyUnlessAllSizes();
 
 const ALL_SCOPES = "user-library-read user-library-modify playlist-modify-private playlist-modify-public user-top-read";
 

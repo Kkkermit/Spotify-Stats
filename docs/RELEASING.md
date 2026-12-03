@@ -9,14 +9,16 @@ release.
 Statsify follows [Semantic Versioning](https://semver.org/):
 
 - **Patch** (`1.2.1`): bug fixes only.
-- **Minor** (`1.3.0`): new features. Older data (history, settings) keeps working.
-- **Major** (`2.0.0`): a change people must act on, such as a history database that older versions
-  can no longer open (they refuse a newer schema rather than damage it; see
-  [DATABASE.md](DATABASE.md)).
+- **Minor** (`1.3.0`): new features and improvements. Older data (history, settings) keeps
+  working. A new history schema that upgrades itself counts here, even though older versions then
+  refuse the file (they never damage a newer schema; see [DATABASE.md](DATABASE.md)): going back
+  to an older version needs a backup from before the upgrade.
+- **Major** (`2.0.0`): a change people must act on when they upgrade, such as data that doesn't
+  carry over or a system that's no longer supported.
 - **Pre-release** (`1.3.0-beta.1`, `1.3.0-rc.1`): for testing before a release. Marked as a
   pre-release on GitHub, so it never becomes "latest".
 
-The version is written in six places that must agree: `package.json`, `package-lock.json`,
+The version is written in six places that must agree: `package.json`, `package-lock.json` (twice),
 `src-tauri/tauri.conf.json` (the number installers and the app show), `src-tauri/Cargo.toml` and
 `src-tauri/Cargo.lock`. One command sets them all:
 
@@ -140,7 +142,7 @@ their own, and the app asks for it on first run.
 ## Trying the pipeline
 
 The Release workflow does a **dry run**, building and packaging everything without releasing,
-when a pull request or a push to a `feature/**` branch changes it or the version script. You can
+when a pull request changes it or the version script. You can
 also start one from **Actions → Release → Run workflow** on any branch. The run's `release`
 artifact holds exactly the files a release would have. Started from a tag instead of a branch,
 it releases that tag. Release on main only runs on `main`; all it does itself is read the version

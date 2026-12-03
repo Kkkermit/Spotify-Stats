@@ -11,16 +11,13 @@ name: Release
 # - pushing a version tag by hand (v1.2.0, or v1.2.0-beta.1 for a pre-release from any branch).
 #
 # Everything else is a dry run that builds and packages the release without creating one: pull
-# requests and feature-branch pushes that change this workflow or the version script, and runs
-# started by hand from a branch. (Started by hand from a tag, it releases that tag.)
+# requests that change this workflow or the version script, and runs started by hand from a
+# branch. (Started by hand from a tag, it releases that tag.) A dry run builds the web app without
+# running CI's checks again: the pull request's own CI run has them.
 # docs/RELEASING.md has the whole process.
 on:
   push:
     tags: ["v*.*.*"]
-    branches: ["feature/**"]
-    paths:
-      - ".github/workflows/release.yml"
-      - "scripts/set-version.mjs"
   pull_request:
     paths:
       - ".github/workflows/release.yml"
@@ -97,6 +94,9 @@ jobs:
     name: CI
     needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      # A release runs every check; a dry run only needs the web build to package.
+      run: ${{ needs.version.outputs.release == 'true' && 'all' || 'build' }}
 
   desktop:
     name: Desktop app

@@ -1,14 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
-import {
-	backgroundFrames,
-	clearBackgroundFrames,
-	contrastBehind,
-	paintedAlpha,
-	recordBackground,
-	type BackgroundFrame,
-} from "./pixels";
+import { noSeriousA11y, seedDemo, trackErrors, wakePlayerControls } from "./helpers";
+import { backgroundFrames, clearBackgroundFrames, paintedAlpha, recordBackground, type BackgroundFrame } from "./pixels";
 
 /**
  * The page's background in every window state: in a window, maximised, full screen (F11), the
@@ -18,8 +11,6 @@ import {
  * that can't be see-through (a full-screen desktop window) gets the background the user chose,
  * never a bare canvas. Desktop window states come from the fake Tauri bridge (fake-desktop.ts).
  */
-
-desktopOnlyUnlessAllSizes();
 
 const THEMES = ["midnight", "oled", "forest", "light", "contrast"] as const;
 
@@ -208,11 +199,9 @@ test("a full-screen window that can't be see-through shows the album background 
 		await expect(backdrop.locator("[data-renderer]")).toBeVisible();
 		await expect(backdrop).toHaveCSS("opacity", "1");
 		await expectGlass(page, null, "full screen, solid");
-		await page.waitForTimeout(600);
-		const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
-		expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
 		// axe can't see the waves (a canvas that ignores the pointer) and would assume white behind
-		// the text; the contrast over the real pixels is measured above. Give it the theme's canvas.
+		// the text. backgrounds.spec.ts measures the text over the waves' real pixels, drawn the same
+		// way in a window ("Always"); give axe the theme's canvas.
 		const canvas = await page.addStyleTag({ content: "html { background-color: Canvas !important; }" });
 		await noSeriousA11y(page, "full screen over the album background");
 		await canvas.evaluate((el) => (el as HTMLStyleElement).remove());
@@ -451,6 +440,8 @@ test("the full-screen player and lyrics sit on the same glass as the app, at eve
 	const { width, height } = page.viewportSize()!;
 	await expect.poll(() => player(page).boundingBox()).toEqual({ x: 0, y: 0, width, height });
 	for (const view of ["Lyrics", "Both", "Cover"]) {
+		// Measuring the glass can take as long as the controls stay up.
+		await wakePlayerControls(page);
 		await player(page).getByRole("radio", { name: view }).click();
 		await expect(player(page).getByRole("radio", { name: view })).toHaveAttribute("aria-checked", "true");
 		await expectGlass(page, 40, view);

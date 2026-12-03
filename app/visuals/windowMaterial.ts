@@ -55,8 +55,8 @@ export function pageSeeThrough(transparency: boolean, fullscreen: boolean): bool
 
 /**
  * The window's material and the page's see-through for the settings and the window's state.
- * Focus, maximising and minimising never change it: a material that changed with them is what
- * flickered. Full screen makes the page solid and keeps the material set behind it.
+ * Focus, maximising and minimising never change it: a material that changes with them flickers.
+ * Full screen makes the page solid and keeps the material set behind it.
  */
 export function decideMaterial(settings: MaterialSettings, state: WindowState): MaterialDecision {
 	return {

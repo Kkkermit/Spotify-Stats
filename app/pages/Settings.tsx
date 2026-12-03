@@ -52,7 +52,13 @@ export default function Settings() {
 					</SliderSetting>
 					<Switch
 						label="Transparent background"
-						description={IS_DESKTOP ? "Let your desktop show through the window, with a Windows 11 frosted backdrop." : "Let a soft glow from your current track's artwork show through."}
+						description={
+							windowMaterialsAvailable()
+								? "Let your desktop show through the window, frosted or tinted by the window material below."
+								: IS_DESKTOP
+									? "Let your desktop show through the window."
+									: "Let a soft glow from your current track's artwork show through."
+						}
 						checked={s.transparency}
 						onChange={(v) => s.set("transparency", v)}
 					/>

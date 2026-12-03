@@ -87,6 +87,11 @@ pub fn run() {
             tray::create(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Statsify");
+        .build(tauri::generate_context!())
+        .expect("error while building Statsify")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<history::HistoryDb>().close();
+            }
+        });
 }

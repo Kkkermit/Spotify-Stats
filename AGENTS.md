@@ -2,9 +2,9 @@
 
 A guide to the Statsify codebase for AI coding agents and new contributors: what the app is, where
 things live, how data flows, the rules the code follows, and what "done" means. Read it before
-changing code. Human-facing docs: [README.md](README.md) (install and setup),
-[docs/GUIDE.md](docs/GUIDE.md) (user guide), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (setting
-up, running, testing, debugging), [docs/DATABASE.md](docs/DATABASE.md) (history file format),
+changing code. Human-facing docs: [README.md](README.md) (features, install, Spotify setup, FAQ),
+[docs/GUIDE.md](docs/GUIDE.md) (user guide and troubleshooting),
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (setting up, commands, testing, debugging), [docs/DATABASE.md](docs/DATABASE.md) (history file format),
 [docs/RELEASING.md](docs/RELEASING.md) (versions and the release pipeline),
 [CONTRIBUTING.md](CONTRIBUTING.md) (workflow), [SECURITY.md](SECURITY.md).
 
@@ -38,7 +38,7 @@ with no account and no network; the end-to-end tests use it.
 | Imports       | `fflate` (zip) in a Web Worker                                                          |
 | Icons, font   | `lucide-react`, Figtree (bundled via `@fontsource-variable`, no network fonts)          |
 | Charts        | Hand-built SVG and a WebGL shader (album-colour waves)                                  |
-| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite), `tiny_http`                |
+| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite)                             |
 | Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
@@ -79,7 +79,7 @@ app/                 the React app (web and desktop UI)
 src-tauri/           the desktop shell (Rust, Tauri 2)
 e2e/                 Playwright specs and their fakes
 scripts/             test set-up, repository-wide checks, the version script
-docs/                user guide, database format, screenshots
+docs/                user guide, development, database and release docs, README screenshots
 public/              static files served as-is (icons, web manifest, logo)
 .github/             workflows, release-notes and PR-label config, funding, CODEOWNERS, issue and PR templates, Dependabot
 index.html           entry page; its inline script applies the saved theme before first paint
@@ -99,7 +99,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
 | `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
-| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, `cn`                                                                                                                                                                                             |
+| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
 | `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar, mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
@@ -120,7 +120,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -177,9 +177,10 @@ on the first F instead, the window would turn solid for full screen before the p
   user's normal browser, and waits for the `oauth-callback` event. The listener only accepts
   `GET /callback` with the matching `state` and a loopback `Host` header (anti DNS-rebinding),
   answers anything else with an error page and keeps waiting, closes after the first genuine
-  callback, and times out after five minutes. A sign-in started while one is pending reuses the
-  listener with the new `state` and five minutes from then. If no browser opens, the UI shows the
-  link to copy.
+  callback, and times out after five minutes. It reads one request per connection, its headers
+  capped at 8 KB and 10 s and never its body, so slow or oversized requests can't stall or
+  crash it. A sign-in started while one is pending reuses the listener with the new `state` and
+  five minutes from then. If no browser opens, the UI shows the link to copy.
 - **A wrong Client ID** never comes back: Spotify shows *INVALID_CLIENT* on its own page. So the
   landing page shows the ID in use (masked, `maskClientId`) with **Change**, the desktop wait
   offers **Wrong Client ID?** (cancels and opens `/setup`) next to Cancel, and a failed sign-in
@@ -201,7 +202,7 @@ on the first F instead, the window would turn solid for full screen before the p
 - **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
   `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
   the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
-  tokens. Otherwise a tab left open wrote its tokens back after a sign-out elsewhere.
+  tokens. Without this, a tab left open would write its tokens back after a sign-out elsewhere.
 
 ### Spotify API client and query layer
 
@@ -252,8 +253,10 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
   History left in IndexedDB by older desktop versions moves into the database on first load.
 - **Rust side**: one connection behind a mutex, opened lazily in the app data folder, WAL mode,
   every save in one transaction, inputs validated (dates, lengths, text clipped to 300 bytes),
-  schema migrations in a transaction, files from a newer schema refused, unused songs removed, and
-  all work on a blocking worker thread so the window never freezes.
+  schema migrations in a transaction, files from a newer schema refused untouched, unused songs
+  removed, and all work on a blocking worker thread so the window never freezes. Erasing compacts
+  the file and empties the write-ahead log, and quitting closes the database, which folds the log
+  into the file.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
   at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
@@ -494,11 +497,11 @@ start-up.
 | `app_info`              | Version, OS, architecture                                   |                                                     |
 | `open_devtools`         | WebView inspector (release builds too)                      | Only shows the user their own app                   |
 | `oauth_listen`          | Start or retarget the loopback sign-in listener             | Async; binds 127.0.0.1 only; emits `oauth-callback` |
-| `oauth_cancel`          | Stop a pending listener                                     |                                                     |
+| `oauth_cancel`          | Stop a pending listener                                     | Async (waits for a sign-in still binding the port)  |
 | `set_tray_tooltip`      | Current song in the tray tooltip                            | Clipped to 120 UTF-16 units (Windows holds 128)     |
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
-| `history_delete`        | Erase an account, drop unused songs, VACUUM                 | Async                                               |
+| `history_delete`        | Erase an account, drop unused songs, VACUUM, empty the log  | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
 | `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |
@@ -714,11 +717,17 @@ modules that need context are welcome.
   player's autostart and resume logic (fake timers), the developer log's redaction, and key
   components. Prefer testing pure functions directly.
 - **Playwright** (`npm run e2e`): builds the app and serves it on `127.0.0.1:4173`; three projects:
-  `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone` (Pixel 7). Specs call
-  `desktopOnlyUnlessAllSizes()` (from `e2e/helpers.ts`) so their tests run on the desktop project
-  only, unless the title contains `[all sizes]`; `app.spec.ts` runs everything at every size.
+  `desktop` (1366 × 768), `tablet` (820 × 1180, touch) and `phone` (Pixel 7).
+  `playwright.config.ts` gives tablet and phone `app.spec.ts` and, from the other specs, only the
+  tests whose title contains `[all sizes]` (a `grep` per project, so the rest are never queued
+  rather than skipped). Mark a test `[all sizes]` only when its layout or input differs at those
+  sizes. Each test should earn its time: check a behaviour once, in the spec that owns it, and
+  wait with web-first assertions or `expect.poll` (a fixed `waitForTimeout` only to prove that
+  something does _not_ happen), or with `page.clock` for the app's own long timers. CI splits the
+  tests between four jobs with `e2e/shard.ts` (below).
   - `app.spec.ts`: demo mode end to end: every route renders without errors, axe-clean, no
-    horizontal scroll; player, library, import, settings, keyboard, memory, extreme sizes.
+    horizontal scroll, at every size; player, library, import, settings and the skip link;
+    memory and extreme sizes (desktop project only).
   - `real.spec.ts`: the signed-in code path against `mock-spotify.ts` (empty accounts, 5xx, 429,
     offline, expired and revoked tokens, no Premium, hostile names and links, callback replay,
     corrupt storage, 10,000-track playlists, fixing a wrong Client ID on the web and desktop).
@@ -739,9 +748,10 @@ modules that need context are welcome.
     storage, going offline and back, requests that never answer, quick full-screen toggling,
     held shortcut keys, a seek set without pointer or keys (a screen reader), focus while a
     page's code is still downloading, page code prefetched once on hover and idle.
-  - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and see-through with
-    extreme accents (and the focus ring's contrast), open menus, dialogs, sheets, toasts and the
-    full-screen player, the phone's More sheet, and what axe can't see: focus order out of menus,
+  - `a11y.spec.ts`: WCAG 2.2 AA beyond plain pages: every theme opaque and 90 % see-through,
+    with the extreme accents (Mono, yellow, black; one test per theme and look) and the focus
+    ring's contrast, open menus, dialogs, sheets, toasts and the full-screen player, the phone's
+    More sheet, and what axe can't see: focus order out of menus,
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
     dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
     behind by a tap), form errors.
@@ -788,21 +798,41 @@ modules that need context are welcome.
 label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `seedDemo`,
     `settled` (wait for `aria-busy` to clear).
   - Tests assert what users see, using roles and accessible names, not CSS classes.
+  - `e2e/shard.ts <n> <total> <file>` writes the `n`th of `total` lists of tests, dealt out in
+    turn (Playwright's `--shard` cuts consecutive runs, which gave one job all the slowest specs),
+    for `npx playwright test --test-list <file>`; it fails if Playwright doesn't pick every test
+    it wrote. CI's jobs serve a build made once (`E2E_PREBUILT=1` skips the build in the
+    config's web server) and run two workers each.
 - **Rust** (`cargo test` in `src-tauri/`): unit tests in each module (schema, migrations,
-  validation, the binary format, a 200k-play history, the sign-in listener against raw HTTP
-  requests, launch plans, window-material plans) and integration tests through the IPC layer
-  with Tauri's mock runtime (`tests/`), including rejecting remote origins and answering off the
-  calling thread. Launcher tests use a fake `spotify` script and skip themselves if a real Spotify
-  is installed at a fixed path. Windows-only code (the window material's subclass) isn't compiled
-  on the Linux CI runners: check it with `cargo check --target x86_64-pc-windows-msvc` where the
-  Windows SDK is available, or rely on the Windows desktop build in `desktop.yml`.
+  validation, the binary format, random saves checked against a model, a 200k-play history, the
+  sign-in listener against raw, malformed, slow and oversized HTTP requests, launch plans,
+  window-material plans) and integration tests through the IPC layer with Tauri's mock runtime
+  (`tests/`), including hostile input, damaged database files, concurrent calls, rejecting remote
+  origins and answering off the calling thread. `tests/history_bench.rs` times the history
+  commands and their heap on 200k plays; run it before and after touching that code:
+  `cargo test --release --test history_bench -- --ignored --nocapture`. Launcher tests use a fake
+  `spotify` script and skip themselves if a real Spotify is installed at a fixed path. Windows-only
+  code (the window material's subclass) isn't compiled on the Linux CI runners: check it with
+  `cargo check --target x86_64-pc-windows-msvc` where the Windows SDK is available, or rely on the
+  Windows desktop build in `desktop.yml`.
 - **Workflows** (`.github/workflows/`, every action pinned to a commit SHA, Dependabot keeps them
   current):
-  - `ci.yml`: typecheck, lint, unit tests, build, e2e, and the three cargo checks on every push to
-    `main` or `feature/**` and on pull requests; uploads the web build (`statsify-web`) and, on
-    failure, e2e screenshots (`e2e-failures`). Also callable (`workflow_call`).
-  - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code changes;
-    also callable. Pre-release versions skip the MSI (WiX accepts numeric versions only).
+  - `ci.yml`: on pull requests and pushes to `main` (not pushes to other branches, which would
+    run every pull request twice; start it by hand for a branch without one). Jobs side by side:
+    **Build** (`vite build` once, uploaded as `statsify-web`), **Types, lint & unit tests**, four
+    **End-to-end tests** jobs that download that build (`e2e/shard.ts`; screenshots of failures
+    as `e2e-failures-<n>`), and the three cargo checks. The branch rules require two checks by
+    name: **Lint, test & build**, a job that needs the others and fails unless each passed or
+    wasn't needed, and **Desktop shell (Rust)**; keep both names when changing the jobs. A
+    "What changed" job skips the end-to-end tests for changes to Markdown, `docs/` and
+    `.github/` (other than `ci.yml`), and the Rust checks for changes outside `src-tauri/`;
+    a skipped job counts as passed, so use a job-level `if`, never `on: paths`, in this
+    workflow (a required check that never starts blocks merging). Also callable
+    (`workflow_call`, `run: all` or `build`).
+  - `desktop.yml`: installers on Windows, Linux and macOS (universal) when the app's code reaches
+    `main`, and on pull requests that change `src-tauri/`, the dependencies, `vite.config.ts` or
+    the workflow; also callable. Pre-release versions skip the MSI (WiX accepts numeric versions
+    only).
   - `release-on-main.yml`: on every push to `main`, reads the version from `package.json` and,
     when `v<version>` has no tag yet, calls `release.yml` for that commit; otherwise it stops
     there. Releasing is setting the version (`npm run version:set`) and merging it.
@@ -812,9 +842,11 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     Release with generated notes, creating the tag on the commit when it doesn't exist. The
     "release tags" ruleset must not restrict creating `v*` tags for that (RELEASING.md,
     One-time set-up: a personal repository's ruleset can't list GitHub Actions as a bypass
-    actor); otherwise the release is left as a draft for an admin to publish. Changes
-    to it run a dry run.
-  - `codeql.yml`: code scanning for TypeScript, Rust and the workflows.
+    actor); otherwise the release is left as a draft for an admin to publish. Pull requests
+    that change it or the version script run a dry run, which calls `ci.yml` with `run: build`
+    (the pull request's own CI run has the checks).
+  - `codeql.yml`: code scanning for TypeScript, Rust and the workflows, on pull requests,
+    pushes to `main` and weekly.
   - `labeler.yml`: labels pull requests by files (`.github/labeler.yml`) and title type; the
     release notes group by those labels (`.github/release.yml`). Runs on `pull_request` (GitHub
     blocks `pull_request_target` on public repositories by default) and skips pull requests from
@@ -920,8 +952,9 @@ A change is done when:
       and phone to desktop sizes are handled; demo mode still works.
 - [ ] No secrets, personal data or new network hosts slipped in; anything secret-bearing is
       redacted in the developer log.
-- [ ] Docs match the code: README (features, setup), `docs/GUIDE.md` (user-visible behaviour),
-      `docs/DEVELOPMENT.md` (set-up, commands, CI), `docs/DATABASE.md` (schema), and this file
+- [ ] Docs match the code: README (features, install, setup, FAQ), `docs/GUIDE.md` (user-visible
+      behaviour and troubleshooting), `docs/DEVELOPMENT.md` (set-up, commands, CI),
+      `docs/DATABASE.md` (schema), `docs/RELEASING.md` (the release pipeline), and this file
       (architecture, commands, conventions).
 - [ ] Commits follow the [commit style](CONTRIBUTING.md#commits) on a `feature/<name>` branch.
 
@@ -938,7 +971,7 @@ Linux; check again when you touch these paths):
 | Full Insights on 300k plays       | about 0.3 s, in a deferred render so controls stay responsive                        |
 | 10,000-track playlist             | about 20 rows in the DOM (virtualised)                                               |
 | Network while idle                | one player poll every 5 s visible, 30 s hidden; history sync every 10 min            |
-| Desktop release binary            | about 5 MB (LTO, `opt-level = "s"`, stripped)                                        |
+| Desktop release binary            | about 6 MB on Linux with Tauri 2.13 (LTO, `opt-level = "s"`, stripped)               |
 | Idle CPU                          | effectively zero once the UI settles; WebGL waves at most 24 fps, paused when hidden |
 
 ## Gotchas

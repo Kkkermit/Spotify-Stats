@@ -519,7 +519,11 @@ export interface Records {
 	avgSessionMs: number;
 }
 
-/** Sessions are runs of plays with gaps under 30 minutes. */
+/**
+ * Records in the range: the biggest day, the longest session, the song streamed most in one day,
+ * and how many sessions there were and their average length. A session is a run of plays with
+ * gaps under 30 minutes.
+ */
 export function records(ds: Dataset, range: Range = {}): Records {
 	const [s, e] = rangeIndices(ds, range.from, range.to);
 	if (e <= s) return { biggestDay: null, longestSession: null, obsession: null, sessions: 0, avgSessionMs: 0 };

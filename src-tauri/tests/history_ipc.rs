@@ -10,7 +10,7 @@ use spotify_stats_lib::history::{self, HistoryDb};
 use tauri::ipc::{InvokeResponse, InvokeResponseBody};
 use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime};
 use tauri::webview::InvokeRequest;
-use tauri::{App, WebviewWindow};
+use tauri::{App, Manager, WebviewWindow};
 
 fn request(cmd: &str, body: serde_json::Value) -> InvokeRequest {
     invoke_request(APP_ORIGIN, cmd, body)
@@ -151,4 +151,210 @@ fn history_commands_answer_off_the_calling_thread() {
         assert_ne!(answered_on, caller, "{cmd} ran on the calling thread");
     }
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A fresh folder for one test's database, removed afterwards.
+struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("ss-ipc-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A play as `PlayRow` in app/history/diff.ts.
+fn play(ended_at: f64, name: &str) -> serde_json::Value {
+    serde_json::json!([ended_at, 180_000, name, "Artist", "Album", null, 0, null, null, null, null])
+}
+
+fn apply(
+    webview: &WebviewWindow<MockRuntime>,
+    replace: bool,
+    insert: Vec<serde_json::Value>,
+    delete: Vec<serde_json::Value>,
+) -> Result<u64, String> {
+    let body = serde_json::json!({ "owner": "me", "change": { "replace": replace, "insert": insert, "delete": delete,
+        "meta": { "sources": [], "podcastMs": 0, "podcastPlays": 0, "updatedAt": 1 } } });
+    get_ipc_response(webview, request("history_apply", body))
+        .map(|answer| answer.deserialize::<u64>().unwrap())
+        .map_err(|err| err.to_string())
+}
+
+fn load(webview: &WebviewWindow<MockRuntime>) -> Result<Vec<u8>, String> {
+    let answer = get_ipc_response(
+        webview,
+        request("history_load", serde_json::json!({ "owner": "me" })),
+    );
+    match answer.map_err(|err| err.to_string())? {
+        InvokeResponseBody::Raw(bytes) => Ok(bytes),
+        other => panic!("expected a binary answer, got {other:?}"),
+    }
+}
+
+/// The header of a `history_load` answer.
+fn header(blob: &[u8]) -> serde_json::Value {
+    let len = u32::from_le_bytes(blob[4..8].try_into().unwrap()) as usize;
+    serde_json::from_slice(&blob[8..8 + len]).unwrap()
+}
+
+const T0: f64 = 1_700_000_000_000.0;
+
+#[test]
+fn hostile_saves_are_refused_or_clipped() {
+    let dir = TempDir::new("hostile");
+    let (_app, webview) = history_app(&dir.0);
+    // A megabyte-long name is stored clipped to 300 bytes, between characters.
+    let long = "é".repeat(500_000);
+    assert_eq!(apply(&webview, true, vec![play(T0, &long)], vec![]), Ok(1));
+    let stored = header(&load(&webview).unwrap())["tracks"][0][0]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(stored, "é".repeat(150));
+
+    let refused = [
+        // Before 2006, far in the future, beyond what a number can be.
+        play(1_000.0, "old"),
+        play(T0 * 10.0, "future"),
+        play(1e300, "huge"),
+        play(-T0, "negative"),
+        // Impossible lengths and flags.
+        serde_json::json!([T0, -1, "s", "a", "b", null, 0, null, null, null, null]),
+        serde_json::json!([T0, 1e12, "s", "a", "b", null, 0, null, null, null, null]),
+        serde_json::json!([T0, 1, "s", "a", "b", null, 256, null, null, null, null]),
+        serde_json::json!([T0, 1, "s", "a", "b", null, -1, null, null, null, null]),
+        // Wrong shapes.
+        serde_json::json!([T0, 1, "s", "a"]),
+        serde_json::json!([T0, 1, 5, "a", "b", null, 0, null, null, null, null]),
+        serde_json::json!({ "endedAt": T0 }),
+        serde_json::json!(null),
+    ];
+    for bad in refused {
+        let plays = vec![play(T0 + 1.0, "ok"), bad.clone()];
+        assert!(
+            apply(&webview, false, plays, vec![]).is_err(),
+            "{bad} was accepted"
+        );
+    }
+    for owner in [
+        serde_json::json!(""),
+        serde_json::json!("x".repeat(129)),
+        serde_json::json!("me\u{0}"),
+        serde_json::json!(5),
+    ] {
+        let body = serde_json::json!({ "owner": owner });
+        assert!(get_ipc_response(&webview, request("history_load", body.clone())).is_err());
+        assert!(get_ipc_response(&webview, request("history_delete", body)).is_err());
+    }
+    // Nothing of the refused saves was written.
+    assert_eq!(header(&load(&webview).unwrap())["n"], 1);
+    // Deleting plays that were never saved, even impossible ones, changes nothing.
+    let never = vec![play(1e300, "never"), play(-1.0, "never")];
+    assert_eq!(apply(&webview, false, vec![], never), Ok(1));
+}
+
+/// The UI saves, loads and erases from several places at once (a sync while an import is
+/// saving, say). Each command runs whole, one at a time.
+#[test]
+fn concurrent_commands_run_one_at_a_time() {
+    let dir = TempDir::new("concurrent");
+    let (_app, webview) = history_app(&dir.0);
+    assert_eq!(apply(&webview, true, vec![], vec![]), Ok(0));
+    let savers: Vec<_> = (0..8)
+        .map(|t| {
+            let webview = webview.clone();
+            std::thread::spawn(move || {
+                for k in 0..10 {
+                    let at = T0 + f64::from(t * 1_000 + k);
+                    let plays = (0..10)
+                        .map(|i| play(at + f64::from(i) * 0.1, "s"))
+                        .collect();
+                    apply(&webview, false, plays, vec![]).unwrap();
+                    load(&webview).unwrap();
+                }
+            })
+        })
+        .collect();
+    for saver in savers {
+        saver.join().unwrap();
+    }
+    assert_eq!(header(&load(&webview).unwrap())["n"], 800);
+
+    // An erase racing saves: afterwards only plays saved after it remain.
+    let eraser = {
+        let webview = webview.clone();
+        std::thread::spawn(move || {
+            get_ipc_response(
+                &webview,
+                request("history_delete", serde_json::json!({ "owner": "me" })),
+            )
+            .unwrap();
+        })
+    };
+    for k in 0..5 {
+        apply(
+            &webview,
+            false,
+            vec![play(T0 + f64::from(k), "late")],
+            vec![],
+        )
+        .unwrap();
+    }
+    eraser.join().unwrap();
+    let left = match load(&webview).unwrap() {
+        blob if blob.is_empty() => 0,
+        blob => header(&blob)["n"].as_u64().unwrap(),
+    };
+    assert!(left <= 5, "{left} plays survived the erase");
+}
+
+/// A file that isn't a database is reported in words and never written to: the UI then
+/// stops saving rather than replace the user's file with a new history.
+#[test]
+fn a_damaged_file_is_refused_and_left_alone() {
+    let dir = TempDir::new("damaged");
+    let path = dir.0.join(history::FILE_NAME);
+    let garbage = b"definitely not a database, but someone's precious file".repeat(100);
+    std::fs::write(&path, &garbage).unwrap();
+    let (_app, webview) = history_app(&dir.0);
+    let err = load(&webview).unwrap_err();
+    assert!(
+        err.contains("The history database file is damaged"),
+        "{err}"
+    );
+    assert!(apply(&webview, true, vec![play(T0, "new")], vec![]).is_err());
+    let erase = request("history_delete", serde_json::json!({ "owner": "me" }));
+    assert!(get_ipc_response(&webview, erase).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), garbage);
+}
+
+/// A database cut short (a disk that filled up mid-copy, say) fails to load in words rather
+/// than loading as an empty or partial history.
+#[test]
+fn a_truncated_file_does_not_load_as_a_shorter_history() {
+    let dir = TempDir::new("truncated");
+    let path = dir.0.join(history::FILE_NAME);
+    let (app, webview) = history_app(&dir.0);
+    let plays = (0..5_000)
+        .map(|i| play(T0 + f64::from(i), &format!("song {}", i % 500)))
+        .collect();
+    assert_eq!(apply(&webview, true, plays, vec![]), Ok(5_000));
+    // As the app quits: the log is folded into the file, which then holds everything.
+    app.state::<HistoryDb>().close();
+    assert!(!path.with_extension("sqlite3-wal").exists());
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+    match load(&webview) {
+        Err(err) => assert!(err.contains("The history database"), "{err}"),
+        Ok(blob) => panic!("loaded {} from half a file", header(&blob)["n"]),
+    }
 }

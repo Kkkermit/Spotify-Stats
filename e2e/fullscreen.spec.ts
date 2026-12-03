@@ -1,10 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, seedDemo, settleAnimations, trackErrors, WCAG_TAGS } from "./helpers";
+import { seedDemo, settleAnimations, trackErrors, wakePlayerControls, WCAG_TAGS } from "./helpers";
 import { contrastBehind } from "./pixels";
-
-desktopOnlyUnlessAllSizes();
 
 const waves = (page: Page) => page.getByRole("dialog").locator("[data-renderer]");
 const isFullscreen = (page: Page) => page.evaluate(() => Boolean(document.fullscreenElement));
@@ -75,7 +73,8 @@ test.describe("full-screen player", () => {
 		await expect(page.getByRole("dialog")).toBeHidden();
 	});
 
-	test("keeps keyboard focus inside and is accessible", async ({ page }) => {
+	// axe checks each of its views in a11y.spec.ts ("overlays").
+	test("keeps keyboard focus inside", async ({ page }) => {
 		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -86,9 +85,6 @@ test.describe("full-screen player", () => {
 			await page.keyboard.press("Tab");
 			expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
 		}
-		await settleAnimations(page);
-		const results = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(WCAG_TAGS).analyze();
-		expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
 	});
 
 	test("controls fade out after a few seconds and come back on movement", async ({ page }) => {
@@ -235,6 +231,7 @@ test.describe("full-screen lyrics for a song without lyrics", () => {
 		const switcher = dialog(page).getByRole("radiogroup", { name: "Full-screen view" });
 		await expect(switcher.getByRole("radio", { name: "Lyrics" })).toHaveAttribute("aria-checked", "true");
 		await noSeriousA11yIn(page, "no lyrics, Lyrics view");
+		await wakePlayerControls(page);
 		await switcher.getByRole("radio", { name: "Both" }).click();
 		await expect(page.getByRole("dialog", { name: "Full-screen player and lyrics" })).toBeVisible();
 		await expect(note(page)).toHaveText("Lyrics aren't available for this song.");

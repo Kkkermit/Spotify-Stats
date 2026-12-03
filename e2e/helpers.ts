@@ -1,20 +1,10 @@
 /**
- * Helpers shared by the end-to-end specs: running a spec on the desktop project only, demo-mode
- * set-up, error tracking and the axe accessibility check.
+ * Helpers shared by the end-to-end specs: demo-mode set-up, error tracking and the axe
+ * accessibility check. (Which tests run at which screen sizes is set in playwright.config.ts:
+ * outside app.spec.ts, the desktop project only, unless the title says "[all sizes]".)
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-
-/**
- * Run this file's tests on the desktop project only, except tests whose title contains
- * "[all sizes]", which also run on tablet and phone. Call once at the top of a spec.
- */
-export function desktopOnlyUnlessAllSizes(): void {
-	// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-	test.beforeEach(({}, info) => {
-		if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-	});
-}
+import { expect, type Page } from "@playwright/test";
 
 /** Open `path` in demo mode, skipping the landing page. */
 export async function enterDemo(page: Page, path = "/"): Promise<void> {
@@ -50,6 +40,18 @@ export async function settleAnimations(page: Page): Promise<void> {
 	await page.waitForFunction(() =>
 		document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
 	);
+}
+
+/**
+ * Move the pointer, as a person reaching for the full-screen player's controls does. They fade
+ * after 3 s without input, and a click can't reach them then (Playwright waits for the element
+ * to take the click before it moves the mouse, so it would wait for ever). Call it before
+ * clicking them after a slow step: axe or a screenshot can take that long on a busy machine.
+ */
+export async function wakePlayerControls(page: Page): Promise<void> {
+	await page.mouse.move(300, 300);
+	await page.mouse.move(320, 320);
+	await expect(page.getByRole("dialog", { name: /^Full-screen/ })).toHaveAttribute("data-idle", "false");
 }
 
 /** Wait until deferred work (anything marked aria-busy) has settled. */

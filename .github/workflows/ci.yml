@@ -3,12 +3,30 @@ name: CI
 # Every check a change must pass: types, lint, unit tests, the production build, end-to-end tests
 # (demo mode at three screen sizes, with axe accessibility checks) and the Rust checks. The
 # release workflow runs it too (workflow_call), so a tag is only released from a green commit.
+#
+# It runs on pull requests and on pushes to main. Pushes to other branches don't run it: a pull
+# request's branch would run it twice for every commit. Start it by hand (workflow_dispatch) for a
+# branch without a pull request.
+#
+# The end-to-end tests take most of the time, so the app is built once and the tests are split
+# across four jobs that run side by side. The branch rules require "Lint, test & build" and
+# "Desktop shell (Rust)" by name: "Lint, test & build" collects the build, the checks and every
+# end-to-end job, and fails if any of them failed. Changes that can't affect a part skip it (a
+# skipped job counts as passed): documentation skips the end-to-end tests, and anything outside
+# src-tauri/ skips the Rust checks.
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      run:
+        description: >-
+          "all" runs every check; "build" only builds the web app (the release workflow's dry runs:
+          their pull request runs every check already).
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -20,9 +38,77 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  web:
-    name: Lint, test & build
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.filter.outputs.checks }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        env:
+          # Empty unless another workflow calls this one.
+          RUN: ${{ inputs.run }}
+          EVENT: ${{ github.event_name }}
+          # What the change is compared with: the pull request's base, or main before the push.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          checks=true e2e=true rust=true
+          if [[ "$RUN" == build ]]; then
+            checks=false e2e=false rust=false
+          # Anything this can't work out (a run by hand or from another workflow, a new branch, a
+          # base it can't fetch) runs everything.
+          # --no-renames lists a moved file at both paths: a file moved out of src-tauri/ changes
+          # the Rust build as much as one deleted there.
+          elif [[ -z "$RUN" && "$EVENT" =~ ^(push|pull_request)$ && "$BASE" =~ ^[0-9a-f]{40}$ && ! "$BASE" =~ ^0+$ ]] &&
+            git fetch --quiet --no-tags --depth=1 origin "$BASE" &&
+            files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA"); then
+            echo "Changed files:"
+            echo "$files"
+            # Markdown, docs/, the licence and the repository's settings in .github/ can't change
+            # what the end-to-end tests see; this workflow can. The checks job always runs: one of
+            # its tests checks every file name, docs included.
+            code=$(grep -vE '\.md$|^docs/|^LICENSE$|^\.github/' <<< "$files" || true)
+            if [[ -z "$code" ]] && ! grep -qx '.github/workflows/ci.yml' <<< "$files"; then e2e=false; fi
+            grep -qE '^src-tauri/|^\.github/workflows/ci\.yml$' <<< "$files" || rust=false
+          fi
+          { echo "checks=$checks"; echo "e2e=$e2e"; echo "rust=$rust"; } | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # npm run build is tsc -b && vite build. The types are checked in the checks job, side by
+      # side with this one, so the end-to-end jobs get the build sooner.
+      - run: npx vite build
+      - name: Upload the web build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: statsify-web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  checks:
+    name: Types, lint & unit tests
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,30 +121,84 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - run: npm run build
-      - name: Upload the web build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+
+  e2e:
+    name: End-to-end tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [changes, build]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Every shard runs to the end, so one run reports every failing test.
+      fail-fast: false
+      matrix:
+        # Add a number to split the tests further.
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Headless tests run in Chromium's headless shell, so the full browser isn't downloaded.
+      # Caching the download saves no time: restoring it takes about as long as fetching it.
+      - name: Install Playwright's browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Download the web build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: statsify-web
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+          path: dist
       - name: End-to-end tests (demo mode, 3 screen sizes, axe accessibility)
-        run: npm run e2e
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          # Serve the downloaded build instead of building again.
+          E2E_PREBUILT: "1"
+        # e2e/shard.ts deals the tests out between the jobs in turn, so they take about as long
+        # as each other (Playwright's --shard gives one job all the slowest specs).
+        run: |
+          node e2e/shard.ts "$SHARD" "$SHARDS" "$RUNNER_TEMP/tests.txt"
+          npx playwright test --test-list "$RUNNER_TEMP/tests.txt"
       - name: Upload screenshots of failed end-to-end tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-failures
+          name: e2e-failures-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
 
+  web:
+    name: Lint, test & build
+    needs: [changes, build, checks, e2e]
+    # Always reports, cancelled runs included: a required check that is skipped counts as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed, or wasn't needed for this change
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+          CHECKS: ${{ needs.checks.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "What changed: $CHANGES. Build: $BUILD. Types, lint & unit tests: $CHECKS. End-to-end tests: $E2E."
+          [[ "$CHANGES" == success && "$BUILD" == success ]] || exit 1
+          for result in "$CHECKS" "$E2E"; do
+            [[ "$result" == success || "$result" == skipped ]] || exit 1
+          done
+
   rust:
     name: Desktop shell (Rust)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

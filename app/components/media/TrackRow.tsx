@@ -190,8 +190,8 @@ export const TrackRow = memo(function TrackRow({ track, position, onPlay, showAl
 						</span>
 					</span>
 				) : null}
-				{/* Not in a phone-wide list: the title needs the room more (on a 320 px screen it was cut
-				    to six letters). */}
+				{/* Not in a phone-wide list: the title needs the room more (with the length beside it, a
+				    320 px screen cuts the title to six letters). */}
 				<span className="hidden w-12 text-right text-sm text-muted tabular-nums @sm:block">{formatDuration(track.durationMs)}</span>
 				<Menu label={`More options for ${track.name}`} items={menuItems} onOpenChange={setMenuOpen} />
 			</div>

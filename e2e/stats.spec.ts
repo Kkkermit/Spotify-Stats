@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo, seedDemo, settled, trackErrors } from "./helpers";
+import { enterDemo, seedDemo, settled, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
@@ -7,8 +7,6 @@ import { mockSpotify } from "./mock-spotify";
  * at the sizes and in the states where their layout used to give way: tablets and phones, slow
  * and failing requests, empty accounts.
  */
-
-desktopOnlyUnlessAllSizes();
 
 /** Every element matched by `selector` inside `root` shows its whole text. */
 const whole = (root: Locator, selector: string) =>

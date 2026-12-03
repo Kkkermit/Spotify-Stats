@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, enterDemo, seedDemo } from "./helpers";
+import { enterDemo, seedDemo } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
@@ -7,8 +7,6 @@ import { mockSpotify } from "./mock-spotify";
  * phone, loading states shaped like what arrives, the Now Playing song in view on a laptop,
  * headers that read evenly, and controls that look the way they behave.
  */
-
-desktopOnlyUnlessAllSizes();
 
 /** The box of the first element matching `selector` inside the main pane, or null. */
 const boxOf = (page: Page, selector: string) =>

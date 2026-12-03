@@ -496,3 +496,59 @@ fn appimage_environment_does_not_leak_into_spotify() {
         );
     }
 }
+
+/// A PATH entry that isn't valid Unicode (a folder named in another encoding) doesn't stop
+/// the search through the others.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_path_entry_that_is_not_unicode_does_not_hide_the_others() {
+    use std::os::unix::ffi::OsStringExt;
+    let _lock = lock_env();
+    let root = TempDir::new("nonutf8");
+    let bin = root.sub("bin");
+    let marker = root.0.join("started");
+    fake_spotify(&bin.join("spotify"), &marker, 0);
+    let mut path = b"/opt/caf\xe9/bin:".to_vec();
+    path.extend_from_slice(bin.as_os_str().as_encoded_bytes());
+    let mut env = EnvGuard::new();
+    env.sandbox(&root).set("PATH", OsString::from_vec(path));
+    let (_app, webview) = launcher_app(mock_context(noop_assets()));
+    assert_eq!(call(&webview, APP_ORIGIN), Ok(serde_json::json!("path")));
+    assert!(read_marker(&marker, Duration::from_secs(10)).is_some());
+}
+
+/// Requests that arrive together, or before Spotify shows up as running (a launcher script or
+/// a sandbox can take a few seconds to start the real program), start it once.
+#[cfg(target_os = "linux")]
+#[test]
+fn launches_close_together_start_spotify_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = lock_env();
+    let root = TempDir::new("together");
+    let bin = root.sub("bin");
+    let log = root.0.join("starts");
+    let log_path = log.to_str().unwrap();
+    assert!(!log_path.contains('\''));
+    // A stand-in that notes each start and stays up for a while, as a shell script (so the
+    // running check never sees it as Spotify).
+    let script = format!("#!/bin/sh\nPATH=/usr/bin:/bin\necho start >> '{log_path}'\nsleep 3\n");
+    std::fs::write(bin.join("spotify"), script).unwrap();
+    std::fs::set_permissions(bin.join("spotify"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut env = EnvGuard::new();
+    env.sandbox(&root).set("PATH", bin.as_os_str());
+    let (_app, webview) = launcher_app(mock_context(noop_assets()));
+    let together: Vec<_> = (0..4)
+        .map(|_| {
+            let webview = webview.clone();
+            std::thread::spawn(move || call(&webview, APP_ORIGIN))
+        })
+        .collect();
+    for request in together {
+        assert_eq!(request.join().unwrap(), Ok(serde_json::json!("path")));
+    }
+    // And one a moment later, while it is still starting.
+    assert_eq!(call(&webview, APP_ORIGIN), Ok(serde_json::json!("path")));
+    std::thread::sleep(Duration::from_millis(500));
+    let starts = std::fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(starts.lines().count(), 1, "Spotify was started {starts:?}");
+}

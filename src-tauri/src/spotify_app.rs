@@ -14,6 +14,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// How to start Spotify on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -284,16 +286,31 @@ pub async fn spotify_launch_hidden() -> Result<String, String> {
         .map_err(|e| format!("Couldn't start Spotify: {e}"))?
 }
 
+/// The installs Statsify started lately, and when. Spotify can take a few seconds to show up
+/// as running (a launcher script, a sandbox), so a request in that time is told it is starting
+/// rather than starting a second copy, which could bring its window up.
+static STARTED: Mutex<Vec<(PathBuf, Instant)>> = Mutex::new(Vec::new());
+const STARTING: Duration = Duration::from_secs(10);
+
 fn launch_hidden() -> Result<String, String> {
+    // One launch at a time, so requests arriving together can't all find Spotify not running
+    // and each start it. Nothing else takes this lock.
+    let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
     if spotify_running() {
         return Ok("running".into());
     }
-    let env = |name: &str| std::env::var(name).ok();
+    // Lossy: one folder named in another encoding mustn't hide the rest of the PATH.
+    let env = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
     let exists = |p: &Path| installed(p);
     let Some(plan) = plan(std::env::consts::OS, &env, &exists) else {
         return Err("not_installed".into());
     };
+    started.retain(|(_, at)| at.elapsed() < STARTING);
+    if started.iter().any(|(program, _)| *program == plan.program) {
+        return Ok(plan.via.into());
+    }
     spawn(&plan).map_err(|e| format!("Couldn't start Spotify: {e}"))?;
+    started.push((plan.program.clone(), Instant::now()));
     Ok(plan.via.into())
 }
 

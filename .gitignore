@@ -1,6 +1,9 @@
 # Dependencies and build output (Rust build output: src-tauri/.gitignore)
 node_modules
 /dist/
+# The website's build, and the build its tests use
+/site/dist/
+/site/dist-test/
 *.tsbuildinfo
 
 # Tests and coverage

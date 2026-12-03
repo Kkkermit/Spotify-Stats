@@ -92,6 +92,7 @@ release notes group changes by those labels; the maintainer may adjust them.
 - **Desktop app** (when a pull request changes `src-tauri/`, dependencies or the build): the
   installers build on Windows, Linux and macOS, and can be downloaded from the run's page, handy
   for testing.
+- **Website** (when a pull request changes `site/`): builds the website and runs its tests.
 - **CodeQL:** security scanning of the TypeScript, the Rust and the workflows.
 
 All of them must pass before merging. If an end-to-end test fails, that job's `e2e-failures-<n>`

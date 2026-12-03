@@ -56,7 +56,10 @@ npm run version:set -- --print         # show the current version
    - runs all of CI (tests, end-to-end and accessibility checks, Rust checks);
    - builds the installers on Windows, Linux and macOS, and the web app;
    - publishes a GitHub Release tagged `v1.3.0` on the merged commit, with the files, their
-     SHA-256 checksums and the generated notes.
+     SHA-256 checksums and the generated notes;
+   - starts the [Website workflow](https://github.com/Kkkermit/Statsify/actions/workflows/pages.yml),
+     so [the website](https://kkkermit.github.io/Statsify/) offers the new version a few minutes
+     later.
 
    When the tag already exists, the run stops after its first step: merges that don't change the
    version release nothing.
@@ -104,6 +107,17 @@ A published tag still can't be moved or deleted. Only people with write access, 
 running this repository's own code on `main`, a tag or a feature branch, can create tags;
 pull requests from forks get a read-only token.
 
+### One-time set-up: the website
+
+The website is published with GitHub Actions. Once, in **Settings → Pages**, set **Source** to
+**GitHub Actions**, or with an admin's `gh`:
+
+```bash
+gh api -X POST repos/Kkkermit/Statsify/pages -f build_type=workflow
+```
+
+Then run the **Website** workflow from the Actions tab, or merge a change to `site/`.
+
 ### What a release contains
 
 | File                            | For                                                      |
@@ -132,7 +146,7 @@ their own, and the app asks for it on first run.
   replaces its files and publishes it.
 - **"The repository's rules don't let GitHub Actions" create the tag:** the release is a draft
   with every file. Publish it from the Releases page, and do the one-time set-up above so the next
-  one publishes itself.
+  one publishes itself. Then run the **Website** workflow by hand, so the website lists it.
 - **A published release has a bug:** release a patch version. Never move or reuse a published
   tag: people's checksums and links depend on it. The pipeline refuses to change the files of a
   published release.

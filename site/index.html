@@ -1,0 +1,1054 @@
+<!doctype html>
+<html lang="en-GB">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Statsify: your Spotify stats, on your computer</title>
+		<meta
+			name="description"
+			content="Statsify is a free, open-source app for Windows, macOS, Linux and the web. It shows your Spotify stats, keeps your whole listening history on your computer and controls playback."
+		/>
+		<meta name="color-scheme" content="dark light" />
+		<meta name="theme-color" content="#070707" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)" />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Statsify: your Spotify stats, on your computer" />
+		<meta
+			property="og:description"
+			content="Top charts, your whole listening history, synced lyrics and a remote for Spotify. Free and open source, for Windows, macOS, Linux and the web."
+		/>
+		<link rel="icon" href="../public/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="../public/apple-touch-icon.png" />
+		<!-- Marks the page as scripted before the first paint, so tabs and the menu never flash open. -->
+		<script>
+			document.documentElement.classList.add("js");
+		</script>
+		<script type="module" src="./main.ts"></script>
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to content</a>
+
+		<!--
+			Icons from Lucide (https://lucide.dev), ISC licence, copyright Lucide Icons and Contributors.
+			The GitHub mark is from Primer Octicons (https://primer.style/octicons), MIT licence,
+			copyright GitHub Inc.
+		-->
+		<svg class="sprite" aria-hidden="true" focusable="false">
+			<symbol id="i-menu" viewBox="0 0 24 24">
+				<path d="M4 5h16" />
+				<path d="M4 12h16" />
+				<path d="M4 19h16" />
+			</symbol>
+			<symbol id="i-x" viewBox="0 0 24 24">
+				<path d="M18 6 6 18" />
+				<path d="m6 6 12 12" />
+			</symbol>
+			<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+			<symbol id="i-copy" viewBox="0 0 24 24">
+				<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+				<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+			</symbol>
+			<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+			<symbol id="i-coffee" viewBox="0 0 24 24">
+				<path d="M10 2v2" />
+				<path d="M14 2v2" />
+				<path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" />
+				<path d="M6 2v2" />
+			</symbol>
+			<symbol id="i-star" viewBox="0 0 24 24">
+				<path
+					d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+				/>
+			</symbol>
+			<symbol id="i-search" viewBox="0 0 24 24">
+				<path d="m21 21-4.34-4.34" />
+				<circle cx="11" cy="11" r="8" />
+			</symbol>
+			<symbol id="i-github" viewBox="0 0 16 16">
+				<path
+					class="filled"
+					d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"
+				/>
+			</symbol>
+		</svg>
+
+		<header class="site-header" data-header>
+			<div class="wrap header-inner">
+				<a class="brand" href="#top">
+					<img src="../public/logo.svg" alt="" width="28" height="28" />
+					Statsify
+				</a>
+				<button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-button>
+					<svg class="icon icon-open" aria-hidden="true"><use href="#i-menu" /></svg>
+					<svg class="icon icon-close" aria-hidden="true"><use href="#i-x" /></svg>
+					Menu
+				</button>
+				<nav class="site-nav" id="site-nav" aria-label="Sections" data-nav>
+					<ul>
+						<li><a href="#features">Features</a></li>
+						<li><a href="#download">Download</a></li>
+						<li><a href="#set-up">Set up</a></li>
+						<li><a href="#changelog">Changelog</a></li>
+						<li><a href="#troubleshooting">Troubleshooting</a></li>
+						<li><a href="#faq">FAQ</a></li>
+					</ul>
+					<a class="button button-secondary button-small nav-github" href="https://github.com/Kkkermit/Statsify">
+						<svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>
+						Star on GitHub
+					</a>
+				</nav>
+			</div>
+		</header>
+
+		<main id="main" tabindex="-1">
+			<section class="hero" id="top" aria-labelledby="hero-title">
+				<div class="wrap">
+					<div class="hero-text">
+						<h1 id="hero-title">Your Spotify, <span class="line">by the numbers.</span></h1>
+						<p class="lead">
+							Statsify shows your Spotify stats, keeps a record of every song you play and works as a remote for the
+							Spotify app. There's no Statsify server, so your listening history stays on your computer.
+						</p>
+						<div class="actions">
+							<a class="button button-primary" href="#download" data-hero-download>Download Statsify</a>
+							<a class="button button-secondary" href="#set-up">Set-up guide</a>
+						</div>
+						<p class="hero-meta">
+							<span data-hero-meta>Free and open source, for Windows, macOS and Linux</span>
+							<a href="#download">All downloads</a>
+						</p>
+					</div>
+					<figure class="hero-shot screen">
+						<img
+							src="../docs/screenshots/overview.webp"
+							width="2160"
+							height="1350"
+							alt="Statsify's Overview page: the song that's playing, listening time, plays, top artist and streak for the last 30 days, top tracks and recent plays"
+							fetchpriority="high"
+						/>
+					</figure>
+				</div>
+			</section>
+
+			<section class="section" id="features" aria-labelledby="features-title">
+				<div class="wrap">
+					<header class="section-head">
+						<h2 id="features-title">Features</h2>
+						<p>
+							Statsify reads your stats from Spotify's Web API, and your full history from the data export Spotify sends
+							you when you ask for it.
+						</p>
+					</header>
+
+					<div class="feature-groups">
+						<div class="feature-group">
+							<h3>Your stats</h3>
+							<dl>
+								<dt>Top charts</dt>
+								<dd>
+									Top songs, artists, albums and genres for the last 4 weeks, 6 months and year, with rank changes.
+								</dd>
+								<dt>All time</dt>
+								<dd>Streams, minutes, songs and artists since your first listen, and your longest streak.</dd>
+								<dt>Streams</dt>
+								<dd>
+									Any period, from the last 24 hours to dates you pick. Every play is listed, and you can export them as
+									CSV.
+								</dd>
+								<dt>Insights</dt>
+								<dd>
+									When in the week you listen, a calendar of every day, records, skips, devices and songs you've stopped
+									playing.
+								</dd>
+							</dl>
+						</div>
+						<div class="feature-group">
+							<h3>Listening</h3>
+							<dl>
+								<dt>Player</dt>
+								<dd>
+									Play, skip, shuffle, volume, the queue and your Spotify devices. In the desktop app, Play starts
+									Spotify hidden in the tray.
+								</dd>
+								<dt>Lyrics</dt>
+								<dd>Synced lyrics that follow the song word by word. Click a line to jump to it.</dd>
+								<dt>Full screen</dt>
+								<dd>The cover, the lyrics or both, on a background in the colours of the song.</dd>
+								<dt>Instant playlists</dt>
+								<dd>
+									Your top songs of a month, forgotten favourites or most skipped, played straight away or saved as a
+									private playlist.
+								</dd>
+							</dl>
+						</div>
+						<div class="feature-group">
+							<h3>Everything else</h3>
+							<dl>
+								<dt>Library</dt>
+								<dd>
+									Playlists, liked songs, albums and artists, with search and sorting, your own folders and up to four
+									pins.
+								</dd>
+								<dt>Appearance</dt>
+								<dd>
+									Five themes, nine accent colours or your own, interface size from 75 to 150 %, and a see-through
+									window.
+								</dd>
+								<dt>History file</dt>
+								<dd>The desktop app keeps every play in a SQLite file that you can query and back up.</dd>
+								<dt>Demo</dt>
+								<dd>A made-up library with three years of history, to try Statsify without a Spotify account.</dd>
+							</dl>
+						</div>
+					</div>
+
+					<div class="shots">
+						<figure>
+							<div class="screen">
+								<img
+									src="../docs/screenshots/insights.webp"
+									width="2160"
+									height="1350"
+									loading="lazy"
+									alt="Insights page: lifetime listening time, plays, streaks, skip rate and a chart of listening over time"
+								/>
+							</div>
+							<figcaption>
+								<strong>Insights from your whole history.</strong> Spotify's API only shares your last 50 plays, so
+								Statsify builds lifetime stats from your Spotify data export, then adds new plays itself while it runs.
+								<a href="#import-history">How to import it</a>
+							</figcaption>
+						</figure>
+						<figure>
+							<div class="screen">
+								<img
+									src="../docs/screenshots/playlist.webp"
+									width="2160"
+									height="1350"
+									loading="lazy"
+									alt="A playlist page with its cover, search, sorting and the list of songs"
+								/>
+							</div>
+							<figcaption>
+								<strong>Playlists of any size.</strong> Search, sort and play from any playlist and see its stats. A
+								10,000-song playlist scrolls like a short one.
+							</figcaption>
+						</figure>
+					</div>
+				</div>
+			</section>
+
+			<section class="section" id="download" aria-labelledby="download-title">
+				<div class="wrap">
+					<header class="section-head">
+						<h2 id="download-title">Download</h2>
+						<p data-release-summary>
+							Every version is on <a href="https://github.com/Kkkermit/Statsify/releases">GitHub Releases</a>.
+						</p>
+					</header>
+
+					<p class="mobile-note" data-mobile-note hidden>
+						Statsify runs on computers, so there's nothing to install on a phone or tablet. Open this page on your
+						computer to download it.
+					</p>
+
+					<div class="downloads">
+						<section class="system" data-platform="windows" aria-labelledby="dl-windows">
+							<div class="system-name">
+								<h3 id="dl-windows">Windows</h3>
+								<p>Windows 10 and 11, 64-bit</p>
+								<p class="your-system" hidden>Your system</p>
+							</div>
+							<ul class="files" data-files="windows">
+								<li class="file">
+									<span class="file-name">The files are on GitHub Releases</span>
+									<a
+										class="button button-secondary button-small"
+										href="https://github.com/Kkkermit/Statsify/releases/latest"
+										>Open Releases</a
+									>
+								</li>
+							</ul>
+						</section>
+						<section class="system" data-platform="macos" aria-labelledby="dl-macos">
+							<div class="system-name">
+								<h3 id="dl-macos">macOS</h3>
+								<p>Apple silicon and Intel</p>
+								<p class="your-system" hidden>Your system</p>
+							</div>
+							<ul class="files" data-files="macos">
+								<li class="file">
+									<span class="file-name">The files are on GitHub Releases</span>
+									<a
+										class="button button-secondary button-small"
+										href="https://github.com/Kkkermit/Statsify/releases/latest"
+										>Open Releases</a
+									>
+								</li>
+							</ul>
+						</section>
+						<section class="system" data-platform="linux" aria-labelledby="dl-linux">
+							<div class="system-name">
+								<h3 id="dl-linux">Linux</h3>
+								<p>64-bit x86</p>
+								<p class="your-system" hidden>Your system</p>
+							</div>
+							<ul class="files" data-files="linux">
+								<li class="file">
+									<span class="file-name">The files are on GitHub Releases</span>
+									<a
+										class="button button-secondary button-small"
+										href="https://github.com/Kkkermit/Statsify/releases/latest"
+										>Open Releases</a
+									>
+								</li>
+							</ul>
+						</section>
+						<section class="system" data-platform="web" aria-labelledby="dl-web">
+							<div class="system-name">
+								<h3 id="dl-web">Web</h3>
+								<p>
+									For your own server, over HTTPS at the root of a domain.
+									<a href="https://github.com/Kkkermit/Statsify/blob/main/docs/DEVELOPMENT.md#production-web-build"
+										>How to host it</a
+									>
+								</p>
+							</div>
+							<ul class="files" data-files="web">
+								<li class="file">
+									<span class="file-name">The files are on GitHub Releases</span>
+									<a
+										class="button button-secondary button-small"
+										href="https://github.com/Kkkermit/Statsify/releases/latest"
+										>Open Releases</a
+									>
+								</li>
+							</ul>
+						</section>
+					</div>
+
+					<div class="download-notes">
+						<p>
+							The installers aren't signed yet, so Windows and macOS warn you the first time you open Statsify.
+							<a href="#set-up">Set up</a> shows what to click.
+						</p>
+						<details class="disclosure">
+							<summary>
+								Check a download against its checksum
+								<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+							</summary>
+							<div class="disclosure-body">
+								<p>
+									Every release lists each file's SHA-256 checksum in
+									<a href="https://github.com/Kkkermit/Statsify/releases/latest" data-checksums>SHA256SUMS.txt</a>. Work
+									out your file's checksum and compare the two.
+								</p>
+								<dl class="commands">
+									<dt>Windows, in PowerShell</dt>
+									<dd>
+										<div class="code"><code>Get-FileHash .\Statsify_*.exe</code></div>
+									</dd>
+									<dt>macOS</dt>
+									<dd>
+										<div class="code"><code>shasum -a 256 Statsify_*.dmg</code></div>
+									</dd>
+									<dt>Linux, with SHA256SUMS.txt in the same folder</dt>
+									<dd>
+										<div class="code"><code>sha256sum -c --ignore-missing SHA256SUMS.txt</code></div>
+									</dd>
+								</dl>
+							</div>
+						</details>
+					</div>
+					<div class="support" data-support>
+						<p>
+							Thank you for checking out Statsify. It's free and open source, so if you like it, give it a star on
+							GitHub to help other people find it, or buy me a coffee.
+						</p>
+						<div class="actions">
+							<a class="button button-secondary" href="https://github.com/Kkkermit/Statsify">
+								<svg class="icon" aria-hidden="true"><use href="#i-star" /></svg>
+								Star Statsify on GitHub
+							</a>
+							<a class="button button-secondary" href="https://buymeacoffee.com/Kkermit">
+								<svg class="icon" aria-hidden="true"><use href="#i-coffee" /></svg>
+								Buy me a coffee
+							</a>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="section" id="set-up" aria-labelledby="setup-title">
+				<div class="wrap">
+					<header class="section-head">
+						<h2 id="setup-title">Set up</h2>
+						<p>
+							Install the app, connect it to Spotify, and if you want lifetime stats, import your history. The Spotify
+							step is copy and paste, and the app walks you through it too.
+						</p>
+					</header>
+
+					<ol class="tracklist">
+						<li class="track" id="install">
+							<div class="track-head">
+								<span class="track-number" aria-hidden="true">1</span>
+								<h3>Install Statsify</h3>
+								<span class="track-length">About 1 minute</span>
+							</div>
+							<div class="track-body">
+								<div class="tabs" data-tabs>
+									<div class="tab-list" role="tablist" aria-label="Your system">
+										<button
+											type="button"
+											role="tab"
+											id="tab-windows"
+											aria-controls="panel-windows"
+											aria-selected="true"
+											data-system="windows"
+										>
+											Windows
+										</button>
+										<button
+											type="button"
+											role="tab"
+											id="tab-macos"
+											aria-controls="panel-macos"
+											aria-selected="false"
+											tabindex="-1"
+											data-system="macos"
+										>
+											macOS
+										</button>
+										<button
+											type="button"
+											role="tab"
+											id="tab-linux"
+											aria-controls="panel-linux"
+											aria-selected="false"
+											tabindex="-1"
+											data-system="linux"
+										>
+											Linux
+										</button>
+									</div>
+
+									<div class="tab-panel" role="tabpanel" id="panel-windows" aria-labelledby="tab-windows" tabindex="0">
+										<h4 class="panel-title">Windows</h4>
+										<ol class="steps">
+											<li>
+												Download the installer (<code>Statsify_…_x64-setup.exe</code>) and open it. It installs for you
+												only, so it doesn't need an administrator.
+											</li>
+											<li>
+												If Windows says "Windows protected your PC", choose <strong>More info</strong>, then
+												<strong>Run anyway</strong>. It says this because the installer isn't signed yet.
+											</li>
+											<li>Open Statsify from the Start menu.</li>
+										</ol>
+										<p class="aside">
+											To run Statsify without installing it, use the portable <code>.exe</code>. It needs Microsoft Edge
+											WebView2, which Windows 11 already has.
+										</p>
+									</div>
+
+									<div class="tab-panel" role="tabpanel" id="panel-macos" aria-labelledby="tab-macos" tabindex="0">
+										<h4 class="panel-title">macOS</h4>
+										<ol class="steps">
+											<li>Download the disk image (<code>.dmg</code>), open it and drag Statsify to Applications.</li>
+											<li>
+												Open Statsify. macOS says it can't check the app, because it isn't signed yet. Choose
+												<strong>Done</strong>.
+											</li>
+											<li>
+												Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, scroll down
+												and choose <strong>Open Anyway</strong>. On macOS 14 and earlier you can instead Control-click
+												the app and choose <strong>Open</strong>.
+											</li>
+										</ol>
+										<div class="aside">
+											<p>
+												If macOS says Statsify "is damaged and can't be opened", the app is fine but unsigned. Run this
+												in Terminal, then open it again.
+											</p>
+											<div class="code"><code>xattr -dr com.apple.quarantine /Applications/Statsify.app</code></div>
+										</div>
+									</div>
+
+									<div class="tab-panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux" tabindex="0">
+										<h4 class="panel-title">Linux</h4>
+										<ol class="steps">
+											<li>
+												On Debian, Ubuntu, Mint and similar, download the Debian package and install it from the folder
+												you saved it in.
+												<div class="code"><code>sudo apt install ./Statsify_*_amd64.deb</code></div>
+											</li>
+											<li>
+												On any other distribution, download the AppImage, make it executable and run it.
+												<div class="code">
+													<code>chmod +x Statsify_*.AppImage &amp;&amp; ./Statsify_*.AppImage</code>
+												</div>
+											</li>
+										</ol>
+										<p class="aside">
+											The tray icon needs AppIndicator support. On GNOME, install the AppIndicator and
+											KStatusNotifierItem Support extension.
+										</p>
+									</div>
+								</div>
+							</div>
+						</li>
+
+						<li class="track" id="connect-spotify">
+							<div class="track-head">
+								<span class="track-number" aria-hidden="true">2</span>
+								<h3>Connect to Spotify</h3>
+								<span class="track-length">About 2 minutes</span>
+							</div>
+							<div class="track-body">
+								<p>
+									Statsify signs in with a Client ID that you create, for free, in Spotify's developer dashboard.
+									There's no Statsify server to share one, so each person or household makes their own.
+								</p>
+								<ol class="steps">
+									<li>
+										Open the <a href="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a>, sign in
+										and choose <strong>Create app</strong>. Any name and description will do.
+									</li>
+									<li>
+										Under <strong>Redirect URIs</strong>, add this address exactly.
+										<div class="code"><code>http://127.0.0.1:43821/callback</code></div>
+										<span class="hint">
+											Spotify won't accept <code>localhost</code> here. If you host the web version yourself, use
+											<code>https://your-domain/callback</code> instead.
+										</span>
+									</li>
+									<li>Tick <strong>Web API</strong> and <strong>Web Playback SDK</strong>, and save.</li>
+									<li>
+										Under <strong>User Management</strong>, add the Spotify account of each person who'll use Statsify,
+										up to five.
+									</li>
+									<li>
+										Copy the <strong>Client ID</strong> from <strong>Basic Information</strong>, paste it into Statsify
+										and choose <strong>Save and sign in</strong>. Approve access in your browser, then go back to
+										Statsify.
+									</li>
+								</ol>
+								<p class="aside">
+									The Client ID isn't a secret and there's no password to keep. Spotify asks for Premium on the account
+									that creates it, and for playback control. Stats work on any account.
+								</p>
+							</div>
+						</li>
+
+						<li class="track" id="import-history">
+							<div class="track-head">
+								<span class="track-number" aria-hidden="true">3</span>
+								<h3>Import your history <span class="optional">Optional</span></h3>
+								<span class="track-length">Up to 30 days</span>
+							</div>
+							<div class="track-body">
+								<p>
+									Spotify's API only shares your last 50 plays. For lifetime stats, ask Spotify for a copy of your data.
+								</p>
+								<ol class="steps">
+									<li>
+										On Spotify's <a href="https://www.spotify.com/account/privacy/">privacy page</a>, request
+										<strong>Extended streaming history</strong>. It covers every play since you joined and can take up
+										to 30 days. <strong>Account data</strong> covers the last year and usually arrives within 5 days.
+										You can import both.
+									</li>
+									<li>When Spotify emails you, download the <code>.zip</code>.</li>
+									<li>
+										Drop it on Statsify's <strong>Import history</strong> page. It's read on your computer and isn't
+										uploaded anywhere.
+									</li>
+								</ol>
+								<p>After that, Statsify saves new plays itself while it's open or in the tray.</p>
+							</div>
+						</li>
+					</ol>
+				</div>
+			</section>
+
+			<section class="section" id="changelog" aria-labelledby="changelog-title">
+				<div class="wrap split">
+					<header class="section-head split-head">
+						<h2 id="changelog-title">Changelog</h2>
+						<p>Recent releases, newest first. Each change links to its pull request on GitHub.</p>
+						<p><a href="https://github.com/Kkkermit/Statsify/releases">Every release on GitHub</a></p>
+					</header>
+					<div class="split-main">
+						<div class="changelog" data-changelog aria-live="polite">
+							<p class="placeholder">
+								The release notes are on <a href="https://github.com/Kkkermit/Statsify/releases">GitHub Releases</a>.
+							</p>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="section" id="troubleshooting" aria-labelledby="troubleshooting-title">
+				<div class="wrap split">
+					<div class="split-head">
+						<header class="section-head">
+							<h2 id="troubleshooting-title">Troubleshooting</h2>
+							<p>Find the message you saw, or search for it.</p>
+						</header>
+						<div class="search" data-search hidden>
+							<label for="help-query">Search troubleshooting and the FAQ</label>
+							<div class="search-field">
+								<svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+								<input
+									id="help-query"
+									type="search"
+									placeholder="Redirect URI"
+									autocomplete="off"
+									spellcheck="false"
+									data-search-input
+								/>
+							</div>
+							<p class="search-status" role="status" data-search-status></p>
+						</div>
+						<nav class="toc" aria-label="Troubleshooting topics">
+							<ul>
+								<li><a href="#t-installing">Installing</a></li>
+								<li><a href="#t-signing-in">Signing in</a></li>
+								<li><a href="#t-playing">Playing music</a></li>
+								<li><a href="#t-history">Your history</a></li>
+								<li><a href="#t-other">Lyrics and other messages</a></li>
+							</ul>
+						</nav>
+					</div>
+
+					<div class="split-main">
+						<div class="qa-group" id="t-installing" data-qa-group>
+							<h3>Installing</h3>
+							<details class="qa">
+								<summary>Windows says "Windows protected your PC"</summary>
+								<div class="qa-body">
+									<p>
+										That's SmartScreen, which warns about apps that aren't signed yet. Choose
+										<strong>More info</strong>, then <strong>Run anyway</strong>.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>macOS says Statsify "is damaged and can't be opened"</summary>
+								<div class="qa-body">
+									<p>The app is fine but unsigned. Run this in Terminal, then open Statsify again.</p>
+									<div class="code"><code>xattr -dr com.apple.quarantine /Applications/Statsify.app</code></div>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>macOS won't open Statsify at all</summary>
+								<div class="qa-body">
+									<p>
+										Try to open it once, then go to <strong>System Settings</strong>, then
+										<strong>Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong>. On
+										macOS 14 and earlier, Control-click the app and choose <strong>Open</strong>.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>There's no tray icon on Linux</summary>
+								<div class="qa-body">
+									<p>
+										The tray needs AppIndicator support. On GNOME, install the AppIndicator and KStatusNotifierItem
+										Support extension and restart Statsify.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>The portable Windows app doesn't start</summary>
+								<div class="qa-body">
+									<p>
+										It needs Microsoft Edge WebView2. Windows 11 has it. On Windows 10, use the installer, which adds
+										WebView2 when it's missing.
+									</p>
+								</div>
+							</details>
+						</div>
+
+						<div class="qa-group" id="t-signing-in" data-qa-group>
+							<h3>Signing in</h3>
+							<details class="qa">
+								<summary>Spotify says "INVALID_CLIENT: Invalid client"</summary>
+								<div class="qa-body">
+									<p>
+										Spotify doesn't know the Client ID you entered. On Statsify's welcome page, choose
+										<strong>Change</strong> next to the Client ID, paste the one from your Spotify app's
+										<strong>Basic Information</strong> page and sign in again.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>Spotify says "INVALID_CLIENT: Invalid redirect URI"</summary>
+								<div class="qa-body">
+									<p>
+										For the desktop app, your Spotify app's <strong>Redirect URIs</strong> must include this address
+										exactly.
+									</p>
+									<div class="code"><code>http://127.0.0.1:43821/callback</code></div>
+									<p>
+										Common slips are a missing <code>/callback</code>, <code>https</code> instead of <code>http</code>,
+										and <code>localhost</code> instead of <code>127.0.0.1</code>.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Spotify didn't allow this"</summary>
+								<div class="qa-body">
+									<p>
+										Your Spotify account probably isn't listed under <strong>User Management</strong> in your Spotify
+										app. Add it in the
+										<a href="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a>. The same message
+										shows for other people's playlists, which Spotify doesn't share with apps like Statsify.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Session expired" or "This sign-in link is invalid or has expired"</summary>
+								<div class="qa-body">
+									<p>
+										Spotify ended the sign-in, for example because Statsify's access was removed on Spotify's
+										<a href="https://www.spotify.com/account/apps/">Manage apps</a> page, or the sign-in took too long.
+										Sign in again.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>The browser never goes back to Statsify after signing in</summary>
+								<div class="qa-body">
+									<p>
+										When Spotify's page shows an error, it can't send you back to the app. In Statsify, choose
+										<strong>Wrong Client ID?</strong> to stop waiting, then fix the Client ID or the redirect URI as
+										above.
+									</p>
+								</div>
+							</details>
+						</div>
+
+						<div class="qa-group" id="t-playing" data-qa-group>
+							<h3>Playing music</h3>
+							<details class="qa">
+								<summary>"No active Spotify device", or Play does nothing</summary>
+								<div class="qa-body">
+									<p>
+										Statsify is a remote, and the music plays in a Spotify app. Install the Spotify desktop app and sign
+										in to it once. After that, Statsify starts it hidden in the tray when you press Play. You can also
+										pick a phone or speaker with the devices button in the player bar.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Spotify isn't installed on this PC"</summary>
+								<div class="qa-body">
+									<p>
+										Install Spotify from <a href="https://www.spotify.com/download/">spotify.com</a> or the Microsoft
+										Store, sign in once, then press Play again. For the Microsoft Store version, check that Spotify is
+										turned on under <strong>Settings</strong>, <strong>Apps</strong>,
+										<strong>Advanced app settings</strong>, <strong>App execution aliases</strong>.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Spotify started but hasn't come online"</summary>
+								<div class="qa-body">
+									<p>
+										Spotify is probably waiting for you to sign in or install an update. Choose
+										<strong>Open Spotify</strong>, sign in, then close its window. Next time it starts hidden.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Playback control needs Spotify Premium"</summary>
+								<div class="qa-body">
+									<p>
+										Spotify only lets other apps control Premium accounts. Without Premium you still get every stat,
+										30-second previews and <strong>Open in Spotify</strong>.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>A device is greyed out</summary>
+								<div class="qa-body">
+									<p>
+										Some TVs, cars and speakers don't let other apps control them. Start the music on it from Spotify
+										itself, or pick another device.
+									</p>
+								</div>
+							</details>
+						</div>
+
+						<div class="qa-group" id="t-history" data-qa-group>
+							<h3>Your history</h3>
+							<details class="qa">
+								<summary>"No streaming history files found" when importing</summary>
+								<div class="qa-body">
+									<p>
+										Choose the <code>.zip</code> from Spotify's email, or the <code>StreamingHistory</code> or
+										<code>Streaming_History_Audio</code> <code>.json</code> files inside it.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Damaged or incomplete zip"</summary>
+								<div class="qa-body">
+									<p>The download didn't finish. Download the file from Spotify's email again and import that.</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>Some plays are missing from Streams or All time</summary>
+								<div class="qa-body">
+									<p>
+										Spotify only shares your last 50 plays, and not how long you listened to each. Statsify saves them
+										while it's open or in the tray, so if it's closed while you play more than 50 songs, the oldest are
+										missed. Your next data export fills the gaps with the exact plays.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Your listening history couldn't be opened"</summary>
+								<div class="qa-body">
+									<p>
+										Statsify stops saving rather than risk overwriting your history. Choose
+										<strong>Try again</strong>. If the message says the file is from a newer version of Statsify,
+										install the newest version.
+									</p>
+								</div>
+							</details>
+						</div>
+
+						<div class="qa-group" id="t-other" data-qa-group>
+							<h3>Lyrics and other messages</h3>
+							<details class="qa">
+								<summary>There are no lyrics for a song</summary>
+								<div class="qa-body">
+									<p>
+										Spotify doesn't share lyrics with apps, so Statsify gets them from
+										<a href="https://lrclib.net">LRCLIB</a>, a free database that people add lyrics to. Popular songs
+										are well covered and less-known ones can be missing. You can add them on LRCLIB, and Statsify looks
+										again after three days.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>Lyrics run early or late</summary>
+								<div class="qa-body">
+									<p>
+										Nudge them with <strong>−</strong> and <strong>+</strong> next to the lyrics, a tenth of a second at
+										a time. Statsify remembers the change for that song.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>Stats or playlists look out of date</summary>
+								<div class="qa-body">
+									<p>
+										Statsify keeps Spotify's answers for a few minutes. <strong>Clear cache</strong> in
+										<strong>Settings</strong>, under <strong>Data &amp; about</strong>, fetches everything again and
+										keeps your history.
+									</p>
+								</div>
+							</details>
+							<details class="qa">
+								<summary>"Spotify asked us to slow down" or "You're offline"</summary>
+								<div class="qa-body">
+									<p>
+										Spotify limits how many requests an app can make in a short time. Wait a moment and choose
+										<strong>Try again</strong>. When you're offline, pages load again once you're back.
+									</p>
+								</div>
+							</details>
+						</div>
+
+						<p class="placeholder" data-search-empty hidden>
+							Nothing matches that. Try other words, or
+							<a href="https://github.com/Kkkermit/Statsify/issues/new/choose">ask on GitHub</a>.
+						</p>
+
+						<aside class="stuck" aria-labelledby="stuck-title">
+							<h3 id="stuck-title">Still stuck</h3>
+							<p>
+								Statsify's developer log shows what went wrong. Right-click anywhere in the app and choose
+								<strong>Developer log</strong>, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd>. Export it and
+								attach it to a new issue. The export hides your tokens but not song and playlist names, so read it
+								before you share it.
+							</p>
+							<div class="actions">
+								<a
+									class="button button-primary button-small"
+									href="https://github.com/Kkkermit/Statsify/issues/new/choose"
+									>Open an issue</a
+								>
+								<a
+									class="button button-secondary button-small"
+									href="https://github.com/Kkkermit/Statsify/blob/main/docs/GUIDE.md"
+									>Read the user guide</a
+								>
+							</div>
+						</aside>
+					</div>
+				</div>
+			</section>
+
+			<section class="section" id="faq" aria-labelledby="faq-title">
+				<div class="wrap split">
+					<header class="section-head split-head">
+						<h2 id="faq-title">FAQ</h2>
+						<p>
+							Error messages are under <a href="#troubleshooting">Troubleshooting</a>. The
+							<a href="https://github.com/Kkkermit/Statsify/blob/main/docs/GUIDE.md">user guide</a> covers the rest of
+							the app.
+						</p>
+					</header>
+					<div class="split-main qa-group" data-qa-group>
+						<details class="qa">
+							<summary>Is Statsify free?</summary>
+							<div class="qa-body">
+								<p>
+									Yes. It's open source under the Apache-2.0 licence, with no ads and no subscription. If you'd like to
+									support it, <a href="https://github.com/Kkkermit/Statsify">star it on GitHub</a> or
+									<a href="https://buymeacoffee.com/Kkermit">buy me a coffee</a>.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Is it made by Spotify?</summary>
+							<div class="qa-body">
+								<p>
+									No. Statsify is an independent project. It uses Spotify's official Web API, but isn't affiliated with,
+									endorsed or sponsored by Spotify.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Do I need Spotify Premium?</summary>
+							<div class="qa-body">
+								<p>
+									Stats, your library, lyrics and 30-second previews work with any account. Controlling playback needs
+									Premium. Spotify also asks for Premium on the account that creates the Client ID. If yours doesn't
+									have it, someone with Premium can create one and add you under
+									<strong>User Management</strong>.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Why do I need my own Client ID?</summary>
+							<div class="qa-body">
+								<p>
+									Statsify has no server, so there's no shared Statsify account at Spotify. Spotify also lets each
+									Client ID be used by at most five people, so one shared ID couldn't work for everyone. It's free and
+									takes about two minutes.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Can friends or family use it?</summary>
+							<div class="qa-body">
+								<p>
+									Yes, up to five Spotify accounts per Client ID. Add each one under <strong>User Management</strong>
+									in your Spotify app and give them the Client ID. Everyone signs in with their own Spotify account on
+									their own device.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Where is my data kept?</summary>
+							<div class="qa-body">
+								<p>
+									On your computer. The desktop app keeps your history in one SQLite file in its data folder, and the
+									web version keeps it in your browser. Statsify only talks to Spotify, and to LRCLIB for lyrics, which
+									gets the song's title, artist, album and length and nothing about you.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Why are some numbers or features missing?</summary>
+							<div class="qa-body">
+								<p>
+									Since February 2026, Spotify leaves popularity scores, follower counts, artists' top tracks and other
+									people's playlists out of what it shares with apps like Statsify. Statsify says where something isn't
+									available instead of showing zeros.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Can Statsify play music by itself?</summary>
+							<div class="qa-body">
+								<p>
+									No, it's a remote. Spotify's music is protected, and on a computer only Spotify's own apps can play
+									it. Statsify tells the Spotify app what to play, and the desktop app starts Spotify hidden when it
+									needs to. With Premium, the web version can also play in the browser tab.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>Is there a phone app?</summary>
+							<div class="qa-body">
+								<p>
+									No. Statsify runs on Windows, macOS and Linux. The web version works in a phone's browser too, if you
+									host it yourself.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>How do I update Statsify?</summary>
+							<div class="qa-body">
+								<p>
+									Download the new version and install it over the old one. Your history, settings and sign-in are kept.
+									Statsify doesn't update itself yet.
+								</p>
+							</div>
+						</details>
+						<details class="qa">
+							<summary>How do I uninstall it and delete my data?</summary>
+							<div class="qa-body">
+								<p>
+									In Statsify, <strong>Sign out and erase data</strong> under <strong>Settings</strong>,
+									<strong>Account</strong> deletes your history from this computer. Then remove the app like any other.
+									The Windows installer's uninstaller can also delete the app's data. Neither touches your Spotify
+									account. To take away Statsify's access, remove it on Spotify's
+									<a href="https://www.spotify.com/account/apps/">Manage apps</a> page.
+								</p>
+							</div>
+						</details>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site-footer">
+			<div class="wrap footer-inner">
+				<a class="brand" href="#top">
+					<img src="../public/logo.svg" alt="" width="24" height="24" />
+					Statsify
+				</a>
+				<nav aria-label="Project links">
+					<ul class="footer-links">
+						<li><a href="https://github.com/Kkkermit/Statsify">Star on GitHub</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/tree/main">Source code</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/releases">Releases</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/blob/main/docs/GUIDE.md">User guide</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/blob/main/CONTRIBUTING.md">Contributing</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/blob/main/SECURITY.md">Security</a></li>
+						<li><a href="https://github.com/Kkkermit/Statsify/issues/new/choose">Report a problem</a></li>
+						<li><a href="https://buymeacoffee.com/Kkermit">Buy me a coffee</a></li>
+					</ul>
+				</nav>
+				<p class="legal">
+					Licensed under <a href="https://github.com/Kkkermit/Statsify/blob/main/LICENSE">Apache-2.0</a>. Statsify is an
+					independent project and isn't affiliated with Spotify AB. Spotify is a trademark of Spotify AB.
+				</p>
+			</div>
+		</footer>
+
+		<a class="button button-secondary coffee" href="https://buymeacoffee.com/Kkermit" data-coffee>
+			<svg class="icon" aria-hidden="true"><use href="#i-coffee" /></svg>
+			Buy me a coffee
+		</a>
+
+		<p class="visually-hidden" role="status" aria-live="polite" data-announcer></p>
+	</body>
+</html>

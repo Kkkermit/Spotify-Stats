@@ -8,7 +8,7 @@ desktop:
 # its docs or tests is still listed as a feature.
 documentation:
   - changed-files:
-      - any-glob-to-all-files: ["**/*.md", "docs/**", "LICENSE"]
+      - any-glob-to-all-files: ["**/*.md", "docs/**", "LICENSE", "site/**"]
 
 tests:
   - changed-files:

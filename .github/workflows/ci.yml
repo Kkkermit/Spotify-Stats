@@ -70,10 +70,11 @@ jobs:
             files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA"); then
             echo "Changed files:"
             echo "$files"
-            # Markdown, docs/, the licence and the repository's settings in .github/ can't change
-            # what the end-to-end tests see; this workflow can. The checks job always runs: one of
-            # its tests checks every file name, docs included.
-            code=$(grep -vE '\.md$|^docs/|^LICENSE$|^\.github/' <<< "$files" || true)
+            # Markdown, docs/, the licence, the website (site/, tested by pages.yml) and the
+            # repository's settings in .github/ can't change what the end-to-end tests see; this
+            # workflow can. The checks job always runs: it type-checks, lints and unit-tests the
+            # website too, and one of its tests checks every file name, docs included.
+            code=$(grep -vE '\.md$|^docs/|^LICENSE$|^\.github/|^site/' <<< "$files" || true)
             if [[ -z "$code" ]] && ! grep -qx '.github/workflows/ci.yml' <<< "$files"; then e2e=false; fi
             grep -qE '^src-tauri/|^\.github/workflows/ci\.yml$' <<< "$files" || rust=false
           fi

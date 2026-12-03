@@ -1,0 +1,59 @@
+[
+	{
+		"version": "1.3.0-beta.1",
+		"date": "2026-12-10T09:00:00.000Z",
+		"prerelease": true,
+		"previous": "1.2.0",
+		"groups": [
+			{
+				"title": "New features",
+				"changes": [
+					{
+						"text": "A year in review",
+						"pr": 30
+					}
+				]
+			}
+		]
+	},
+	{
+		"version": "1.2.0",
+		"date": "2026-12-03T12:37:44.000Z",
+		"prerelease": false,
+		"previous": "1.1.0",
+		"groups": [
+			{
+				"title": "New features",
+				"changes": [
+					{
+						"text": "Lyrics that follow the song word by word",
+						"pr": 21
+					},
+					{
+						"text": "An `All time` range on Streams",
+						"pr": 22
+					}
+				]
+			},
+			{
+				"title": "Bug fixes",
+				"changes": [
+					{
+						"text": "The tray icon on Linux",
+						"pr": 23
+					},
+					{
+						"text": "<img src=x onerror=\"window.pwned=1\"> in a title",
+						"pr": 24
+					}
+				]
+			}
+		]
+	},
+	{
+		"version": "1.1.0",
+		"date": "2026-11-20T10:00:00.000Z",
+		"prerelease": false,
+		"groups": []
+	}
+]

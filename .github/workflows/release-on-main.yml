@@ -56,8 +56,10 @@ jobs:
     needs: check
     if: needs.check.outputs.release == 'true'
     permissions:
-      # Creating the tag and the release (only release.yml's publish job uses it).
+      # Creating the tag and the release, then starting the Website workflow (only release.yml's
+      # publish job uses them).
       contents: write
+      actions: write
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.check.outputs.tag }}

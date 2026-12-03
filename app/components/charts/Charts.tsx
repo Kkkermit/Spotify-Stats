@@ -213,8 +213,8 @@ export function AreaChart({
 	const peak = points.reduce((best, p) => (p.v > best.v ? p : best), points[0] ?? { t: 0, v: 0 });
 
 	return (
-		// The tooltip is the chart's live region, so it sits beside the image: an image's contents
-		// are hidden from screen readers, and what changes there is never read out.
+		// The live region (ChartStatus) sits beside the image: an image's contents are hidden from
+		// screen readers, and what changes there is never read out.
 		<div className="relative w-full">
 			<div
 				ref={ref}
@@ -332,7 +332,7 @@ export function ColumnChart({
 	};
 
 	return (
-		// As in AreaChart, the tooltip (a live region) sits beside the image, not inside it.
+		// As in AreaChart, the live region sits beside the image, not inside it.
 		<div className="relative" onPointerLeave={() => setActive(null)}>
 			<div
 				ref={ref}

@@ -61,8 +61,8 @@ const LABELS: Record<ImmersiveView, string> = { cover: "Full-screen player", lyr
 
 /**
  * Song title, artists and album, sized for across the room. Under the cover (phones, and the Both
- * view) it sits in the cover's shadow, which is lighter on a light scheme: at full strength it took
- * the status line there under 4.5:1.
+ * view) it sits in the cover's shadow, which is lighter on a light scheme so the status line keeps
+ * 4.5:1 there.
  */
 function TrackTitle({ track, playing, compact }: { track: Track; playing: boolean; compact?: boolean }) {
 	const artists = track.artists.map((a) => a.name).join(", ");

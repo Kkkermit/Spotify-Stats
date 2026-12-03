@@ -1,25 +1,18 @@
-import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const RELEASES = readFileSync(new URL("./releases.json", import.meta.url), "utf8");
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const MAC =
 	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
-/** Answers releases.json from the fixture, and fails the test on any page or console error. */
-async function open(page: Page, releases: string | null = RELEASES): Promise<string[]> {
+/** Opens the page and collects its errors (the build's releases come from e2e/releases.json). */
+async function open(page: Page): Promise<string[]> {
 	const errors: string[] = [];
 	page.on("pageerror", (e) => errors.push(e.message));
 	page.on("console", (m) => {
 		if (m.type() === "error") errors.push(m.text());
 	});
-	await page.route("**/releases.json", (route) =>
-		releases === null
-			? route.fulfill({ status: 404, body: "Not found" })
-			: route.fulfill({ contentType: "application/json", body: releases }),
-	);
 	await page.goto("/");
 	return errors;
 }
@@ -72,12 +65,12 @@ test.describe("downloads", () => {
 		await open(page);
 		const hero = page.getByRole("link", { name: "Download for Windows" });
 		await expect(hero).toHaveAttribute("href", /\/v1\.2\.0\/Statsify_1\.2\.0_x64-setup\.exe$/);
-		await expect(page.getByText("Version 1.2.0 for Windows 10 and 11, 2.4 MB", { exact: true })).toBeVisible();
+		await expect(page.getByText("Version 1.2.0 for Windows 10 and 11", { exact: true })).toBeVisible();
 		const windows = page.getByRole("region", { name: "Windows" });
 		await expect(windows.getByText("Your system")).toBeVisible();
 		const files = windows.getByRole("link", { name: /^Download/ });
 		await expect(files).toHaveCount(3);
-		await expect(files.nth(0)).toHaveAccessibleName("Download Installer for Windows (.exe, 2.4 MB)");
+		await expect(files.nth(0)).toHaveAccessibleName("Download Installer for Windows (.exe)");
 		await expect(files.nth(0)).toHaveClass(/button-primary/);
 		await expect(files.nth(1)).toHaveAccessibleName(/^Download MSI package/);
 		await expect(files.nth(2)).toHaveAccessibleName(/^Download Portable/);
@@ -127,17 +120,47 @@ test.describe("downloads", () => {
 		);
 	});
 
-	test("fall back to GitHub when the release list can't be loaded", async ({ page }) => {
-		const errors = await open(page, null);
-		await expect(page.getByText("The release notes couldn't be loaded here.")).toBeVisible();
+	test("ask for a star on GitHub", async ({ page }) => {
+		await open(page);
+		await expect(page.getByRole("link", { name: "Star Statsify on GitHub" })).toHaveAttribute(
+			"href",
+			"https://github.com/Kkkermit/Statsify",
+		);
+		await expect(page.getByRole("banner").getByRole("link", { name: "Star on GitHub" })).toBeVisible();
+		await expect(page.locator("[data-support]").getByRole("link", { name: "Buy me a coffee" })).toHaveAttribute(
+			"href",
+			"https://buymeacoffee.com/Kkermit",
+		);
+	});
+
+	test("offer a coffee from the corner while reading, out of the way of the first screen and the support box", async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await open(page);
+		const corner = page.locator("[data-coffee]");
+		await expect(corner).toBeHidden();
+		await page.evaluate(() => document.getElementById("features")?.scrollIntoView());
+		await expect(corner).toBeVisible();
+		await expect(corner).toHaveAccessibleName("Buy me a coffee");
+		await page.locator("[data-support]").scrollIntoViewIfNeeded();
+		await expect(corner).toBeHidden();
+	});
+});
+
+test.describe("without JavaScript", () => {
+	test.use({ javaScriptEnabled: false });
+	test("every section reads, and downloads lead to GitHub Releases", async ({ page }) => {
+		await page.goto("/");
 		const windows = page.getByRole("region", { name: "Windows" });
 		await expect(windows.getByRole("link", { name: "Open Releases" })).toHaveAttribute(
 			"href",
 			"https://github.com/Kkkermit/Statsify/releases/latest",
 		);
-		await expect(page.getByRole("link", { name: "Download for Windows" })).toHaveCount(0);
-		// The 404 itself is the only error.
-		expect(errors.filter((e) => !e.includes("404"))).toEqual([]);
+		await expect(page.getByText("The release notes are on")).toBeVisible();
+		for (const panel of ["Windows protected your PC", "Privacy & Security", "sudo apt install"]) {
+			await expect(page.locator(".tab-panel", { hasText: panel })).toBeVisible();
+		}
 	});
 });
 
@@ -163,18 +186,17 @@ test.describe("what's new", () => {
 			"href",
 			/compare\/v1\.1\.0\.\.\.v1\.2\.0$/,
 		);
-		await expect(releases.nth(2)).toContainText("No notes for this release");
+		await releases.nth(2).locator("summary").click();
+		await expect(releases.nth(2)).toContainText("The first release");
+		await expect(releases.nth(2).getByRole("link", { name: "Every commit" })).toHaveCount(0);
 	});
 
-	test("shows release notes as text, never as markup", async ({ page }) => {
-		const hostile = JSON.parse(RELEASES) as { body: string }[];
-		hostile[0].body =
-			'* <img src=x onerror="window.pwned=1"> [link](javascript:alert(1)) by @x in https://evil.example/pull/1';
-		await open(page, JSON.stringify(hostile));
-		const first = page.locator(".release").first();
-		await expect(first.getByRole("listitem")).toContainText('<img src=x onerror="window.pwned=1">');
-		await expect(first.locator("img")).toHaveCount(0);
-		await expect(first.locator('a[href^="javascript:"]')).toHaveCount(0);
+	test("shows change titles as text, never as markup", async ({ page }) => {
+		await open(page);
+		const latest = page.locator(".release").nth(1);
+		await latest.locator("summary").click();
+		await expect(latest.getByRole("listitem").last()).toContainText('<img src=x onerror="window.pwned=1"> in a title');
+		await expect(latest.locator("img")).toHaveCount(0);
 		expect(await page.evaluate(() => "pwned" in window)).toBe(false);
 	});
 });

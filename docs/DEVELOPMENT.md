@@ -142,16 +142,15 @@ changelog, the set-up guide, troubleshooting and the FAQ. It's a separate static
 its own Vite config, and the **Website** workflow publishes it to GitHub Pages.
 
 ```bash
-npm run site:releases   # saves the release list it shows to site/public/releases.json
 npm run site:dev        # http://127.0.0.1:5174
 npm run site:build      # builds into site/dist/
 npm run site:preview    # serves site/dist/ on http://127.0.0.1:4174
 npm run site:test       # its Playwright tests (they build it first)
 ```
 
-Without `site/public/releases.json` the page still works, and links to GitHub Releases where the
-downloads and changelog would be. `site:releases` asks GitHub's API anonymously; set
-`GITHUB_TOKEN` if you hit the rate limit.
+The downloads and changelog come from the repository's version tags and the pull requests merged
+between them, read with git while the site builds. A clone without tags shows links to GitHub
+Releases instead: `git fetch --tags` fills them in.
 
 ### Ports and settings
 

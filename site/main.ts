@@ -1,37 +1,27 @@
+import releases from "virtual:releases";
 import "./styles.css";
 import {
-	checksumsOf,
+	checksumsUrl,
+	codeSpans,
+	compareUrl,
 	detectSystem,
 	downloadsFor,
 	formatDate,
-	formatSize,
-	inline,
 	latestRelease,
-	parseNotes,
-	readReleases,
-	versionOf,
+	pullUrl,
+	releaseUrl,
+	REPOSITORY,
 	type Download,
 	type Platform,
 	type Release,
 	type System,
 } from "./releases";
 
-const SVG = "http://www.w3.org/2000/svg";
-const RELEASES_PAGE = "https://github.com/Kkkermit/Statsify/releases";
-
-function icon(name: string, extra = ""): SVGSVGElement {
-	const svg = document.createElementNS(SVG, "svg");
-	svg.setAttribute("class", `icon ${extra}`.trim());
-	svg.setAttribute("aria-hidden", "true");
-	const use = document.createElementNS(SVG, "use");
-	use.setAttribute("href", `#i-${name}`);
-	svg.append(use);
-	return svg;
-}
+const SYSTEM_NAMES: Record<Platform, string> = { windows: "Windows", macos: "macOS", linux: "Linux", web: "the web" };
 
 function el<K extends keyof HTMLElementTagNameMap>(
 	tag: K,
-	className?: string,
+	className = "",
 	...children: (Node | string)[]
 ): HTMLElementTagNameMap[K] {
 	const node = document.createElement(tag);
@@ -40,110 +30,83 @@ function el<K extends keyof HTMLElementTagNameMap>(
 	return node;
 }
 
-function link(text: string, href: string, className?: string): HTMLAnchorElement {
+function link(text: string, href: string, className = ""): HTMLAnchorElement {
 	const a = el("a", className, text);
 	a.href = href;
 	return a;
 }
 
+function icon(name: string, className = "icon"): SVGSVGElement {
+	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	svg.setAttribute("class", className);
+	svg.setAttribute("aria-hidden", "true");
+	const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+	use.setAttribute("href", `#i-${name}`);
+	svg.append(use);
+	return svg;
+}
+
 const announcer = document.querySelector<HTMLElement>("[data-announcer]");
 function announce(message: string): void {
 	if (!announcer) return;
+	// Emptied first, so the same message twice is read out twice.
 	announcer.textContent = "";
-	// Set after a tick, so the same message twice is read twice.
 	setTimeout(() => (announcer.textContent = message), 50);
 }
 
 function currentSystem(): System {
 	const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-	return detectSystem(
-		navigator.userAgent,
-		nav.userAgentData?.platform ?? navigator.platform ?? "",
-		navigator.maxTouchPoints,
-	);
+	return detectSystem(navigator.userAgent, nav.userAgentData?.platform ?? navigator.platform, navigator.maxTouchPoints);
 }
 
-/* Downloads ------------------------------------------------------------------------------- */
-
-const SYSTEM_NAMES: Record<Platform, string> = { windows: "Windows", macos: "macOS", linux: "Linux", web: "the web" };
-
-function extension(name: string): string {
-	const match = /\.([A-Za-z]+)$/.exec(name);
-	return match ? `.${match[1]}` : "";
-}
-
-/** The file's type after its name, unless the name already says it ("AppImage"). */
-function fileType(download: Download): HTMLSpanElement[] {
-	const ext = extension(download.asset.name);
-	return download.label.toLowerCase().includes(ext.slice(1).toLowerCase()) ? [] : [el("span", "file-ext", ext)];
-}
+/* Downloads */
 
 function fileRow(download: Download, platform: Platform, primary: boolean): HTMLLIElement {
-	const size = formatSize(download.asset.size);
+	const type = download.file.slice(download.file.lastIndexOf("."));
+	const name = el("span", "", el("strong", "", download.label));
+	// "AppImage" already says what it is.
+	if (!download.label.toLowerCase().includes(type.slice(1).toLowerCase())) name.append(el("span", "file-ext", type));
 	const button = link(
 		"Download",
-		download.asset.url,
+		download.url,
 		`button button-small ${primary ? "button-primary" : "button-secondary"}`,
 	);
-	button.setAttribute(
-		"aria-label",
-		`Download ${download.label} for ${SYSTEM_NAMES[platform]} (${extension(download.asset.name)}, ${size})`,
-	);
-	return el(
-		"li",
-		"file",
-		el(
-			"span",
-			"file-name",
-			el("span", "", el("strong", "", download.label), ...fileType(download)),
-			el("span", "file-detail", download.detail),
-		),
-		el("span", "file-size", size),
-		button,
-	);
+	button.setAttribute("aria-label", `Download ${download.label} for ${SYSTEM_NAMES[platform]} (${type})`);
+	return el("li", "file", el("span", "file-name", name, el("span", "file-detail", download.detail)), button);
 }
 
 function showDownloads(release: Release | undefined, system: System): void {
-	for (const group of document.querySelectorAll<HTMLElement>("[data-platform]")) {
-		if (group.dataset.platform === system) group.querySelector(".your-system")?.removeAttribute("hidden");
-	}
+	document.querySelector(`[data-platform="${system}"] .your-system`)?.removeAttribute("hidden");
 	if (system === "mobile") document.querySelector("[data-mobile-note]")?.removeAttribute("hidden");
 	if (!release) return;
 
-	const version = versionOf(release);
+	const { version } = release;
 	const files = downloadsFor(release);
 	for (const box of document.querySelectorAll<HTMLElement>("[data-files]")) {
 		const platform = box.dataset.files as Platform;
-		const list = files[platform];
-		// The button for the file most people on this computer want is the filled one.
-		if (list?.length) box.replaceChildren(...list.map((d, i) => fileRow(d, platform, i === 0 && platform === system)));
+		box.replaceChildren(...files[platform].map((d, i) => fileRow(d, platform, i === 0 && platform === system)));
 	}
-
 	document
 		.querySelector("[data-release-summary]")
 		?.replaceChildren(
 			`Version ${version}, released ${formatDate(release.date)}. Older versions are on `,
-			link("GitHub Releases", RELEASES_PAGE),
+			link("GitHub Releases", `${REPOSITORY}/releases`),
 			".",
 		);
-	const checksums = checksumsOf(release);
-	const checksumLink = document.querySelector<HTMLAnchorElement>("[data-checksums]");
-	if (checksums && checksumLink) checksumLink.href = checksums.url;
+	document.querySelector<HTMLAnchorElement>("[data-checksums]")?.setAttribute("href", checksumsUrl(version));
 
 	const hero = document.querySelector<HTMLAnchorElement>("[data-hero-download]");
 	const meta = document.querySelector("[data-hero-meta]");
 	if (!hero || !meta) return;
-	const first = system === "windows" || system === "macos" ? files[system][0] : undefined;
-	if (first) {
-		hero.href = first.asset.url;
-		hero.textContent = `Download for ${SYSTEM_NAMES[system as Platform]}`;
-		const size = formatSize(first.asset.size);
+	if (system === "windows" || system === "macos") {
+		hero.href = files[system][0].url;
+		hero.textContent = `Download for ${SYSTEM_NAMES[system]}`;
 		meta.textContent =
 			system === "windows"
-				? `Version ${version} for Windows 10 and 11, ${size}`
-				: `Version ${version} for Apple silicon and Intel Macs, ${size}`;
+				? `Version ${version} for Windows 10 and 11`
+				: `Version ${version} for Apple silicon and Intel Macs`;
 	} else if (system === "linux") {
-		// Linux has two formats to choose from, so the button goes to the choice.
+		// Two formats to choose from, so the button leads to the choice rather than a file.
 		hero.textContent = "Download for Linux";
 		meta.textContent = `Version ${version}, as a Debian package or an AppImage`;
 	} else {
@@ -151,22 +114,11 @@ function showDownloads(release: Release | undefined, system: System): void {
 	}
 }
 
-/* Changelog ------------------------------------------------------------------------------- */
-
-function changeText(text: string): (Node | string)[] {
-	return inline(text).map((part) => {
-		if (part.kind === "code") return el("code", "", part.text);
-		if (part.kind === "strong") return el("strong", "", part.text);
-		if (part.kind === "link") return link(part.text, part.url);
-		return part.text;
-	});
-}
+/* Changelog */
 
 function releaseCard(release: Release, open: boolean, latest: boolean): HTMLDetailsElement {
-	const notes = parseNotes(release.body);
-	const count = notes.groups.reduce((sum, g) => sum + g.changes.length, 0);
-
-	const title = el("span", "release-title", el("h3", "", versionOf(release)));
+	const count = release.groups.reduce((sum, g) => sum + g.changes.length, 0);
+	const title = el("span", "release-title", el("h3", "", release.version));
 	if (latest) title.append(el("span", "tag", "Latest"));
 	if (release.prerelease) title.append(el("span", "tag", "Pre-release"));
 	const date = el("time", "release-date", formatDate(release.date));
@@ -177,27 +129,27 @@ function releaseCard(release: Release, open: boolean, latest: boolean): HTMLDeta
 		title,
 		date,
 		el("span", "release-count", count ? `${count} ${count === 1 ? "change" : "changes"}` : ""),
-		icon("chevron", "chevron"),
+		icon("chevron", "icon chevron"),
 	);
 
 	const body = el("div", "release-body");
-	for (const group of notes.groups) {
+	for (const group of release.groups) {
 		const list = el("ul", "changes");
 		for (const change of group.changes) {
-			const item = el("li", "", ...changeText(change.text));
+			const item = el("li", "", ...codeSpans(change.text).map((p) => (p.code ? el("code", "", p.text) : p.text)));
 			if (change.pr) {
-				const pr = link(`#${change.pr.number}`, change.pr.url, "pr");
-				pr.setAttribute("aria-label", `Pull request ${change.pr.number}`);
+				const pr = link(`#${change.pr}`, pullUrl(change.pr), "pr");
+				pr.setAttribute("aria-label", `Pull request ${change.pr}`);
 				item.append(" ", pr);
 			}
 			list.append(item);
 		}
 		body.append(el("h4", "change-group", group.title), list);
 	}
-	if (!notes.groups.length) body.append(el("p", "placeholder", "No notes for this release"));
+	if (!release.previous) body.append(el("p", "placeholder", "The first release"));
 
-	const links = el("p", "release-links", link("Downloads and full notes", release.url));
-	if (notes.compareUrl) links.append(link("Every commit", notes.compareUrl));
+	const links = el("p", "release-links", link("Downloads and full notes", releaseUrl(release.version)));
+	if (release.previous) links.append(link("Every commit", compareUrl(release.previous, release.version)));
 	body.append(links);
 
 	const card = el("details", "release", summary, body);
@@ -205,54 +157,15 @@ function releaseCard(release: Release, open: boolean, latest: boolean): HTMLDeta
 	return card;
 }
 
-function showChangelog(releases: Release[] | undefined): void {
-	const box = document.querySelector<HTMLElement>("[data-changelog]");
-	if (!box) return;
-	box.removeAttribute("aria-busy");
-	if (!releases?.length) {
-		box.replaceChildren(
-			el(
-				"p",
-				"placeholder",
-				"The release notes couldn't be loaded here. They're all on ",
-				link("GitHub Releases", RELEASES_PAGE),
-				".",
-			),
-		);
-		return;
-	}
+function showChangelog(): void {
+	if (!releases.length) return;
 	const latest = latestRelease(releases);
-	box.replaceChildren(...releases.slice(0, 6).map((r, i) => releaseCard(r, i === 0, r === latest)));
+	document
+		.querySelector("[data-changelog]")
+		?.replaceChildren(...releases.map((r, i) => releaseCard(r, i === 0, r === latest)));
 }
 
-function showChangelogLoading(): void {
-	const box = document.querySelector<HTMLElement>("[data-changelog]");
-	if (!box) return;
-	box.setAttribute("aria-busy", "true");
-	box.replaceChildren(
-		...[0, 1, 2].map(() => {
-			const row = el("div", "release-loading", el("span"), el("span"));
-			row.setAttribute("aria-hidden", "true");
-			return row;
-		}),
-		el("p", "visually-hidden", "Loading the release notes"),
-	);
-}
-
-async function loadReleases(): Promise<Release[] | undefined> {
-	try {
-		const response = await fetch(new URL("releases.json", document.baseURI), {
-			cache: "no-cache",
-			signal: AbortSignal.timeout(10_000),
-		});
-		if (!response.ok) return undefined;
-		return readReleases(await response.json());
-	} catch {
-		return undefined;
-	}
-}
-
-/* Header, menu and the section you're in ------------------------------------------------- */
+/* Header and menu */
 
 function setupHeader(): void {
 	const header = document.querySelector<HTMLElement>("[data-header]");
@@ -264,29 +177,30 @@ function setupHeader(): void {
 	onScroll();
 	window.addEventListener("scroll", onScroll, { passive: true });
 
+	const isOpen = () => header.classList.contains("is-open");
 	const setOpen = (open: boolean, returnFocus = false) => {
 		header.classList.toggle("is-open", open);
 		button.setAttribute("aria-expanded", String(open));
 		if (!open && returnFocus) button.focus();
 	};
-	button.addEventListener("click", () => setOpen(button.getAttribute("aria-expanded") !== "true"));
+	button.addEventListener("click", () => setOpen(!isOpen()));
 	nav.addEventListener("click", (event) => {
 		if ((event.target as Element).closest("a")) setOpen(false);
 	});
 	document.addEventListener("keydown", (event) => {
-		if (event.key === "Escape" && header.classList.contains("is-open")) setOpen(false, true);
+		if (event.key === "Escape" && isOpen()) setOpen(false, true);
 	});
 	document.addEventListener("click", (event) => {
-		if (header.classList.contains("is-open") && !header.contains(event.target as Node)) setOpen(false);
+		if (isOpen() && !header.contains(event.target as Node)) setOpen(false);
+	});
+	// Tabbing out of the menu closes it, so it never covers what comes next.
+	header.addEventListener("focusout", (event) => {
+		if (isOpen() && !header.contains(event.relatedTarget as Node | null)) setOpen(false);
 	});
 	matchMedia("(min-width: 64rem)").addEventListener("change", () => setOpen(false));
-	// Tabbing past the last link closes the menu, so it never covers the page you move into.
-	header.addEventListener("focusout", (event) => {
-		if (header.classList.contains("is-open") && !header.contains(event.relatedTarget as Node | null)) setOpen(false);
-	});
 
-	const links = new Map<string, HTMLAnchorElement>();
-	for (const a of nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) links.set(a.hash.slice(1), a);
+	// The section being read is marked in the navigation.
+	const links = new Map([...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].map((a) => [a.hash.slice(1), a]));
 	const visible = new Set<string>();
 	const spy = new IntersectionObserver(
 		(entries) => {
@@ -294,7 +208,6 @@ function setupHeader(): void {
 				if (entry.isIntersecting) visible.add(entry.target.id);
 				else visible.delete(entry.target.id);
 			}
-			// The first section, in page order, that crosses the reading line.
 			const current = [...links.keys()].find((id) => visible.has(id));
 			for (const [id, a] of links) {
 				if (id === current) a.setAttribute("aria-current", "location");
@@ -309,7 +222,7 @@ function setupHeader(): void {
 	}
 }
 
-/* Install tabs ---------------------------------------------------------------------------- */
+/* Install tabs */
 
 function setupTabs(system: System): void {
 	for (const root of document.querySelectorAll<HTMLElement>("[data-tabs]")) {
@@ -324,44 +237,44 @@ function setupTabs(system: System): void {
 			}
 			if (focus) tab.focus();
 		};
+		const keys: Record<string, (i: number) => number> = {
+			ArrowRight: (i) => (i + 1) % tabs.length,
+			ArrowLeft: (i) => (i - 1 + tabs.length) % tabs.length,
+			Home: () => 0,
+			End: () => tabs.length - 1,
+		};
 		root.addEventListener("click", (event) => {
 			const tab = (event.target as Element).closest<HTMLButtonElement>('[role="tab"]');
 			if (tab) select(tab, false);
 		});
 		root.addEventListener("keydown", (event) => {
 			const index = tabs.indexOf(event.target as HTMLButtonElement);
-			if (index < 0) return;
-			const next =
-				event.key === "ArrowRight"
-					? tabs[(index + 1) % tabs.length]
-					: event.key === "ArrowLeft"
-						? tabs[(index - 1 + tabs.length) % tabs.length]
-						: event.key === "Home"
-							? tabs[0]
-							: event.key === "End"
-								? tabs[tabs.length - 1]
-								: undefined;
-			if (!next) return;
+			const move = keys[event.key];
+			if (index < 0 || !move) return;
 			event.preventDefault();
-			select(next, true);
+			select(tabs[move(index)], true);
 		});
 		select(tabs.find((t) => t.dataset.system === system) ?? tabs[0], false);
 	}
 }
 
-/* Copy buttons ---------------------------------------------------------------------------- */
+/* Copy buttons */
 
 function setupCopy(): void {
 	if (!navigator.clipboard) return;
 	for (const block of document.querySelectorAll<HTMLElement>(".code")) {
-		const code = block.querySelector("code");
-		if (!code) continue;
-		const text = code.textContent ?? "";
+		const text = block.querySelector("code")?.textContent ?? "";
+		const name = text.startsWith("http") ? "Copy address" : "Copy command";
 		const label = el("span", "", "Copy");
 		const button = el("button", "copy", icon("copy"), label);
 		button.type = "button";
-		const name = /^https?:/.test(text) ? "Copy address" : "Copy command";
 		button.setAttribute("aria-label", name);
+		const show = (done: boolean) => {
+			button.classList.toggle("is-done", done);
+			button.replaceChildren(icon(done ? "check" : "copy"), label);
+			label.textContent = done ? "Copied" : "Copy";
+			button.setAttribute("aria-label", done ? "Copied" : name);
+		};
 		let timer = 0;
 		button.addEventListener("click", async () => {
 			try {
@@ -370,24 +283,16 @@ function setupCopy(): void {
 				announce("Couldn't copy. Select the text and copy it yourself.");
 				return;
 			}
-			button.classList.add("is-done");
-			button.replaceChildren(icon("check"), label);
-			label.textContent = "Copied";
-			button.setAttribute("aria-label", "Copied");
+			show(true);
 			announce("Copied");
 			clearTimeout(timer);
-			timer = window.setTimeout(() => {
-				button.classList.remove("is-done");
-				button.replaceChildren(icon("copy"), label);
-				label.textContent = "Copy";
-				button.setAttribute("aria-label", name);
-			}, 2000);
+			timer = window.setTimeout(() => show(false), 2000);
 		});
 		block.append(button);
 	}
 }
 
-/* Search through troubleshooting and the FAQ ---------------------------------------------- */
+/* Search through troubleshooting and the FAQ */
 
 function setupSearch(): void {
 	const box = document.querySelector<HTMLElement>("[data-search]");
@@ -403,52 +308,56 @@ function setupSearch(): void {
 	}));
 	const groups = [...document.querySelectorAll<HTMLElement>("[data-qa-group]")];
 	const opened = new Set<HTMLDetailsElement>();
-	let timer = 0;
 
 	const run = () => {
 		const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-		let matches = 0;
-		for (const { item, text } of items) {
-			const match = words.every((w) => text.includes(w));
-			item.hidden = !match;
-			if (match) matches++;
-		}
+		const matches = items.filter(({ item, text }) => {
+			item.hidden = !words.every((w) => text.includes(w));
+			return !item.hidden;
+		});
 		for (const group of groups) group.hidden = !group.querySelector(".qa:not([hidden])");
 		for (const item of opened) item.open = false;
 		opened.clear();
-		if (!words.length) {
-			status.textContent = "";
-			empty.hidden = true;
-			return;
-		}
-		// When only a few answers match, they open, so the answer is right there.
-		if (matches <= 3) {
-			for (const { item } of items) {
-				if (!item.hidden && !item.open) {
-					item.open = true;
-					opened.add(item);
-				}
+		empty.hidden = !words.length || matches.length > 0;
+		status.textContent = !words.length ? "" : matches.length === 1 ? "1 answer" : `${matches.length} answers`;
+		// A few matches open by themselves, so the answer is right there.
+		if (words.length && matches.length <= 3) {
+			for (const { item } of matches) {
+				if (item.open) continue;
+				item.open = true;
+				opened.add(item);
 			}
 		}
-		status.textContent = matches === 1 ? "1 answer" : `${matches} answers`;
-		empty.hidden = matches > 0;
 	};
+	let timer = 0;
 	input.addEventListener("input", () => {
 		clearTimeout(timer);
 		timer = window.setTimeout(run, 120);
 	});
 }
 
-/* Start ----------------------------------------------------------------------------------- */
+/* Buy me a coffee, in the corner: shown while the hero, the support box and the footer are all out of view */
+
+function setupCoffee(): void {
+	const coffee = document.querySelector<HTMLElement>("[data-coffee]");
+	const blockers = [".hero", "[data-support]", ".site-footer"].flatMap((s) => [...document.querySelectorAll(s)]);
+	if (!coffee || !blockers.length) return;
+	const inView = new Set<Element>();
+	const observer = new IntersectionObserver((entries) => {
+		for (const entry of entries) {
+			if (entry.isIntersecting) inView.add(entry.target);
+			else inView.delete(entry.target);
+		}
+		coffee.classList.toggle("is-shown", inView.size === 0);
+	});
+	blockers.forEach((b) => observer.observe(b));
+}
 
 const system = currentSystem();
 setupHeader();
 setupTabs(system);
 setupCopy();
 setupSearch();
-showDownloads(undefined, system);
-showChangelogLoading();
-void loadReleases().then((releases) => {
-	showDownloads(releases ? latestRelease(releases) : undefined, system);
-	showChangelog(releases);
-});
+setupCoffee();
+showDownloads(latestRelease(releases), system);
+showChangelog();

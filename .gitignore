@@ -1,9 +1,9 @@
 # Dependencies and build output (Rust build output: src-tauri/.gitignore)
 node_modules
 /dist/
-# The website's build, and the release list scripts/site-releases.mjs saves for it
+# The website's build, and the build its tests use
 /site/dist/
-/site/public/releases.json
+/site/dist-test/
 *.tsbuildinfo
 
 # Tests and coverage

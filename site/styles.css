@@ -1,11 +1,9 @@
 @import "@fontsource-variable/figtree";
 
 /*
- * The Statsify website. It uses the app's own colours (its Midnight and Light themes), so the
- * screenshots sit on the page without a seam. The chrome stays neutral; the green from the logo
- * marks only the main action, the selected tab and "your system". Every size is a multiple of
- * 4px (0.25rem). Contrast, measured on each theme's surfaces: primary and secondary text >= 7:1,
- * muted text and accent text >= 4.5:1.
+ * The app's own Midnight and Light colours, so its screenshots sit on the page without a seam. The
+ * logo's green marks only the main action, the selected tab and "your system". Sizes are multiples
+ * of 4px. Contrast on every surface: text and secondary text >= 7:1, muted and accent text >= 4.5:1.
  */
 :root {
 	--bg: #070707;
@@ -51,7 +49,7 @@
 	}
 }
 
-/* Base ------------------------------------------------------------------------------------ */
+/* Base */
 
 *,
 *::before,
@@ -215,7 +213,7 @@ kbd {
 	stroke-linejoin: round;
 }
 
-/* Shapes drawn filled rather than outlined (the GitHub mark), styled where the sprite defines them. */
+/* The GitHub mark is drawn filled, not outlined. */
 .filled {
 	fill: currentColor;
 	stroke: none;
@@ -250,7 +248,7 @@ main:focus {
 	padding-inline: var(--gutter);
 }
 
-/* Buttons --------------------------------------------------------------------------------- */
+/* Buttons */
 
 .button {
 	display: inline-flex;
@@ -306,7 +304,7 @@ main:focus {
 	background: var(--raised);
 }
 
-/* Header ---------------------------------------------------------------------------------- */
+/* Header */
 
 .site-header {
 	position: sticky;
@@ -466,7 +464,7 @@ main:focus {
 	}
 }
 
-/* Hero ------------------------------------------------------------------------------------ */
+/* Hero */
 
 .hero {
 	padding-top: clamp(3rem, 1rem + 6vw, 7rem);
@@ -531,7 +529,7 @@ h1 {
 	margin-top: clamp(3rem, 2rem + 3vw, 4rem);
 }
 
-/* Sections -------------------------------------------------------------------------------- */
+/* Sections */
 
 .section {
 	padding-block: clamp(4rem, 2rem + 5vw, 6rem);
@@ -569,7 +567,7 @@ h3 {
 	line-height: 1.75rem;
 }
 
-/* Features -------------------------------------------------------------------------------- */
+/* Features */
 
 .feature-groups {
 	display: grid;
@@ -624,7 +622,7 @@ h3 {
 	line-height: 1.5rem;
 }
 
-/* Downloads ------------------------------------------------------------------------------- */
+/* Downloads */
 
 .mobile-note {
 	max-width: 42rem;
@@ -686,7 +684,7 @@ h3 {
 
 .file {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 0.25rem 1.5rem;
 	min-height: 3.5rem;
@@ -712,30 +710,6 @@ h3 {
 	color: var(--text-2);
 	font-size: 0.875rem;
 	line-height: 1.25rem;
-}
-
-.file-size {
-	color: var(--text-3);
-	font-size: 0.875rem;
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-
-@media (max-width: 35.99rem) {
-	.file {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-
-	.file-size {
-		grid-row: 2;
-		grid-column: 1;
-		text-align: left;
-	}
-
-	.file .button {
-		grid-row: 1 / span 2;
-		grid-column: 2;
-	}
 }
 
 .download-notes {
@@ -792,7 +766,56 @@ details[open] > summary .chevron {
 	rotate: 180deg;
 }
 
-/* Code with a copy button ----------------------------------------------------------------- */
+.support {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem 2rem;
+	margin-top: 3rem;
+	padding: 1.5rem;
+	border: 1px solid var(--line);
+	border-radius: 0.75rem;
+	background: var(--surface);
+}
+
+.support p {
+	max-width: 36rem;
+	color: var(--text-2);
+}
+
+/* In the corner once the first screen is read, out of the way of the support box and footer. */
+.coffee {
+	position: fixed;
+	right: 1rem;
+	bottom: 1rem;
+	z-index: 40;
+	box-shadow:
+		var(--highlight),
+		0 8px 24px rgb(0 0 0 / 0.24);
+	transition:
+		opacity 200ms var(--ease),
+		translate 200ms var(--ease),
+		visibility 0s;
+}
+
+html.js .coffee:not(.is-shown) {
+	opacity: 0;
+	visibility: hidden;
+	translate: 0 0.5rem;
+	transition:
+		opacity 200ms var(--ease),
+		translate 200ms var(--ease),
+		visibility 0s 200ms;
+}
+
+@media (max-width: 39.99rem) {
+	.coffee {
+		display: none;
+	}
+}
+
+/* Code with a copy button */
 
 .code {
 	display: flex;
@@ -859,7 +882,7 @@ details[open] > summary .chevron {
 	}
 }
 
-/* Set up: the steps read like a tracklist, with a number and a length for each ------------ */
+/* Set up: the steps read like a tracklist, each with a number and a length */
 
 .tracklist {
 	margin: 0;
@@ -975,7 +998,7 @@ details[open] > summary .chevron {
 	line-height: 1.25rem;
 }
 
-/* Tabs ------------------------------------------------------------------------------------ */
+/* Tabs */
 
 .tab-list {
 	display: inline-grid;
@@ -1038,7 +1061,7 @@ html:not(.js) .panel-title {
 	font-size: 1rem;
 }
 
-/* Sections with their heading beside them ------------------------------------------------- */
+/* Sections with their heading beside them */
 
 .split {
 	display: grid;
@@ -1085,7 +1108,7 @@ html:not(.js) .panel-title {
 	}
 }
 
-/* Changelog ------------------------------------------------------------------------------- */
+/* Changelog */
 
 .changelog {
 	border-top: 1px solid var(--line);
@@ -1202,30 +1225,7 @@ html:not(.js) .panel-title {
 	font-size: 0.875rem;
 }
 
-.release-loading {
-	display: grid;
-	gap: 0.5rem;
-	padding-block: 1.25rem;
-	border-bottom: 1px solid var(--line);
-}
-
-.release-loading span {
-	display: block;
-	height: 1rem;
-	border-radius: 0.25rem;
-	background: var(--surface);
-}
-
-.release-loading span:first-child {
-	width: 6rem;
-	height: 1.25rem;
-}
-
-.release-loading span:last-child {
-	width: 10rem;
-}
-
-/* Troubleshooting and the FAQ ------------------------------------------------------------- */
+/* Troubleshooting and the FAQ */
 
 .search {
 	display: grid;
@@ -1382,7 +1382,7 @@ html:not(.js) .panel-title {
 	margin-top: 0.5rem;
 }
 
-/* Footer ---------------------------------------------------------------------------------- */
+/* Footer */
 
 .site-footer {
 	padding-block: 2.5rem 3rem;
@@ -1428,7 +1428,7 @@ html:not(.js) .panel-title {
 	line-height: 1.25rem;
 }
 
-/* Motion: one entrance for the first screen, and feedback for what people open or press ---- */
+/* Motion: one entrance for the first screen, then only feedback for what people open or press */
 
 @media (prefers-reduced-motion: no-preference) {
 	.hero-text > * {

@@ -5,9 +5,8 @@ const origin = `http://127.0.0.1:${port}`;
 const ci = Boolean(process.env.CI);
 
 /**
- * The website's tests (`npm run site:test`), against its production build. Separate from the
- * app's end-to-end tests: the Pages workflow runs these when the site changes. Every test answers
- * releases.json from a fixture, so nothing depends on the real releases.
+ * The website's tests (`npm run site:test`). They build it with a fixture release list
+ * (e2e/releases.json) into site/dist-test, so they never depend on the repository's real tags.
  */
 export default defineConfig({
 	testDir: "./e2e",
@@ -23,8 +22,9 @@ export default defineConfig({
 		{ name: "phone", grep: /\[all sizes\]/, use: { ...devices["Pixel 7"] } },
 	],
 	webServer: {
-		command: `${process.env.SITE_PREBUILT ? "" : "npm run site:build && "}npx vite preview --config site/vite.config.ts --port ${port}`,
+		command: `npx vite build --config site/vite.config.ts --outDir dist-test && npx vite preview --config site/vite.config.ts --outDir dist-test --port ${port}`,
 		cwd: "..",
+		env: { SITE_RELEASES: "site/e2e/releases.json" },
 		url: origin,
 		reuseExistingServer: !ci,
 		timeout: 120_000,

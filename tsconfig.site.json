@@ -20,5 +20,5 @@
 		"noImplicitOverride": true
 	},
 	"include": ["site"],
-	"exclude": ["site/vite.config.ts", "site/playwright.config.ts", "site/e2e", "site/dist"]
+	"exclude": ["site/vite.config.ts", "site/playwright.config.ts", "site/e2e", "site/dist", "site/dist-test"]
 }

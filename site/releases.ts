@@ -1,23 +1,28 @@
 /**
- * Release data for the website: validating the snapshot the Pages workflow saves
- * (scripts/site-releases.mjs), picking each system's files and reading GitHub's generated release
- * notes into a list of changes. Pure functions, so they are tested without a browser.
+ * The website's releases, worked out from the repository's own git history while the site builds
+ * (site/vite.config.ts): every version tag is a release, and the pull requests merged since the tag
+ * before it are its changes. Pure functions, shared by the build and the page.
  */
 
-export interface Asset {
-	name: string;
-	size: number;
-	url: string;
+export const REPOSITORY = "https://github.com/Kkkermit/Statsify";
+
+export interface Change {
+	text: string;
+	pr?: number;
+}
+
+export interface ChangeGroup {
+	title: string;
+	changes: Change[];
 }
 
 export interface Release {
-	tag: string;
-	name: string;
+	version: string;
 	date: string;
-	url: string;
 	prerelease: boolean;
-	body: string;
-	assets: Asset[];
+	/** The release its changes are counted from; none for the first. */
+	previous?: string;
+	groups: ChangeGroup[];
 }
 
 export type System = "windows" | "macos" | "linux" | "mobile" | "unknown";
@@ -26,47 +31,62 @@ export type Platform = "windows" | "macos" | "linux" | "web";
 export interface Download {
 	label: string;
 	detail: string;
-	asset: Asset;
-	recommended?: boolean;
+	file: string;
+	url: string;
 }
 
-const GITHUB = /^https:\/\/github\.com\//;
+const VERSION_TAG = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
-function isAsset(value: unknown): value is Asset {
-	const a = value as Asset;
-	return (
-		typeof a === "object" &&
-		a !== null &&
-		typeof a.name === "string" &&
-		typeof a.size === "number" &&
-		Number.isFinite(a.size) &&
-		a.size >= 0 &&
-		typeof a.url === "string" &&
-		GITHUB.test(a.url)
-	);
-}
-
-/** Keeps only well-formed releases with GitHub links, newest first. Anything else is dropped. */
-export function readReleases(raw: unknown): Release[] {
-	if (!Array.isArray(raw)) return [];
-	const releases: Release[] = [];
-	for (const item of raw as Partial<Release>[]) {
-		if (typeof item !== "object" || item === null) continue;
-		const { tag, name, date, url, prerelease, body, assets } = item;
-		if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+/.test(tag)) continue;
-		if (typeof url !== "string" || !GITHUB.test(url)) continue;
-		if (typeof date !== "string" || Number.isNaN(Date.parse(date))) continue;
-		releases.push({
-			tag,
-			name: typeof name === "string" && name.trim() ? name.trim() : `Statsify ${tag.slice(1)}`,
-			date,
-			url,
-			prerelease: prerelease === true,
-			body: typeof body === "string" ? body : "",
-			assets: Array.isArray(assets) ? assets.filter(isAsset) : [],
-		});
+/** Version tags, one "v1.2.0 2026-12-03T12:32:33+00:00" per line as git lists them, in that order. */
+export function parseTags(output: string): { version: string; date: string }[] {
+	const tags = [];
+	for (const line of output.split("\n")) {
+		const [tag = "", date = ""] = line.trim().split(" ");
+		const version = VERSION_TAG.exec(tag)?.[1];
+		if (version && !Number.isNaN(Date.parse(date))) tags.push({ version, date: new Date(date).toISOString() });
 	}
-	return releases.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+	return tags;
+}
+
+const COMMIT = /^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$/;
+const GROUPS = ["New features", "Bug fixes", "Performance", "Documentation", "Dependencies", "Other changes"];
+
+function groupOf(type: string, scope: string): string | undefined {
+	if (type === "chore" && scope === "release") return undefined;
+	if (type === "feat") return "New features";
+	if (type === "fix") return "Bug fixes";
+	if (type === "perf") return "Performance";
+	if (type === "docs") return "Documentation";
+	if (scope.startsWith("deps")) return "Dependencies";
+	return "Other changes";
+}
+
+/**
+ * A change's title as people read it: without the commit type or a version the release's pull
+ * request repeats ("feat: Statsify 1.2.0: faster CI" is "Faster CI").
+ */
+export function tidyTitle(title: string): string {
+	const text = title.replace(/^Statsify \d+\.\d+\.\d+(-[\w.]+)?:\s*/i, "").trim();
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Commit subjects ("fix(deps): move to Tauri 2.13 (#20)") grouped like GitHub's release notes,
+ * by their Conventional Commits type. Version bumps (`chore(release)`) are left out.
+ */
+export function groupChanges(subjects: string[]): ChangeGroup[] {
+	const groups = new Map<string, Change[]>();
+	for (const subject of subjects) {
+		const pr = /\s*\(#(\d+)\)$/.exec(subject);
+		const title = pr ? subject.slice(0, pr.index) : subject;
+		const commit = COMMIT.exec(title);
+		const group = commit ? groupOf(commit[1].toLowerCase(), commit[2]?.toLowerCase() ?? "") : "Other changes";
+		const text = tidyTitle(commit ? commit[3] : title);
+		if (!group || !text) continue;
+		const change: Change = pr ? { text, pr: Number(pr[1]) } : { text };
+		groups.set(group, [...(groups.get(group) ?? []), change]);
+	}
+	return GROUPS.filter((title) => groups.has(title)).map((title) => ({ title, changes: groups.get(title) ?? [] }));
 }
 
 /** The release people should download: the newest that isn't a pre-release. */
@@ -74,57 +94,44 @@ export function latestRelease(releases: Release[]): Release | undefined {
 	return releases.find((r) => !r.prerelease);
 }
 
-/** The version a release tag names, without the "v". */
-export function versionOf(release: Release): string {
-	return release.tag.replace(/^v/, "");
-}
-
-const FILES: { platform: Platform; test: RegExp; label: string; detail: string; recommended?: boolean }[] = [
-	{
-		platform: "windows",
-		test: /_x64-setup\.exe$/,
-		label: "Installer",
-		detail: "Installs for you only, no admin needed",
-		recommended: true,
-	},
-	{ platform: "windows", test: /\.msi$/, label: "MSI package", detail: "For managed installs" },
-	{ platform: "windows", test: /-portable\.exe$/, label: "Portable", detail: "Runs without installing" },
-	{
-		platform: "macos",
-		test: /_universal\.dmg$/,
-		label: "Disk image",
-		detail: "Apple silicon and Intel",
-		recommended: true,
-	},
-	{
-		platform: "linux",
-		test: /\.deb$/,
-		label: "Debian package",
-		detail: "Debian, Ubuntu, Mint and others",
-		recommended: true,
-	},
-	{ platform: "linux", test: /\.AppImage$/, label: "AppImage", detail: "Most other distributions" },
-	{ platform: "web", test: /_web\.zip$/, label: "Web app", detail: "To host on your own server", recommended: true },
-];
-
-/** Each system's files in a release, the recommended one first. */
-export function downloadsFor(release: Release): Record<Platform, Download[]> {
-	const out: Record<Platform, Download[]> = { windows: [], macos: [], linux: [], web: [] };
-	for (const file of FILES) {
-		const asset = release.assets.find((a) => file.test.test(a.name));
-		if (asset)
-			out[file.platform].push({ label: file.label, detail: file.detail, asset, recommended: file.recommended });
-	}
-	return out;
-}
-
-export function checksumsOf(release: Release): Asset | undefined {
-	return release.assets.find((a) => a.name === "SHA256SUMS.txt");
-}
+export const releaseUrl = (version: string) => `${REPOSITORY}/releases/tag/v${version}`;
+export const compareUrl = (from: string, to: string) => `${REPOSITORY}/compare/v${from}...v${to}`;
+export const pullUrl = (pr: number) => `${REPOSITORY}/pull/${pr}`;
+const fileUrl = (version: string, file: string) => `${REPOSITORY}/releases/download/v${version}/${file}`;
 
 /**
- * Which system the visitor is on, from the browser. iPads report themselves as a Mac, so a Mac
- * with a touch screen counts as a phone or tablet: there is no Statsify for those.
+ * Each system's files in a release, the recommended one first. The names are the ones
+ * .github/workflows/release.yml gives them; keep the two in step.
+ */
+export function downloadsFor(release: Release): Record<Platform, Download[]> {
+	const v = release.version;
+	const file = (label: string, detail: string, name: string): Download => ({
+		label,
+		detail,
+		file: name,
+		url: fileUrl(v, name),
+	});
+	return {
+		windows: [
+			file("Installer", "Installs for you only, no admin needed", `Statsify_${v}_x64-setup.exe`),
+			// Windows Installer only takes numeric versions, so pre-releases have no MSI.
+			...(release.prerelease ? [] : [file("MSI package", "For managed installs", `Statsify_${v}_x64_en-US.msi`)]),
+			file("Portable", "Runs without installing", `Statsify_${v}_x64-portable.exe`),
+		],
+		macos: [file("Disk image", "Apple silicon and Intel", `Statsify_${v}_universal.dmg`)],
+		linux: [
+			file("Debian package", "Debian, Ubuntu, Mint and others", `Statsify_${v}_amd64.deb`),
+			file("AppImage", "Most other distributions", `Statsify_${v}_amd64.AppImage`),
+		],
+		web: [file("Web app", "To host on your own server", `Statsify_${v}_web.zip`)],
+	};
+}
+
+export const checksumsUrl = (version: string) => fileUrl(version, "SHA256SUMS.txt");
+
+/**
+ * Which system the visitor is on. iPads report themselves as a Mac, so a Mac with a touch screen
+ * counts as a phone or tablet: there is no Statsify for those.
  */
 export function detectSystem(userAgent: string, platform = "", touchPoints = 0): System {
 	const ua = `${platform} ${userAgent}`.toLowerCase();
@@ -136,127 +143,14 @@ export function detectSystem(userAgent: string, platform = "", touchPoints = 0):
 	return "unknown";
 }
 
-export function formatSize(bytes: number): string {
-	if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-	if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
-	return `${bytes} bytes`;
-}
-
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-export function formatDate(iso: string): string {
-	return DATE.format(new Date(iso));
-}
+export const formatDate = (iso: string) => DATE.format(new Date(iso));
 
-export interface Change {
-	text: string;
-	pr?: { number: number; url: string };
-}
-
-export interface ChangeGroup {
-	title: string;
-	changes: Change[];
-}
-
-export interface Notes {
-	groups: ChangeGroup[];
-	compareUrl?: string;
-}
-
-/** Sections of a release body that aren't changes: the download table, first-time contributors. */
-const SKIPPED = /^(download|new contributors)$/i;
-const CHANGE =
-	/^(.*?)(?:\s+by\s+@[\w-]+(?:\[bot\])?)?(?:\s+in\s+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)))?\s*$/;
-
-/**
- * A change's title as people read it: without the commit type ("feat(lyrics):") or the version
- * a release pull request repeats ("Statsify 1.2.0:"), which the page already shows.
- */
-export function tidyTitle(title: string): string {
-	const text = title
-		.replace(/^(feat|fix|perf|refactor|test|docs|chore|ci|build|style|revert|deps)(\([^)]*\))?!?:\s*/i, "")
-		.replace(/^Statsify \d+\.\d+\.\d+(-[\w.]+)?:\s*/i, "")
-		.trim();
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * Reads GitHub's generated release notes ("## What's Changed", a "###" heading per label, one
- * "* title by @someone in <pull request>" line per change, then "**Full Changelog**: <link>").
- * Hand-written notes work too: every list item is a change under the heading above it.
- */
-export function parseNotes(body: string): Notes {
-	const groups: ChangeGroup[] = [];
-	let compareUrl: string | undefined;
-	let current: ChangeGroup | undefined;
-	let skipping = false;
-	let inComment = false;
-	for (const raw of body.split(/\r?\n/)) {
-		const line = raw.trim();
-		// Lines in HTML comments (GitHub adds one naming the notes' configuration) are left out
-		// whole. Nothing here is ever HTML: the page renders every part as text.
-		if (inComment) {
-			inComment = !line.includes("-->");
-			continue;
-		}
-		if (line.startsWith("<!--")) {
-			inComment = !line.includes("-->");
-			continue;
-		}
-		const heading = /^(#{1,4})\s+(.+)$/.exec(line);
-		if (heading) {
-			const title = heading[2].replace(/[*_`]/g, "").trim();
-			if (heading[1].length <= 2) {
-				skipping = SKIPPED.test(title);
-				current = undefined;
-				if (/^what.s changed$/i.test(title)) continue;
-			}
-			if (skipping) continue;
-			current = { title, changes: [] };
-			groups.push(current);
-			continue;
-		}
-		const full = /full changelog\**:?\s*(https:\/\/github\.com\/\S+)/i.exec(line);
-		if (full) {
-			compareUrl = full[1];
-			continue;
-		}
-		if (skipping) continue;
-		const item = /^[*-]\s+(.+)$/.exec(line);
-		if (!item) continue;
-		const match = CHANGE.exec(item[1]);
-		const text = tidyTitle(match?.[1] ?? item[1]);
-		if (!text) continue;
-		if (!current) {
-			current = { title: "Changes", changes: [] };
-			groups.push(current);
-		}
-		const change: Change = { text };
-		if (match?.[2] && match[3]) change.pr = { number: Number(match[3]), url: match[2] };
-		current.changes.push(change);
-	}
-	return { groups: groups.filter((g) => g.changes.length > 0), compareUrl };
-}
-
-export type Inline =
-	| { kind: "text"; text: string }
-	| { kind: "code"; text: string }
-	| { kind: "strong"; text: string }
-	| { kind: "link"; text: string; url: string };
-
-/** Splits a change's text into plain text, `code`, **bold** and https links, for rendering as text nodes. */
-export function inline(text: string): Inline[] {
-	const out: Inline[] = [];
-	const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s)]+)/g;
-	let last = 0;
-	for (const m of text.matchAll(pattern)) {
-		if (m.index > last) out.push({ kind: "text", text: text.slice(last, m.index) });
-		if (m[1] !== undefined) out.push({ kind: "code", text: m[1] });
-		else if (m[2] !== undefined) out.push({ kind: "strong", text: m[2] });
-		else if (m[3] !== undefined) out.push({ kind: "link", text: m[3], url: m[4] });
-		else out.push({ kind: "link", text: m[5], url: m[5] });
-		last = m.index + m[0].length;
-	}
-	if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
-	return out;
+/** A change's text split into plain text and `code`, for rendering as text nodes. */
+export function codeSpans(text: string): { text: string; code: boolean }[] {
+	return text
+		.split(/`([^`]+)`/)
+		.map((part, i) => ({ text: part, code: i % 2 === 1 }))
+		.filter((part) => part.text);
 }

@@ -63,7 +63,6 @@ E2E_PORT=4801 npm run e2e # the same on another port (several runs on one machin
 npm run check             # typecheck + lint + test + build
 npm run version:set -- 1.2.0  # set the version in all six places (--check 1.2.0, --print)
 npm run site:dev          # the website (site/) on http://127.0.0.1:5174
-npm run site:releases     # save the releases it shows to site/public/releases.json
 npm run site:build        # the website -> site/dist/ (site:preview serves it on :4174)
 npm run site:test         # the website's Playwright tests (builds it first)
 
@@ -140,14 +139,16 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
   checks the version in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and
   `Cargo.lock` (`npm run version:set`).
 - `site/`: the project's website, published by `pages.yml` at https://kkkermit.github.io/Statsify/.
-  Plain TypeScript and CSS built by its own Vite config (`site/vite.config.ts`, with a
-  `<meta>` CSP), no framework. `index.html` holds the content; `main.ts` adds the downloads and
-  changelog from `releases.json` (saved at build time by `scripts/site-releases.mjs`, so
-  visitors' browsers never call GitHub's API), the install tabs, copy buttons, help search and
-  the menu; `releases.ts` is the pure part (reading releases, picking each system's files,
-  parsing GitHub's generated notes), tested in `releases.test.ts`; `e2e/` has its Playwright
-  tests and a fixture release list. It uses the app's colours and font and follows the system's
-  light or dark mode. Keep its text in step with the README and the user guide.
+  Plain TypeScript and CSS built by its own Vite config (`site/vite.config.ts`, with a `<meta>`
+  CSP), no framework and no network calls. Its releases come from git while it builds: each
+  `v*` tag is a release, and the commit subjects since the tag before it (squash-merged pull
+  request titles) are its changes, bundled into the page as `virtual:releases`. Download links
+  follow the file names `release.yml` gives; keep `downloadsFor` in `releases.ts` in step with
+  it. `index.html` holds the content; `main.ts` adds the downloads, the changelog, install tabs,
+  copy buttons, the help search and the menu; `releases.ts` is the pure part, tested in
+  `releases.test.ts`; `e2e/` has its Playwright tests and the fixture release list they build
+  with (`SITE_RELEASES`). It uses the app's colours and font and follows the system's light or
+  dark mode. Keep its text in step with the README and the user guide.
 - `docs/GUIDE.md` user guide, `docs/DEVELOPMENT.md` developer set-up and debugging,
   `docs/DATABASE.md` the SQLite schema and binary format, `docs/RELEASING.md` the release process,
   `docs/screenshots/` README images.
@@ -863,7 +864,7 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
     actor); otherwise the release is left as a draft for an admin to publish. Pull requests
     that change it or the version script run a dry run, which calls `ci.yml` with `run: build`
     (the pull request's own CI run has the checks).
-  - `pages.yml` (**Website**): builds `site/` with the current release list, runs its tests
+  - `pages.yml` (**Website**): builds `site/` from the full git history and tags, runs its tests
     (`npm run site:test`: axe in both colour schemes, no sideways scroll from 320 px to 4K, the
     downloads per system, the changelog, tabs, search and the menu) and publishes it to GitHub
     Pages, on pushes to `main` that change the site and when `release.yml` starts it after a

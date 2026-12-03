@@ -43,7 +43,6 @@
 		"site:dev": "vite --config site/vite.config.ts",
 		"site:build": "vite build --config site/vite.config.ts",
 		"site:preview": "vite preview --config site/vite.config.ts",
-		"site:releases": "node scripts/site-releases.mjs",
 		"site:test": "playwright test --config site/playwright.config.ts",
 		"tauri": "tauri",
 		"desktop:dev": "tauri dev",

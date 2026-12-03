@@ -1,147 +1,59 @@
 [
 	{
-		"tag": "v1.3.0-beta.1",
-		"name": "Statsify 1.3.0-beta.1",
-		"date": "2026-12-10T09:00:00Z",
-		"url": "https://github.com/Kkkermit/Statsify/releases/tag/v1.3.0-beta.1",
+		"version": "1.3.0-beta.1",
+		"date": "2026-12-10T09:00:00.000Z",
 		"prerelease": true,
-		"body": "## What's Changed\n### New features\n* feat: a year in review by @Kkkermit in https://github.com/Kkkermit/Statsify/pull/30\n",
-		"assets": [
+		"previous": "1.2.0",
+		"groups": [
 			{
-				"name": "SHA256SUMS.txt",
-				"size": 659,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/SHA256SUMS.txt"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_amd64.AppImage",
-				"size": 82115064,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_amd64.AppImage"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_amd64.deb",
-				"size": 3504044,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_amd64.deb"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_universal.dmg",
-				"size": 6710528,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_universal.dmg"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_web.zip",
-				"size": 584051,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_web.zip"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_x64-portable.exe",
-				"size": 5309440,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_x64-portable.exe"
-			},
-			{
-				"name": "Statsify_1.3.0-beta.1_x64-setup.exe",
-				"size": 2431234,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.3.0-beta.1/Statsify_1.3.0-beta.1_x64-setup.exe"
+				"title": "New features",
+				"changes": [
+					{
+						"text": "A year in review",
+						"pr": 30
+					}
+				]
 			}
 		]
 	},
 	{
-		"tag": "v1.2.0",
-		"name": "Statsify 1.2.0",
-		"date": "2026-12-03T12:37:44Z",
-		"url": "https://github.com/Kkkermit/Statsify/releases/tag/v1.2.0",
+		"version": "1.2.0",
+		"date": "2026-12-03T12:37:44.000Z",
 		"prerelease": false,
-		"body": "## Download\n\n| System | File |\n| --- | --- |\n| Windows | `Statsify_1.2.0_x64-setup.exe` |\n\n<!-- Release notes generated using configuration in .github/release.yml at abc123 -->\n\n## What's Changed\n### New features\n* feat(lyrics): lyrics that follow the song word by word by @Kkkermit in https://github.com/Kkkermit/Statsify/pull/21\n* feat: an `All time` range on Streams by @Kkkermit in https://github.com/Kkkermit/Statsify/pull/22\n### Bug fixes\n* fix(desktop): the tray icon on Linux by @Kkkermit in https://github.com/Kkkermit/Statsify/pull/23\n\n**Full Changelog**: https://github.com/Kkkermit/Statsify/compare/v1.1.0...v1.2.0",
-		"assets": [
+		"previous": "1.1.0",
+		"groups": [
 			{
-				"name": "SHA256SUMS.txt",
-				"size": 659,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/SHA256SUMS.txt"
+				"title": "New features",
+				"changes": [
+					{
+						"text": "Lyrics that follow the song word by word",
+						"pr": 21
+					},
+					{
+						"text": "An `All time` range on Streams",
+						"pr": 22
+					}
+				]
 			},
 			{
-				"name": "Statsify_1.2.0_amd64.AppImage",
-				"size": 82115064,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_amd64.AppImage"
-			},
-			{
-				"name": "Statsify_1.2.0_amd64.deb",
-				"size": 3504044,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_amd64.deb"
-			},
-			{
-				"name": "Statsify_1.2.0_universal.dmg",
-				"size": 6710528,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_universal.dmg"
-			},
-			{
-				"name": "Statsify_1.2.0_web.zip",
-				"size": 584051,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_web.zip"
-			},
-			{
-				"name": "Statsify_1.2.0_x64-portable.exe",
-				"size": 5309440,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_x64-portable.exe"
-			},
-			{
-				"name": "Statsify_1.2.0_x64-setup.exe",
-				"size": 2431234,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_x64-setup.exe"
-			},
-			{
-				"name": "Statsify_1.2.0_x64_en-US.msi",
-				"size": 3129344,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.2.0/Statsify_1.2.0_x64_en-US.msi"
+				"title": "Bug fixes",
+				"changes": [
+					{
+						"text": "The tray icon on Linux",
+						"pr": 23
+					},
+					{
+						"text": "<img src=x onerror=\"window.pwned=1\"> in a title",
+						"pr": 24
+					}
+				]
 			}
 		]
 	},
 	{
-		"tag": "v1.1.0",
-		"name": "Statsify 1.1.0",
-		"date": "2026-11-20T10:00:00Z",
-		"url": "https://github.com/Kkkermit/Statsify/releases/tag/v1.1.0",
+		"version": "1.1.0",
+		"date": "2026-11-20T10:00:00.000Z",
 		"prerelease": false,
-		"body": "",
-		"assets": [
-			{
-				"name": "SHA256SUMS.txt",
-				"size": 659,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/SHA256SUMS.txt"
-			},
-			{
-				"name": "Statsify_1.1.0_amd64.AppImage",
-				"size": 82115064,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_amd64.AppImage"
-			},
-			{
-				"name": "Statsify_1.1.0_amd64.deb",
-				"size": 3504044,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_amd64.deb"
-			},
-			{
-				"name": "Statsify_1.1.0_universal.dmg",
-				"size": 6710528,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_universal.dmg"
-			},
-			{
-				"name": "Statsify_1.1.0_web.zip",
-				"size": 584051,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_web.zip"
-			},
-			{
-				"name": "Statsify_1.1.0_x64-portable.exe",
-				"size": 5309440,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_x64-portable.exe"
-			},
-			{
-				"name": "Statsify_1.1.0_x64-setup.exe",
-				"size": 2431234,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_x64-setup.exe"
-			},
-			{
-				"name": "Statsify_1.1.0_x64_en-US.msi",
-				"size": 3129344,
-				"url": "https://github.com/Kkkermit/Statsify/releases/download/v1.1.0/Statsify_1.1.0_x64_en-US.msi"
-			}
-		]
+		"groups": []
 	}
 ]

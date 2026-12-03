@@ -391,7 +391,7 @@ and signing in (or opening the demo) in one does the same in the others.
 | Play does nothing, or Spotify doesn't start | See [If it doesn't start](#if-it-doesnt-start). |
 | No lyrics | See [Lyrics](#lyrics). |
 
-Still stuck? Open an [issue](https://github.com/Kkkermit/Spotify-Stats/issues/new/choose) and
+Still stuck? Open an [issue](https://github.com/Kkkermit/Statsify/issues/new/choose) and
 include what the developer log shows.
 
 ### The developer log

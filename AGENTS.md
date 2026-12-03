@@ -577,9 +577,12 @@ The code works around these; don't "fix" code that looks odd without checking th
   `spotify-stats` (history), `ss.lyrics` (lyrics).
 - Rust: snake_case; commands named `<area>_<verb>` (`history_load`, `oauth_listen`).
 - File names must not differ only by case (checked by `scripts/filenames.test.ts`).
-- Use the product name **Statsify** in UI text. The crate (`spotify-stats`), the repository and
-  the bundle identifier keep the old name on purpose: the identifier decides the user's data
-  folder, so changing it would lose everyone's history.
+- Use the product name **Statsify** in UI text. The repository is `Kkkermit/Statsify` (it was
+  `Spotify-Stats`; GitHub redirects the old address). The crate (`spotify-stats`), the bundle
+  identifier (`com.kkkermit.spotifystats`) and the web storage names (the `spotify-stats`
+  IndexedDB database, the `ss.*` keys) keep the old name on purpose: the identifier decides the
+  desktop data folder and the storage names hold web users' data, so changing either would lose
+  everyone's history and settings.
 
 ### TypeScript and React
 

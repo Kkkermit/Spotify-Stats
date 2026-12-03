@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea! Please check the [open issues](https://github.com/Kkkermit/Spotify-Stats/issues) first in case someone has suggested it already.
+        Thanks for the idea! Please check the [open issues](https://github.com/Kkkermit/Statsify/issues) first in case someone has suggested it already.
 
         Statsify can only use what Spotify's Web API offers to apps in Development Mode (no popularity, follower counts or batch lookups since February 2026, at most 50 recently played tracks). If your idea needs data Spotify doesn't share, say so; the history import may still make it possible.
   - type: textarea

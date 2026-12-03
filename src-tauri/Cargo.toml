@@ -4,7 +4,7 @@ version = "1.2.0"
 description = "Statsify: your listening stats, library and player controls on the desktop."
 authors = ["Kkkermit"]
 license = "Apache-2.0"
-repository = "https://github.com/Kkkermit/Spotify-Stats"
+repository = "https://github.com/Kkkermit/Statsify"
 edition = "2021"
 rust-version = "1.92"
 

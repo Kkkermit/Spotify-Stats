@@ -48,9 +48,9 @@ npm run version:set -- --print         # show the current version
    git push -u origin feature/release-1-3-0   # then open a pull request
    ```
 
-4. **Merge it.** The [Release on main workflow](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/release-on-main.yml)
+4. **Merge it.** The [Release on main workflow](https://github.com/Kkkermit/Statsify/actions/workflows/release-on-main.yml)
    runs on every push to `main`. When `v<version>` has no tag yet, it runs the
-   [Release workflow](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/release.yml) on
+   [Release workflow](https://github.com/Kkkermit/Statsify/actions/workflows/release.yml) on
    the merged commit (about half an hour), which:
    - checks that the version matches in all six places;
    - runs all of CI (tests, end-to-end and accessibility checks, Rust checks);
@@ -61,7 +61,7 @@ npm run version:set -- --print         # show the current version
    When the tag already exists, the run stops after its first step: merges that don't change the
    version release nothing.
 
-5. **Try the release** from [Releases](https://github.com/Kkkermit/Spotify-Stats/releases): a
+5. **Try the release** from [Releases](https://github.com/Kkkermit/Statsify/releases): a
    fresh install, an upgrade over the last version (history and settings must carry over), the
    demo, and signing in. If something is wrong, fix it and release a patch version.
 
@@ -93,7 +93,7 @@ a personal one the ruleset keeps tags from being moved or deleted, and leaves cr
 anyone who can push. Once, with an admin's `gh`, drop its "creation" rule:
 
 ```bash
-repo=Kkkermit/Spotify-Stats
+repo=Kkkermit/Statsify
 id=$(gh api "repos/$repo/rulesets" --jq '.[] | select(.name == "release tags") | .id')
 gh api "repos/$repo/rulesets/$id" --jq '{name, target, enforcement, conditions, bypass_actors,
   rules: [.rules[] | select(.type != "creation")]}' \

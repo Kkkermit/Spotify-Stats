@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/Kkkermit/Spotify-Stats/security/advisories/new
+    url: https://github.com/Kkkermit/Statsify/security/advisories/new
     about: Please report security problems privately, not in a public issue.
   - name: Help with the Spotify developer app setup
-    url: https://github.com/Kkkermit/Spotify-Stats#one-time-spotify-setup-about-2-minutes
+    url: https://github.com/Kkkermit/Statsify#one-time-spotify-setup-about-2-minutes
     about: Client ID, redirect URIs and user management, step by step.
   - name: Troubleshooting and FAQ
-    url: https://github.com/Kkkermit/Spotify-Stats/blob/main/docs/GUIDE.md#troubleshooting
+    url: https://github.com/Kkkermit/Statsify/blob/main/docs/GUIDE.md#troubleshooting
     about: What Statsify's messages mean (sign-in, playback, lyrics, importing) and what to do.

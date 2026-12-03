@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/ci.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop app build" /></a>
-  <a href="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/codeql.yml"><img src="https://github.com/Kkkermit/Spotify-Stats/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL" /></a>
-  <a href="https://github.com/Kkkermit/Spotify-Stats/releases/latest"><img src="https://img.shields.io/github/v/release/Kkkermit/Spotify-Stats?include_prereleases&sort=semver" alt="Latest release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Kkkermit/Spotify-Stats" alt="Licence: Apache-2.0" /></a>
+  <a href="https://github.com/Kkkermit/Statsify/actions/workflows/ci.yml"><img src="https://github.com/Kkkermit/Statsify/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/Kkkermit/Statsify/actions/workflows/desktop.yml"><img src="https://github.com/Kkkermit/Statsify/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop app build" /></a>
+  <a href="https://github.com/Kkkermit/Statsify/actions/workflows/codeql.yml"><img src="https://github.com/Kkkermit/Statsify/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL" /></a>
+  <a href="https://github.com/Kkkermit/Statsify/releases/latest"><img src="https://img.shields.io/github/v/release/Kkkermit/Statsify?include_prereleases&sort=semver" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Kkkermit/Statsify" alt="Licence: Apache-2.0" /></a>
   <br />
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20web-blue" alt="Platforms: Windows, macOS, Linux and web" />
   <a href="https://v2.tauri.app"><img src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" alt="Built with Tauri 2" /></a>
@@ -84,7 +84,7 @@ or click **Explore the demo** to look around with fictional data first.
 ## Install
 
 Download the file for your system from the
-[latest release](https://github.com/Kkkermit/Spotify-Stats/releases/latest):
+[latest release](https://github.com/Kkkermit/Statsify/releases/latest):
 
 | System                              | File                                                                                                                 |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -120,7 +120,7 @@ Good to know:
 - **The portable Windows `.exe`** needs Microsoft Edge WebView2, which Windows 11 includes. The
   installers add it on Windows 10 if it's missing.
 - **The latest changes on `main`:** every build is under
-  [Actions → Desktop app](https://github.com/Kkkermit/Spotify-Stats/actions/workflows/desktop.yml)
+  [Actions → Desktop app](https://github.com/Kkkermit/Statsify/actions/workflows/desktop.yml)
   for 14 days. Open a run and download `statsify-Windows`, `statsify-macOS` or `statsify-Linux`
   (you need to be signed in to GitHub).
 - **The web version:** each release also has `Statsify_<version>_web.zip` to host yourself; see
@@ -261,8 +261,8 @@ You need [Node.js](https://nodejs.org/) 26 or newer, and for the desktop app
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```bash
-git clone https://github.com/Kkkermit/Spotify-Stats.git
-cd Spotify-Stats
+git clone https://github.com/Kkkermit/Statsify.git
+cd Statsify
 npm ci
 npm run dev           # the web app on http://127.0.0.1:5173
 npm run desktop:dev   # or the desktop app, with hot reload
@@ -286,7 +286,7 @@ the tests and debugging.
 ## Contributing and support
 
 - **Found a bug or have a question?** Open an
-  [issue](https://github.com/Kkkermit/Spotify-Stats/issues/new/choose). The bug form asks for the
+  [issue](https://github.com/Kkkermit/Statsify/issues/new/choose). The bug form asks for the
   details that help; the developer log can export them, with tokens masked.
 - **Found a security problem?** Please report it privately, as [SECURITY.md](SECURITY.md) describes.
 - **Want to contribute?** Contributions are welcome! Start with [CONTRIBUTING.md](CONTRIBUTING.md),

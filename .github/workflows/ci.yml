@@ -63,9 +63,11 @@ jobs:
             checks=false e2e=false rust=false
           # Anything this can't work out (a run by hand or from another workflow, a new branch, a
           # base it can't fetch) runs everything.
+          # --no-renames lists a moved file at both paths: a file moved out of src-tauri/ changes
+          # the Rust build as much as one deleted there.
           elif [[ -z "$RUN" && "$EVENT" =~ ^(push|pull_request)$ && "$BASE" =~ ^[0-9a-f]{40}$ && ! "$BASE" =~ ^0+$ ]] &&
             git fetch --quiet --no-tags --depth=1 origin "$BASE" &&
-            files=$(git diff --name-only "$BASE" "$GITHUB_SHA"); then
+            files=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA"); then
             echo "Changed files:"
             echo "$files"
             # Markdown, docs/, the licence and the repository's settings in .github/ can't change

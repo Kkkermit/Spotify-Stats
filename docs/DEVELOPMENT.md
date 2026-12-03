@@ -35,8 +35,8 @@ with no network.
 ## Get the code
 
 ```bash
-git clone https://github.com/Kkkermit/Spotify-Stats.git
-cd Spotify-Stats
+git clone https://github.com/Kkkermit/Statsify.git
+cd Statsify
 npm ci
 ```
 

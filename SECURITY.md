@@ -6,7 +6,7 @@ Please report security problems **privately**, not in a public issue, discussion
 
 Use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose
 **Report a vulnerability** (or go straight to
-[the report form](https://github.com/Kkkermit/Spotify-Stats/security/advisories/new)). Only the
+[the report form](https://github.com/Kkkermit/Statsify/security/advisories/new)). Only the
 maintainers can see the report.
 
 Please include:

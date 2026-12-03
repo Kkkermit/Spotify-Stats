@@ -2,7 +2,7 @@
 
 Thanks for helping make Statsify better! Bug reports, ideas, docs fixes and code are all welcome.
 
-- **Found a bug or have an idea?** Open an [issue](https://github.com/Kkkermit/Spotify-Stats/issues/new/choose).
+- **Found a bug or have an idea?** Open an [issue](https://github.com/Kkkermit/Statsify/issues/new/choose).
 - **Found a security problem?** Please don't open an issue; see [SECURITY.md](SECURITY.md).
 - **Want to write code or docs?** Read on.
 - **Want to help another way?** Star the repository, answer an issue, or
@@ -23,8 +23,8 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 The short version of the set-up, with [Node.js](https://nodejs.org/) 26 or newer:
 
 ```bash
-git clone https://github.com/Kkkermit/Spotify-Stats.git
-cd Spotify-Stats
+git clone https://github.com/Kkkermit/Statsify.git
+cd Statsify
 npm ci
 npm run dev            # web app on http://127.0.0.1:5173
 ```

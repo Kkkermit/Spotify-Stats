@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug. Please check the [open issues](https://github.com/Kkkermit/Spotify-Stats/issues) first, and **don't use this form for security problems**: report those privately (see [SECURITY.md](https://github.com/Kkkermit/Spotify-Stats/blob/main/SECURITY.md)).
+        Thanks for taking the time to report a bug. Please check the [open issues](https://github.com/Kkkermit/Statsify/issues) first, and **don't use this form for security problems**: report those privately (see [SECURITY.md](https://github.com/Kkkermit/Statsify/blob/main/SECURITY.md)).
 
-        Never paste access tokens, sign-in links (they carry one-time codes), or your listening history here. Many problems already have an answer in the user guide's [Troubleshooting](https://github.com/Kkkermit/Spotify-Stats/blob/main/docs/GUIDE.md#troubleshooting).
+        Never paste access tokens, sign-in links (they carry one-time codes), or your listening history here. Many problems already have an answer in the user guide's [Troubleshooting](https://github.com/Kkkermit/Statsify/blob/main/docs/GUIDE.md#troubleshooting).
   - type: textarea
     id: what-happened
     attributes:

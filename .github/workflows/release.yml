@@ -159,9 +159,10 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          # gh creates a release as a draft, uploads the files, then publishes it, and publishing
-          # creates the tag when there is none. The repository's "release tags" ruleset can refuse
-          # GitHub Actions that tag: the draft is then ready, and an admin can publish it.
+          # Publishing creates the tag when there is none, and the repository's "release tags"
+          # ruleset can refuse GitHub Actions that tag. So the release is made as a draft with
+          # every file first, then published: if that's refused, the draft stays, ready for an
+          # admin to publish. (gh deletes a release it fails to publish in one go.)
           refused() {
             echo "::error::$TAG is ready as a draft release, but publishing it would create the tag $TAG, which the repository's rules don't let GitHub Actions do. Publish the draft from the Releases page, or let GitHub Actions create release tags (docs/RELEASING.md, One-time set-up) and re-run this job."
             exit 1
@@ -194,7 +195,7 @@ jobs:
           The installers aren't code-signed yet; the [README](https://github.com/${GITHUB_REPOSITORY}#install) says how to open them on each system. \`SHA256SUMS.txt\` lists every file's checksum (\`sha256sum -c SHA256SUMS.txt\`).
 
           EOF
-          flags=(--generate-notes --notes-file notes.md --title "Statsify ${VERSION}")
+          flags=(--draft --generate-notes --notes-file notes.md --title "Statsify ${VERSION}")
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
           # A pushed tag is released as it is; from main, the tag is created on the released commit.
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --silent 2> /dev/null; then
@@ -202,9 +203,5 @@ jobs:
           else
             flags+=(--target "$GITHUB_SHA")
           fi
-          if ! gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"; then
-            if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null)" == true ]]; then
-              refused
-            fi
-            exit 1
-          fi
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY" || refused

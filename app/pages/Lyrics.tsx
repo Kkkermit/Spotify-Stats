@@ -62,7 +62,7 @@ export default function Lyrics() {
 			)}
 
 			{/* One slim row in a short window (a phone on its side, 200 % zoom), where two or three rows
-			    of header left the lyrics a line or two. */}
+			    of header would leave the lyrics a line or two. */}
 			<header className="mx-auto flex w-full max-w-[min(100%,calc(72rem+5rem))] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-5 pb-3 sm:px-6 lg:px-10 short:flex-nowrap short:pt-2 short:pb-2">
 				{track ? <Artwork images={track.album.images} size={64} className="size-12 shrink-0 rounded-lg shadow-card sm:size-14 short:!size-10" /> : null}
 				<div className="min-w-0 flex-[1_1_14rem]">

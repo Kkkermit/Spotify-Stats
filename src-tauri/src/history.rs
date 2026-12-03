@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 pub const FILE_NAME: &str = "listening-history.sqlite3";
 /// Bumped when the schema changes; `migrate` upgrades older files in place.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 /// Largest `extras` JSON accepted (a heavy podcast listener's log is well under this).
 const MAX_EXTRAS: usize = 16 * 1024 * 1024;
 /// Platform/country indexes are bytes in the UI; 255 means "unknown".
@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS plays (
     country   TEXT
 );
 CREATE INDEX IF NOT EXISTS plays_owner_time ON plays (owner, ended_at);
+-- Removing a song makes SQLite check that no play refers to it (the foreign key): without this
+-- index, by reading every play (v3).
+CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
 "#;
 
 /// One play: [endedAt, msPlayed, name, artist, album, uri, flags, platform, country, image, durationMs].
@@ -153,7 +156,8 @@ fn migrate(conn: &Connection) -> Result<(), String> {
     }
     let step = || -> rusqlite::Result<()> {
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        // Creates whatever is missing (everything, for a new file).
+        // Creates whatever is missing: everything for a new file, the `plays_song` index (v3)
+        // for an older one.
         tx.execute_batch(SCHEMA)?;
         // v1 -> v2: per-account extras (podcast log).
         if !has_column(&tx, "accounts", "extras")? {
@@ -831,11 +835,29 @@ mod tests {
         assert!(apply(&mut conn, "me", &c).is_err());
     }
 
+    /// The schema before version 3: no index of plays by song.
+    fn schema_v2() -> String {
+        let index = SCHEMA.find("-- Removing a song").unwrap();
+        let v2 = &SCHEMA[..index];
+        assert!(!v2.contains("plays_song"));
+        v2.to_string()
+    }
+
+    fn has_index(conn: &Connection, name: &str) -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?1",
+            [name],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+            == 1
+    }
+
     #[test]
     fn upgrades_a_version_1_file_in_place() {
         let conn = Connection::open_in_memory().unwrap();
         // The v1 accounts table had no extras column.
-        let v1 = SCHEMA
+        let v1 = schema_v2()
             .replace("NOT NULL,            -- unix ms", "NOT NULL             -- unix ms")
             .replace("\n    extras        TEXT NOT NULL DEFAULT '{}'   -- JSON: podcast and audiobook plays per show (v2)", "");
         assert!(!v1.contains("extras"));
@@ -855,11 +877,49 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
+        assert!(has_index(&conn, "plays_song"));
         let (header, ..) = decode(&load(&conn, "me").unwrap());
         assert_eq!(header["podcastMs"], 9);
         assert_eq!(header["extras"], serde_json::json!({}));
         // Migrating again is a no-op.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn upgrades_a_version_2_file_in_place() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&schema_v2()).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        assert!(
+            !has_index(&conn, "plays_song"),
+            "the test starts from a v2 file"
+        );
+        let plays = vec![row(T0, "a", 0), row(T0 + 1, "b", 0)];
+        apply(&mut conn, "me", &change(true, plays, vec![])).unwrap();
+        migrate(&conn).unwrap();
+        let version: i32 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert!(has_index(&conn, "plays_song"));
+        let (_, ts, ..) = decode(&load(&conn, "me").unwrap());
+        assert_eq!(ts.len(), 2);
+    }
+
+    /// Removing a song makes SQLite look for plays of it (the foreign key). Without an index
+    /// that read every play for each song removed: a full rewrite of a 200k-play history that
+    /// dropped 20k songs took most of a minute.
+    #[test]
+    fn plays_of_a_song_are_found_through_an_index() {
+        let conn = db();
+        let plan: String = conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT 1 FROM plays WHERE song_id = ?1",
+                [1],
+                |r| r.get(3),
+            )
+            .unwrap();
+        assert!(plan.contains("plays_song"), "{plan}");
     }
 
     #[test]

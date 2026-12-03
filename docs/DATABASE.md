@@ -31,7 +31,7 @@ automatically the first time an account loads.
 Plays are de-duplicated: the same play from two sources (or imported twice) is stored once, and
 a play recorded live is replaced by the more detailed exported one when you import.
 
-## Schema (version 2)
+## Schema (version 3)
 
 ```sql
 -- One row per Spotify account.
@@ -68,13 +68,15 @@ CREATE TABLE plays (
     country   TEXT                             -- two-letter code, from exports
 );
 CREATE INDEX plays_owner_time ON plays (owner, ended_at);
+CREATE INDEX plays_song ON plays (song_id);    -- added in version 3
 ```
 
 `flags` is a bit set: `1` skipped, `2` shuffle, `4` offline, `8` incognito, `16` the length is an
 estimate (a recorded play: Spotify doesn't say how long it played, so it is the song's length),
 `32` played to the end. `PRAGMA user_version` holds the schema version; newer versions of the app
-upgrade older files in place, in one transaction (version 1 → 2 adds `accounts.extras`). An older
-version of the app won't write to a file from a newer one: it stops saving and asks you to update.
+upgrade older files in place, in one transaction (version 1 → 2 adds `accounts.extras`, 2 → 3 the
+`plays_song` index, which keeps removing unused songs quick). An older version of the app won't
+write to a file from a newer one: it stops saving and asks you to update.
 
 Songs that no play refers to any more (after an import replaced plays, or you erased an account)
 are removed, so `songs` only holds songs you have played.

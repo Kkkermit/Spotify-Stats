@@ -12,12 +12,14 @@ rust-version = "1.89"
 name = "spotify_stats_lib"
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = "2.8"
 
 [dependencies]
 # macos-private-api: the transparent window on macOS (`macOSPrivateApi` in tauri.conf.json).
 # devtools: the WebView inspector in release builds too (right-click → Developer tools).
-tauri = { version = "2", features = ["tray-icon", "macos-private-api", "devtools"] }
+# 2.13 or newer: its Linux stack (gtk 0.19, webkit2gtk 3) is on glib 0.22. Older ones pull in
+# glib 0.18, whose VariantStrIter is unsound (RUSTSEC-2024-0429, fixed in glib 0.20).
+tauri = { version = "2.13", features = ["tray-icon", "macos-private-api", "devtools"] }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"

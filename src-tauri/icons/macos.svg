@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    The macOS app icon (icon.icns). Unlike the round logo used on Windows and Linux, it is a full,
+    fully opaque square: macOS 26 rounds such an icon into its own app-icon shape, but shrinks an icon
+    with transparent edges onto a grey tile. The logo stays well inside the corners it rounds off.
+    Regenerate with: npx tauri icon src-tauri/icons/macos.svg -o <temporary folder>, then copy its
+    icon.icns over src-tauri/icons/icon.icns.
+  -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#293029"/>
+      <stop offset="1" stop-color="#080908"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="500" r="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7ED957" stop-opacity="0.26"/>
+      <stop offset="0.55" stop-color="#7ED957" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#7ED957" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="bars"><circle cx="512" cy="512" r="250"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <g transform="translate(512 512) scale(0.9) translate(-512 -512)">
+    <circle cx="512" cy="512" r="354" fill="#000"/>
+    <circle cx="512" cy="512" r="328" fill="none" stroke="#fff" stroke-width="52"/>
+    <g fill="#7ED957">
+      <g clip-path="url(#bars)">
+        <rect x="291" y="447" width="43" height="420" rx="21.5"/>
+        <rect x="366" y="474" width="43" height="420" rx="21.5"/>
+        <rect x="441" y="382" width="43" height="500" rx="21.5"/>
+        <rect x="516" y="301" width="43" height="600" rx="21.5"/>
+        <rect x="595" y="473" width="43" height="420" rx="21.5"/>
+        <rect x="674" y="427" width="44" height="420" rx="22"/>
+      </g>
+      <circle cx="312.5" cy="404.5" r="21"/>
+      <circle cx="387.5" cy="404.5" r="21"/>
+      <circle cx="462.5" cy="278.5" r="21"/>
+      <circle cx="462.5" cy="338.5" r="21"/>
+      <circle cx="695.5" cy="381.5" r="21"/>
+    </g>
+  </g>
+</svg>

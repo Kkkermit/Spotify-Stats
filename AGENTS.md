@@ -119,6 +119,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
 | `assets/oauth-done.html`    | The page the browser shows after a successful sign-in                                                                            |
 | `capabilities/default.json` | Permissions for the main window (least privilege)                                                                                |
+| `icons/`                    | App icons: the round logo for Windows and Linux; `icon.icns`, a full square made from `macos.svg`, for macOS (docs/DEVELOPMENT.md) |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
 | `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 

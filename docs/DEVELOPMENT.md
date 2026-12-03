@@ -115,6 +115,14 @@ The release pipeline builds one macOS app for both Apple silicon and Intel; to d
 `npm run desktop:build -- --target universal-apple-darwin` (output in
 `src-tauri/target/universal-apple-darwin/release/`).
 
+**App icons** live in `src-tauri/icons/`. Windows and Linux use the round logo with transparent
+corners. macOS has its own icon, `icon.icns`, made from `macos.svg`: a full square with no
+transparent edges, which macOS 26 rounds into its app-icon shape. An icon with transparent edges
+would be shrunk onto a grey tile instead. To change it, edit the SVG, run
+`npx tauri icon src-tauri/icons/macos.svg -o <a temporary folder>`, and copy only `icon.icns`
+from that folder over `src-tauri/icons/icon.icns`. The command makes a whole set; the other files
+would replace the round logo.
+
 ### Production web build
 
 ```bash

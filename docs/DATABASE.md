@@ -126,15 +126,41 @@ normally), copy it as well. To restore, put the files back in the same folder be
 app. You can also export a CSV of any period from the Streams page, or everything from the Import
 page.
 
+## Load format
+
+The app doesn't query the file play by play: `history_load` answers with an account's whole
+history as one binary blob, which the UI turns straight into typed arrays
+(`decodeHistory` in `app/history/sqlite.ts`). An account with no history is an empty answer.
+
+| Bytes    | What                                                                        |
+| -------- | --------------------------------------------------------------------------- |
+| 4        | `SSH1`                                                                      |
+| 4        | The header's length in bytes                                                |
+| (length) | The JSON header, padded with spaces so the columns start on a multiple of 8 |
+| 8 × n    | `ended_at` of each play, as 64-bit floats                                   |
+| 4 × n    | `ms_played`, unsigned 32-bit                                                |
+| 4 × n    | Index into `tracks`, unsigned 32-bit                                        |
+| n        | `flags`                                                                     |
+| n        | Index into `platforms`, 255 when unknown                                    |
+| n        | Index into `countries`, 255 when unknown                                    |
+
+Numbers are little-endian, and plays come oldest first. The header is `{ n, tracks, artists,
+albums, platforms, countries, sources, podcastMs, podcastPlays, updatedAt, extras }`: each track is
+`[name, artist index, album index, uri, image, length in ms]` (the last three `null` when
+unknown), `platforms` and `countries` hold at most 255 names, and `sources` and `extras` are the
+account's JSON as stored.
+
 ## Design notes
 
 - **Fast and small:** SQLite in write-ahead-log mode. The app reads an account's whole history
-  into compact typed arrays once (200,000 plays load in about 0.2 s as a ~4 MB binary transfer)
-  and every chart is computed in memory from those. Saving new plays only writes the plays that
-  changed, in a single transaction, so a crash can't leave a half-written history.
+  into compact typed arrays once (200,000 plays of 20,000 songs load in about 0.15 s as a 7 MB
+  binary transfer, see [Load format](#load-format)) and every chart is computed in memory from
+  those. Saving new plays only writes the plays that changed, in a single transaction, so a crash
+  can't leave a half-written history.
 - **Safe:** writes are validated in Rust (dates, lengths, text limits), and if the file can't be
-  opened the app stops saving rather than risk overwriting it. Only the app's own window can call
-  the history commands; content from anywhere else is rejected.
+  opened (damaged, in use by another program, from a newer version) the app says why and stops
+  saving rather than risk overwriting it. Only the app's own window can call the history
+  commands; content from anywhere else is rejected.
 - **Erasing:** Settings → "Sign out and erase data" deletes the account's plays and any songs no
   longer used, then compacts the file and empties its write-ahead log, so nothing of the erased
   history is left in either file.

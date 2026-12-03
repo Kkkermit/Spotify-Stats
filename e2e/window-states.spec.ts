@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 import {
 	backgroundFrames,
 	clearBackgroundFrames,
@@ -18,8 +18,6 @@ import {
  * that can't be see-through (a full-screen desktop window) gets the background the user chose,
  * never a bare canvas. Desktop window states come from the fake Tauri bridge (fake-desktop.ts).
  */
-
-desktopOnlyUnlessAllSizes();
 
 const THEMES = ["midnight", "oled", "forest", "light", "contrast"] as const;
 

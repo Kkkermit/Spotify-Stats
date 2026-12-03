@@ -1,10 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, seedDemo, settleAnimations, trackErrors, WCAG_TAGS } from "./helpers";
+import { seedDemo, settleAnimations, trackErrors, WCAG_TAGS } from "./helpers";
 import { contrastBehind } from "./pixels";
-
-desktopOnlyUnlessAllSizes();
 
 const waves = (page: Page) => page.getByRole("dialog").locator("[data-renderer]");
 const isFullscreen = (page: Page) => page.evaluate(() => Boolean(document.fullscreenElement));

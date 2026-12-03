@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, seedDemo, trackErrors } from "./helpers";
+import { seedDemo, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
  * Races and slow networks: saves that outlive their page, two tabs sharing storage, the device
  * going offline, and focus while a page is still arriving.
  */
-
-desktopOnlyUnlessAllSizes();
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

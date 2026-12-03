@@ -5,6 +5,14 @@ const port = Number(process.env.E2E_PORT) || 4173;
 const origin = `http://127.0.0.1:${port}`;
 
 /**
+ * Tablet and phone run app.spec.ts (every page at every size) and, from the other specs, the tests
+ * whose title says "[all sizes]"; the rest run on the desktop project alone. They're filtered out
+ * here rather than skipped inside each test, so they're never queued, and CI's shards split only
+ * tests that run. Playwright matches these against "<project> <file> <describe titles> <title>".
+ */
+const ALL_SIZES = [/\[all sizes\]/, /(^| )app\.spec\.ts /];
+
+/**
  * End-to-end tests run against the production build in demo mode (no Spotify account or
  * network needed). Three form factors: laptop, tablet and phone.
  */
@@ -22,8 +30,12 @@ export default defineConfig({
 	},
 	projects: [
 		{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
-		{ name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 820, height: 1180 }, hasTouch: true } },
-		{ name: "phone", use: { ...devices["Pixel 7"] } },
+		{
+			name: "tablet",
+			grep: ALL_SIZES,
+			use: { ...devices["Desktop Chrome"], viewport: { width: 820, height: 1180 }, hasTouch: true },
+		},
+		{ name: "phone", grep: ALL_SIZES, use: { ...devices["Pixel 7"] } },
 	],
 	webServer: {
 		command: `npm run build && npx vite preview --host 127.0.0.1 --port ${port} --strictPort`,

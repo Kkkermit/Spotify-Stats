@@ -1,15 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify, type Scenario } from "./mock-spotify";
 import { allDevices, fakeConnect, fakeDesktop, PHONE, THIS_PC, type ConnectOptions, type FakeConnect, type FakeDesktop, type LaunchBehaviour } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, trackErrors } from "./helpers";
+import { noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * "Start Spotify hidden automatically" in the desktop app, end to end: the web build runs with
  * a fake Tauri bridge (fake-desktop.ts) so IS_DESKTOP is true, and a fake Spotify Connect where
  * this PC's Spotify only comes online a few seconds after `spotify_launch_hidden` was called.
  */
-
-desktopOnlyUnlessAllSizes();
 
 interface SetupOptions {
 	launch?: LaunchBehaviour;

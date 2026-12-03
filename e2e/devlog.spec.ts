@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y } from "./helpers";
+import { enterDemo, noSeriousA11y } from "./helpers";
 
 /** Right-click menu and the developer log (errors, network, events, system). */
-
-desktopOnlyUnlessAllSizes();
 
 const devlog = (page: Page) => page.getByRole("dialog", { name: "Developer log" });
 

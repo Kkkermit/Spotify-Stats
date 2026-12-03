@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, seedDemo } from "./helpers";
+import { seedDemo } from "./helpers";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
 
 /**
@@ -8,8 +8,6 @@ import { CLIENT_ID, mockSpotify } from "./mock-spotify";
  * and menus that fit short screens, names cut short in their rows, rows spaced alike, dialog
  * buttons that fit a small phone, title bar buttons whose ring and colours show.
  */
-
-desktopOnlyUnlessAllSizes();
 
 const box = async (locator: Locator) => {
 	const b = await locator.boundingBox();

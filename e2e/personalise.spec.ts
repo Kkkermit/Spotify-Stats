@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop } from "./fake-desktop";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
 
 /**
  * Full-screen Both view, accent colours, pinned playlists and folders, the top bar, the Overview
  * artists row, and the desktop window's material in and out of focus and full screen.
  */
-
-desktopOnlyUnlessAllSizes();
 
 const cssVar = (page: Page, name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 

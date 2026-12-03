@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop } from "./fake-desktop";
 import { CLIENT_ID, mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, enterDemo, noSeriousA11y, trackErrors } from "./helpers";
+import { enterDemo, noSeriousA11y, trackErrors } from "./helpers";
 
 /**
  * Signed-in (real API) code path against a fake Spotify: empty accounts, failures, auth edge
  * cases, hostile data and large libraries.
  */
-
-desktopOnlyUnlessAllSizes();
 
 test.describe("signed in", () => {
 	test("overview, charts, library and playlist use real API shapes", async ({ page }) => {

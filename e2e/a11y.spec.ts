@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { desktopOnlyUnlessAllSizes, noSeriousA11y, seedDemo, settled, trackErrors } from "./helpers";
+import { noSeriousA11y, seedDemo, settled, trackErrors } from "./helpers";
 import { mockSpotify } from "./mock-spotify";
 
 /**
@@ -8,8 +8,6 @@ import { mockSpotify } from "./mock-spotify";
  * keyboard and pointer behaviour axe can't see (focus order and visibility, dragging alternatives,
  * single-key shortcuts, tooltips). Demo mode.
  */
-
-desktopOnlyUnlessAllSizes();
 
 const THEMES = ["midnight", "oled", "forest", "light", "contrast"] as const;
 

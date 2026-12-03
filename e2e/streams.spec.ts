@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { desktopOnlyUnlessAllSizes, settled, trackErrors } from "./helpers";
-
-desktopOnlyUnlessAllSizes();
+import { settled, trackErrors } from "./helpers";
 
 const tile = (page: Page, label: string) => page.getByRole("region", { name: "Totals" }).locator("div.card").filter({ hasText: label }).locator("p.text-3xl");
 

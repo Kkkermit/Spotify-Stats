@@ -1,20 +1,10 @@
 /**
- * Helpers shared by the end-to-end specs: running a spec on the desktop project only, demo-mode
- * set-up, error tracking and the axe accessibility check.
+ * Helpers shared by the end-to-end specs: demo-mode set-up, error tracking and the axe
+ * accessibility check. (Which tests run at which screen sizes is set in playwright.config.ts:
+ * outside app.spec.ts, the desktop project only, unless the title says "[all sizes]".)
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-
-/**
- * Run this file's tests on the desktop project only, except tests whose title contains
- * "[all sizes]", which also run on tablet and phone. Call once at the top of a spec.
- */
-export function desktopOnlyUnlessAllSizes(): void {
-	// eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring here
-	test.beforeEach(({}, info) => {
-		if (info.project.name !== "desktop" && !info.title.includes("[all sizes]")) test.skip();
-	});
-}
+import { expect, type Page } from "@playwright/test";
 
 /** Open `path` in demo mode, skipping the landing page. */
 export async function enterDemo(page: Page, path = "/"): Promise<void> {

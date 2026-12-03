@@ -15,7 +15,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 
 ## Set up
 
-You need [Node.js](https://nodejs.org/) 22.12 or newer and npm; for the desktop app, also
+You need [Node.js](https://nodejs.org/) 26 or newer and npm; for the desktop app, also
 [Rust](https://rustup.rs/) 1.89 or newer and your system's Tauri prerequisites (the packages for
 Windows, macOS and each Linux family are listed in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites)). Then:

@@ -43,7 +43,8 @@ with no account and no network; the end-to-end tests use it.
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |
 
-Node 22.12+ (`.nvmrc`), npm with exact versions (`.npmrc` `save-exact`).
+Node 26+ (`.nvmrc`; the long-term-support line until April 2029), npm with exact versions
+(`.npmrc` `save-exact`).
 
 ## Commands
 

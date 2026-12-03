@@ -9,8 +9,8 @@ requests, [CONTRIBUTING.md](../CONTRIBUTING.md).
 **For the web app** (most of the work: every page, the player, lyrics, stats):
 
 - [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/) **22.12 or newer**, with npm. `.nvmrc` names the version, so
-  `nvm use` or `fnm use` picks it.
+- [Node.js](https://nodejs.org/) **26 or newer** (the current long-term-support release), with
+  npm. `.nvmrc` names the version, so `nvm use` or `fnm use` picks it.
 
 **For the desktop app**, also:
 

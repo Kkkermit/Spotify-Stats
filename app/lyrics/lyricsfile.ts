@@ -120,7 +120,8 @@ export function parseYamlSubset(src: string): YamlValue {
 	const lines: Line[] = [];
 	let seenContent = false;
 	for (const raw of src.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
-		// Not a regex with `.`: that stops at U+2028/U+2029, which YAML 1.2 treats as ordinary text.
+		// Indent and body by search and slice, not a regex with `.`: that stops at U+2028/U+2029,
+		// which YAML 1.2 treats as ordinary text.
 		const indent = raw.search(/[^ ]|$/);
 		const body = raw.slice(indent).trimEnd();
 		if (body.startsWith("\t")) throw new Unsupported("tab indentation");

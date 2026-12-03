@@ -16,7 +16,7 @@ Statsify follows [Semantic Versioning](https://semver.org/):
 - **Pre-release** (`1.3.0-beta.1`, `1.3.0-rc.1`): for testing before a release. Marked as a
   pre-release on GitHub, so it never becomes "latest".
 
-The version is written in six places that must agree: `package.json`, `package-lock.json`,
+The version is written in six places that must agree: `package.json`, `package-lock.json` (twice),
 `src-tauri/tauri.conf.json` (the number installers and the app show), `src-tauri/Cargo.toml` and
 `src-tauri/Cargo.lock`. One command sets them all:
 

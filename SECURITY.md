@@ -56,11 +56,18 @@ Out of scope:
   Content Security Policy allows no outside scripts and the app never renders data as HTML.
   Keeping them in the OS keychain instead is on the roadmap.
 - Sign-in uses the OAuth Authorization Code flow with PKCE only; there is no client secret. It
-  asks Spotify only for the permissions a feature uses: to like songs, and to add songs to your
-  own and collaborative playlists. Playlists it creates are private, and it never removes or
-  reorders anything in an existing playlist.
-- The desktop sign-in listener binds the loopback interface only, accepts a single `GET /callback`
-  with the expected `state` and a loopback `Host` header, and closes after five minutes.
+  asks Spotify only for the permissions its features use (`SCOPES` in `app/spotify/auth.ts`): to
+  read your profile, top items, recently played, library, playlists and followed artists; to see
+  and control playback; and to create private playlists, add songs to your own and collaborative
+  playlists, and like songs. Playlists it creates are private, and it never removes or reorders
+  anything in an existing playlist. The browser build also asks for the two permissions Spotify's
+  Web Playback SDK requires (`streaming` and `user-read-email`); Statsify never reads the email
+  address.
+- You can revoke Statsify's access at any time on Spotify's
+  [Manage apps](https://www.spotify.com/account/apps/) page.
+- The desktop sign-in listener binds the loopback interface only, accepts nothing but
+  `GET /callback` with the expected `state` and a loopback `Host` header, closes after the first
+  such callback, and stops waiting after five minutes.
 - The desktop window gets least-privilege Tauri capabilities and a strict Content Security
   Policy; the web build ships a CSP that allows its one inline script by hash, and refuses to run
   inside another site's frame (clickjacking). If you host the web build, also send

@@ -1391,6 +1391,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// A home folder named in another encoding still holds a working database.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn opens_a_file_in_a_folder_whose_name_is_not_unicode() {
+        use std::os::unix::ffi::OsStrExt;
+        let name = [b"ss-caf\xe9-", std::process::id().to_string().as_bytes()].concat();
+        let dir = std::env::temp_dir().join(std::ffi::OsStr::from_bytes(&name));
+        let db = HistoryDb::new();
+        db.set_path(dir.join(FILE_NAME));
+        let saved = db.with(|conn| apply(conn, "me", &change(true, vec![row(T0, "a", 0)], vec![])));
+        assert_eq!(saved, Ok(1));
+        let (_, ts, ..) = decode(&db.with(|conn| load(conn, "me")).unwrap());
+        assert_eq!(ts.len(), 1);
+        db.close();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// Erasing an account leaves none of its history in the database's files, the
     /// write-ahead log included, while the app keeps the database open.
     #[test]

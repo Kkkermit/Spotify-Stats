@@ -38,7 +38,7 @@ with no account and no network; the end-to-end tests use it.
 | Imports       | `fflate` (zip) in a Web Worker                                                          |
 | Icons, font   | `lucide-react`, Figtree (bundled via `@fontsource-variable`, no network fonts)          |
 | Charts        | Hand-built SVG and a WebGL shader (album-colour waves)                                  |
-| Desktop       | Tauri 2 (Rust 2021, MSRV 1.89), `rusqlite` (bundled SQLite), `tiny_http`                |
+| Desktop       | Tauri 2 (Rust 2021, MSRV 1.92), `rusqlite` (bundled SQLite), `tiny_http`                |
 | Tauri plugins | `opener`, `single-instance`, `window-state`                                             |
 | Tests         | Vitest + Testing Library (jsdom), Playwright + `@axe-core/playwright`, `cargo test`     |
 | CI/CD         | GitHub Actions: CI, desktop installers, tagged releases, CodeQL, PR labels (see Testing) |

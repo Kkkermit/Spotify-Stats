@@ -14,7 +14,7 @@ requests, [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **For the desktop app**, also:
 
-- [Rust](https://rustup.rs/) stable, **1.89 or newer** (`rustup update stable`).
+- [Rust](https://rustup.rs/) stable, **1.92 or newer** (`rustup update stable`).
 - Your system's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (that page is
   the source of truth if anything below has changed):
 

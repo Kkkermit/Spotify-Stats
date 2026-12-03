@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * The app's version lives in six places that must agree: package.json and package-lock.json (the
- * web build), src-tauri/tauri.conf.json (what installers and the About box show), and
+ * The app's version lives in six places that must agree: package.json and package-lock.json (twice;
+ * the web build), src-tauri/tauri.conf.json (what installers and the About box show), and
  * src-tauri/Cargo.toml and Cargo.lock (the Rust crate).
  *
  *   npm run version:set -- 1.2.0            set it everywhere

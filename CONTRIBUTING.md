@@ -38,7 +38,7 @@ every page works offline. To sign in with your own account, see
 
 Work on a branch named `feature/<short-name>` in kebab-case, whatever the change is
 (`feature/year-in-review`, `feature/fix-tray-tooltip`, `feature/docs-database`). CI runs on every
-push to `feature/**` and on every pull request.
+pull request and on `main`; you can also start it by hand from the Actions tab.
 
 ## Commits
 
@@ -86,12 +86,15 @@ release notes group changes by those labels; the maintainer may adjust them.
 **What CI checks.** Every pull request runs:
 
 - **CI:** typecheck, lint, unit tests, the build, the end-to-end tests at three screen sizes with
-  axe accessibility checks, and `cargo fmt`, `clippy` and `cargo test`.
-- **Desktop app** (when the app's code changes): the installers build on Windows, Linux and macOS.
-  Each run's installers can be downloaded from its page, handy for testing a pull request.
+  axe accessibility checks (split across parallel jobs), and `cargo fmt`, `clippy` and
+  `cargo test`. Changes only to docs skip the end-to-end tests, and changes outside `src-tauri/`
+  skip the Rust checks.
+- **Desktop app** (when a pull request changes `src-tauri/`, dependencies or the build): the
+  installers build on Windows, Linux and macOS, and can be downloaded from the run's page, handy
+  for testing.
 - **CodeQL:** security scanning of the TypeScript, the Rust and the workflows.
 
-All of them must pass before merging. If an end-to-end test fails, the run's `e2e-failures`
+All of them must pass before merging. If an end-to-end test fails, that job's `e2e-failures-<n>`
 artifact has screenshots of the failure. [Continuous integration](docs/DEVELOPMENT.md#continuous-integration)
 lists every workflow.
 

@@ -140,7 +140,7 @@ their own, and the app asks for it on first run.
 ## Trying the pipeline
 
 The Release workflow does a **dry run**, building and packaging everything without releasing,
-when a pull request or a push to a `feature/**` branch changes it or the version script. You can
+when a pull request changes it or the version script. You can
 also start one from **Actions → Release → Run workflow** on any branch. The run's `release`
 artifact holds exactly the files a release would have. Started from a tag instead of a branch,
 it releases that tag. Release on main only runs on `main`; all it does itself is read the version

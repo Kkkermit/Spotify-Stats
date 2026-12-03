@@ -73,7 +73,8 @@ test.describe("full-screen player", () => {
 		await expect(page.getByRole("dialog")).toBeHidden();
 	});
 
-	test("keeps keyboard focus inside and is accessible", async ({ page }) => {
+	// axe checks each of its views in a11y.spec.ts ("overlays").
+	test("keeps keyboard focus inside", async ({ page }) => {
 		await seedDemo(page);
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -84,9 +85,6 @@ test.describe("full-screen player", () => {
 			await page.keyboard.press("Tab");
 			expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
 		}
-		await settleAnimations(page);
-		const results = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(WCAG_TAGS).analyze();
-		expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
 	});
 
 	test("controls fade out after a few seconds and come back on movement", async ({ page }) => {

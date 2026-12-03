@@ -133,25 +133,18 @@ test.describe("Play with nothing to play on", () => {
 		await expectClean(ctx);
 	});
 
-	test("mashing Play five times starts Spotify once", async ({ page }) => {
+	test("mashing Play five times starts Spotify once, then moves playback and plays once", async ({ page }) => {
+		// Queued presses don't each start Spotify, nor replay a transfer and a play once it's online.
 		const ctx = await setup(page);
 		for (let i = 0; i < 5; i++) await playButton(page).click();
 		await expect(launchingStatus(page)).toBeVisible();
 		await expect(pauseButton(page)).toBeVisible({ timeout: 15_000 });
 		await page.waitForTimeout(1_500);
 		expect(ctx.desktop.launches.length).toBe(1);
+		expect({ transfers: ctx.connect.transfers().length, plays: ctx.connect.plays().filter((p) => p.status !== 404).length }).toEqual({ transfers: 1, plays: 1 });
 		await expect(pauseButton(page)).toBeVisible();
 		await expect(banner(page)).toHaveCount(0);
 		await expectClean(ctx);
-	});
-
-	test("mashing Play five times moves playback and plays once", async ({ page }) => {
-		// Queued presses don't each replay a transfer and a play once Spotify is online.
-		const ctx = await setup(page);
-		for (let i = 0; i < 5; i++) await playButton(page).click();
-		await expect(pauseButton(page)).toBeVisible({ timeout: 15_000 });
-		await page.waitForTimeout(1_500);
-		expect({ transfers: ctx.connect.transfers().length, plays: ctx.connect.plays().filter((p) => p.status !== 404).length }).toEqual({ transfers: 1, plays: 1 });
 	});
 
 	test("a slow launch command keeps the status up until Spotify is online", async ({ page }) => {
@@ -174,7 +167,8 @@ test.describe("Play with nothing to play on", () => {
 		expect(ctx.desktop.launches.length).toBe(1);
 		await ctx.desktop.emit("tray-action", "play-pause");
 		await expect(playButton(page)).toBeVisible();
-		expect(ctx.connect.requests.some((r) => r.method === "PUT" && r.path === "/me/player/pause" && r.status === "mock")).toBe(true);
+		// The button flips at once; the request follows.
+		await expect.poll(() => ctx.connect.requests.some((r) => r.method === "PUT" && r.path === "/me/player/pause" && r.status === "mock")).toBe(true);
 		// The tray tooltip follows the song.
 		await expect.poll(async () => (await ctx.desktop.calls()).filter((c) => c.cmd === "set_tray_tooltip").map((c) => (c.args as { text: string }).text)).toContain("Track 1 · Artist 1");
 		await expectClean(ctx);

@@ -212,7 +212,8 @@ test("the demo keeps working when the device goes offline", async ({ page }) => 
 	expect(errors).toEqual([]);
 });
 
-test("a page that couldn't load while offline loads by itself when the connection is back", async ({ page }) => {
+test("a page that couldn't load while offline says so, and loads by itself when the connection is back", async ({ page }) => {
+	const errors = trackErrors(page);
 	await mockSpotify(page);
 	let offline = false;
 	await page.route("https://api.spotify.com/**", (route) => (offline ? route.abort("internetdisconnected") : route.fallback()));
@@ -228,6 +229,7 @@ test("a page that couldn't load while offline loads by itself when the connectio
 	await page.context().setOffline(false);
 	await expect(page.getByRole("heading", { level: 1, name: "Playlist 2" })).toBeVisible();
 	await expect(page.getByRole("alert").filter({ hasText: "You're offline" })).toHaveCount(0);
+	expect(errors).toEqual([]);
 });
 
 test("pressing F quickly never leaves the window full screen with the player closed", async ({ page, isMobile }) => {
@@ -311,6 +313,8 @@ test("a seek set without a pointer or keys (as a screen reader does) is sent, an
 });
 
 test("a token refresh lost on a dropped connection doesn't freeze the app", async ({ page }) => {
+	// A fake clock (time still flows) skips the 20 s the app gives a token request to answer.
+	await page.clock.install();
 	await mockSpotify(page, { expired: true });
 	let refreshes = 0;
 	await page.route("https://accounts.spotify.com/api/token", async (route) => {
@@ -319,7 +323,9 @@ test("a token refresh lost on a dropped connection doesn't freeze the app", asyn
 		await route.fallback();
 	});
 	await page.goto("/");
-	await expect(page.getByRole("table", { name: "Top tracks this month" })).toBeVisible({ timeout: 35_000 });
+	await expect.poll(() => refreshes).toBe(1);
+	await page.clock.fastForward(20_000);
+	await expect(page.getByRole("table", { name: "Top tracks this month" })).toBeVisible({ timeout: 15_000 });
 	expect(refreshes).toBe(2);
 });
 

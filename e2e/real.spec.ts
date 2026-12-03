@@ -75,30 +75,11 @@ test.describe("signed in", () => {
 		expect(errors).toEqual([]);
 	});
 
-	test("server errors show a retryable error state", async ({ page }) => {
-		const errors = trackErrors(page);
-		await mockSpotify(page, { fail: { "/me/top/tracks": 500 } });
-		await page.goto("/top/tracks");
-		const alert = page.getByRole("alert").filter({ hasText: /spotify had a problem/i });
-		await expect(alert).toBeVisible({ timeout: 20_000 });
-		await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
-		await noSeriousA11y(page, "error state");
-		expect(errors).toEqual([]);
-	});
-
 	test("rate limiting is retried transparently", async ({ page }) => {
 		const log = await mockSpotify(page, { rateLimit: { "/me/top/artists": 2 } });
 		await page.goto("/top/artists");
 		await expect(page.locator("#main").getByRole("link", { name: "Artist 1", exact: true })).toBeVisible({ timeout: 15_000 });
 		expect(log.requests.filter((r) => r.path.startsWith("/me/top/artists")).length).toBeGreaterThanOrEqual(3);
-	});
-
-	test("offline shows an offline message, not a crash", async ({ page }) => {
-		const errors = trackErrors(page);
-		await mockSpotify(page, { offline: true });
-		await page.goto("/top/tracks");
-		await expect(page.getByText(/you're offline/i).first()).toBeVisible({ timeout: 20_000 });
-		expect(errors).toEqual([]);
 	});
 
 	test("an expired token is refreshed before use", async ({ page }) => {

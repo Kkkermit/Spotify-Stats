@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSpotify } from "./mock-spotify";
-import { enterDemo, noSeriousA11y } from "./helpers";
+import { enterDemo, noSeriousA11y, trackErrors } from "./helpers";
 
 /** Right-click menu and the developer log (errors, network, events, system). */
 
@@ -75,11 +75,14 @@ test("the developer log shows every API call with endpoint, status and data, and
 	await expect(devlog(page)).toBeVisible();
 });
 
-test("a failed request is one click from its details [all sizes]", async ({ page }) => {
+test("a server error is a retryable error state, one click from its details [all sizes]", async ({ page }) => {
+	const errors = trackErrors(page);
 	await mockSpotify(page, { fail: { "/me/top/tracks": 500 } });
 	await page.goto("/top/tracks");
 	const alert = page.getByRole("alert").filter({ hasText: /spotify had a problem/i });
 	await expect(alert).toBeVisible({ timeout: 20_000 });
+	await expect(alert.getByRole("button", { name: "Try again" })).toBeVisible();
+	await noSeriousA11y(page, "error state");
 	await alert.getByRole("button", { name: "Details" }).click();
 	await expect(devlog(page)).toBeVisible();
 	await expect(devlog(page).getByRole("radio", { name: /^Errors/ })).toHaveAttribute("aria-checked", "true");
@@ -87,6 +90,7 @@ test("a failed request is one click from its details [all sizes]", async ({ page
 	await expect(devlog(page).getByRole("list", { name: "Log entries" }).getByText(/\/v1\/me\/top\/tracks.* → 500/).first()).toBeVisible();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 	expect(overflow).toBeLessThanOrEqual(1);
+	expect(errors).toEqual([]);
 });
 
 test("All time on Top charts adds up the whole history, and songs open their stats", async ({ page }) => {

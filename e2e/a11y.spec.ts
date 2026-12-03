@@ -36,18 +36,20 @@ async function contrastOf(page: Page, a: string, b: string): Promise<number> {
 }
 
 test.describe("every theme, see-through or not, with any accent", () => {
+	// The accents the token engine has to work hardest for: Mono (near white, with a rule of its
+	// own), pure yellow and black. See-through is checked at 90 %, the most see-through the
+	// surfaces get; levels between that and opaque fall between the two.
 	const looks: { name: string; settings: Record<string, unknown> }[] = [
 		{ name: "opaque", settings: {} },
-		{ name: "60 % see-through, Blue", settings: { transparency: true, transparencyLevel: 60, accent: "blue" } },
 		{ name: "90 % see-through, Mono", settings: { transparency: true, transparencyLevel: 90, accent: "white" } },
 		{ name: "custom yellow", settings: { accent: "custom", accentColor: "#ffff00" } },
 		{ name: "custom black", settings: { accent: "custom", accentColor: "#000000" } },
 	];
+	// One test per theme and look, so they run side by side.
 	for (const theme of THEMES) {
-		test(`${theme}: pages, menus and dialogs pass axe`, async ({ page }) => {
-			test.setTimeout(120_000);
-			const errors = trackErrors(page);
-			for (const look of looks) {
+		for (const look of looks) {
+			test(`${theme}, ${look.name}: pages pass axe and the focus ring stands out`, async ({ page }) => {
+				const errors = trackErrors(page);
 				await page.addInitScript(
 					([t, s]) => {
 						localStorage.setItem("ss.demo", "true");
@@ -92,9 +94,9 @@ test.describe("every theme, see-through or not, with any accent", () => {
 					expect(await contrastOf(page, ring, bg), `${theme} ${look.name} focus ring on ${bg}`).toBeGreaterThanOrEqual(
 						3,
 					);
-			}
-			expect(errors).toEqual([]);
-		});
+				expect(errors).toEqual([]);
+			});
+		}
 	}
 });
 

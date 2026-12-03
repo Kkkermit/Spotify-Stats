@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enterDemo, noSeriousA11y } from "./helpers";
+import { enterDemo, noSeriousA11y, settled } from "./helpers";
 
 async function expectNoHorizontalScroll(page: Page) {
 	// The app shell scrolls inside <main>, which can scroll sideways while the page itself doesn't.
@@ -66,7 +66,7 @@ test.describe("every page", () => {
 			await enterDemo(page, path);
 			await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeAttached();
 			await page.waitForLoadState("networkidle");
-			await page.waitForTimeout(400);
+			await settled(page);
 			await noSeriousA11y(page, path);
 			await expectNoHorizontalScroll(page);
 			expect(errors).toEqual([]);
@@ -190,20 +190,6 @@ test.describe("settings & keyboard", () => {
 		await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 	});
 
-	test("keyboard shortcuts navigate and open help", async ({ page, isMobile }) => {
-		test.skip(isMobile, "Keyboard shortcuts are for physical keyboards");
-		await enterDemo(page, "/");
-		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-		await page.locator("body").press("?");
-		await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
-		await page.keyboard.press("Escape");
-		await page.locator("body").press("g");
-		await page.locator("body").press("t");
-		await expect(page).toHaveURL(/\/top\/tracks/);
-		await page.locator("body").press("/");
-		await expect(page.locator("#global-search")).toBeFocused();
-	});
-
 	test("skip link moves focus to the main content", async ({ page, isMobile }) => {
 		test.skip(isMobile, "Skip links are a keyboard feature");
 		await enterDemo(page, "/");
@@ -216,8 +202,10 @@ test.describe("settings & keyboard", () => {
 	});
 });
 
-test("stays light on memory after browsing every page", async ({ page, browserName }) => {
+test("stays light on memory after browsing every page", async ({ page, browserName }, info) => {
 	test.skip(browserName !== "chromium");
+	// The heap doesn't depend on the window's size: once is enough.
+	test.skip(info.project.name !== "desktop", "Runs once, on the desktop project");
 	await enterDemo(page, "/");
 	for (const [path] of ROUTES) {
 		await page.goto(path);

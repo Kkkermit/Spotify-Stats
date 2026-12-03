@@ -1,14 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fakeDesktop, type FakeDesktop } from "./fake-desktop";
 import { noSeriousA11y, seedDemo, trackErrors } from "./helpers";
-import {
-	backgroundFrames,
-	clearBackgroundFrames,
-	contrastBehind,
-	paintedAlpha,
-	recordBackground,
-	type BackgroundFrame,
-} from "./pixels";
+import { backgroundFrames, clearBackgroundFrames, paintedAlpha, recordBackground, type BackgroundFrame } from "./pixels";
 
 /**
  * The page's background in every window state: in a window, maximised, full screen (F11), the
@@ -206,11 +199,9 @@ test("a full-screen window that can't be see-through shows the album background 
 		await expect(backdrop.locator("[data-renderer]")).toBeVisible();
 		await expect(backdrop).toHaveCSS("opacity", "1");
 		await expectGlass(page, null, "full screen, solid");
-		await page.waitForTimeout(600);
-		const date = page.locator("#main").getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /);
-		expect(await contrastBehind(page, date)).toBeGreaterThanOrEqual(4.5);
 		// axe can't see the waves (a canvas that ignores the pointer) and would assume white behind
-		// the text; the contrast over the real pixels is measured above. Give it the theme's canvas.
+		// the text. backgrounds.spec.ts measures the text over the waves' real pixels, drawn the same
+		// way in a window ("Always"); give axe the theme's canvas.
 		const canvas = await page.addStyleTag({ content: "html { background-color: Canvas !important; }" });
 		await noSeriousA11y(page, "full screen over the album background");
 		await canvas.evaluate((el) => (el as HTMLStyleElement).remove());

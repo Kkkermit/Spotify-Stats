@@ -8,7 +8,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { appStorage, followOtherTabs } from "../lib/storage";
 import { useAuth } from "../spotify/auth";
 import { randomString } from "../spotify/pkce";
-import { useMe } from "../spotify/queries";
+import { useAccountId } from "../spotify/queries";
 import type { Playlist } from "../spotify/types";
 
 export const MAX_PINS = 4;
@@ -177,9 +177,9 @@ followOtherTabs(useShelfStore);
 /** Which account's shelf to use: the demo's, the signed-in user's, or none yet. */
 function useShelfAccount(): string | null {
 	const status = useAuth((s) => s.status);
-	const { data: me } = useMe();
+	const account = useAccountId();
 	if (status === "demo") return "demo";
-	return status === "signed-in" && me?.id ? `user:${me.id}` : null;
+	return status === "signed-in" && account ? `user:${account}` : null;
 }
 
 /** The current account's shelf, and its actions bound to that account (no-ops until there is one). */

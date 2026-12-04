@@ -104,6 +104,26 @@ test.describe("restarts and updates on the desktop", () => {
 		);
 	});
 
+	test("starting before the network is up opens the history kept on this device", async ({ page }) => {
+		const desktop = await fakeDesktop(page);
+		await mockSpotify(page);
+		await page.goto("/");
+		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible();
+		// Spotify said who is signed in: the sign-in remembers it.
+		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes('"account":"me"')));
+
+		// The PC has just started: Spotify can't be reached yet.
+		await page.route("https://api.spotify.com/**", (route) => route.abort("internetdisconnected"));
+		await page.goto("/streams");
+
+		await expect
+			.poll(async () => (await desktop.calls()).filter((c) => c.cmd === "history_load").at(-1)?.args)
+			.toEqual({ owner: "me" });
+		// The history opened (an empty one, in the fake): no "can't reach Spotify" in its place.
+		await expect(page.getByText("No listening history yet")).toBeVisible();
+		await expect(page.getByRole("button", { name: /try again/i })).toHaveCount(0);
+	});
+
 	test("playlist folders come back too", async ({ page }) => {
 		const desktop = await fakeDesktop(page);
 		await mockSpotify(page);

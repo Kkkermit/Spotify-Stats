@@ -1,6 +1,6 @@
 import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useAuth } from "./auth";
+import { currentSession, rememberAccount, useAuth } from "./auth";
 import { SpotifyError } from "./client";
 import * as api from "./endpoints";
 import type { TimeRange } from "./types";
@@ -43,9 +43,27 @@ function useSession(): { scope: Scope; enabled: boolean } {
 	return { scope, enabled: scope !== "anon" };
 }
 
+async function getMe() {
+	const session = currentSession();
+	const me = await api.getMe();
+	rememberAccount(me.id, session);
+	return me;
+}
+
 export function useMe() {
 	const { scope, enabled } = useSession();
-	return useQuery({ queryKey: [scope, "me"], queryFn: api.getMe, enabled, staleTime: 30 * 60_000 });
+	return useQuery({ queryKey: [scope, "me"], queryFn: getMe, enabled, staleTime: 30 * 60_000 });
+}
+
+/**
+ * The signed-in account's Spotify id: Spotify's answer, or until it comes (or when Spotify can't be
+ * reached) the one this sign-in had last time. What's kept on this device per account (history,
+ * folders) opens with it, without waiting for the network.
+ */
+export function useAccountId(): string | undefined {
+	const { data: me } = useMe();
+	const remembered = useAuth((s) => (s.status === "signed-in" ? s.tokens?.account : undefined));
+	return me?.id ?? remembered;
 }
 
 export function useTopTracks(range: TimeRange) {

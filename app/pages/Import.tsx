@@ -18,14 +18,15 @@ import { formatDate, formatListening, formatNumber, formatRelative, pluralize } 
 import { toast } from "../lib/notify";
 import { openExternal } from "../lib/platform";
 import { useAuth } from "../spotify/auth";
-import { useMe } from "../spotify/queries";
+import { useAccountId, useMe } from "../spotify/queries";
 
 export default function Import() {
 	const dataset = useHistory((s) => s.dataset);
 	const clear = useHistory((s) => s.clear);
 	const status = useAuth((s) => s.status);
 	const me = useMe();
-	const owner = status === "demo" ? "demo" : me.data?.id;
+	const account = useAccountId();
+	const owner = status === "demo" ? "demo" : account;
 	const [dragging, setDragging] = useState(false);
 	const [progress, setProgress] = useState<ImportProgress | null>(null);
 	const [busy, setBusy] = useState(false);

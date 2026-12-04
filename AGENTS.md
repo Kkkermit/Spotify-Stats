@@ -306,7 +306,10 @@ DST-safe. `history.ts` (lifetime totals, streaks, heatmaps, sessions, discovery,
 
 The pages that show the history (Streams, All time, Insights, Import) ask `useHistoryPhase()`
 (`components/history/`) whether it is open yet: it is kept per account, so it opens once Spotify
-has said who is signed in, and when that request fails they show the error with a retry rather
+has said who is signed in, or at once with the account this sign-in had last time
+(`useAccountId()` in `spotify/queries.ts`: `/me` answered in the current session is saved with the
+tokens as `account`), so a PC that starts before its network does still opens its history and
+folders. When neither is known and that request fails, they show the error with a retry rather
 than loading for ever. Until it has opened nothing claims there is no history (no "import your
 history" yet). While it loads they show `HistorySkeleton`: the stat tiles and first chart they
 open with.

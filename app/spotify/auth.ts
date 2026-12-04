@@ -69,6 +69,12 @@ interface Tokens {
 	 * Older sign-ins have none and refresh with the saved ID.
 	 */
 	clientId?: string;
+	/**
+	 * The Spotify account these tokens belong to, once Spotify has said (`/me`), so its history and
+	 * folders, kept on this device, open before Spotify answers: on a PC that has only just started,
+	 * the network may not be up yet.
+	 */
+	account?: string;
 }
 
 interface PendingLogin {
@@ -120,8 +126,11 @@ function storedTokens(): Tokens | null {
 		scope: typeof tokens.scope === "string" ? tokens.scope : "",
 		...(typeof tokens.login === "string" && tokens.login ? { login: tokens.login } : {}),
 		...(typeof tokens.clientId === "string" && isValidClientId(tokens.clientId) ? { clientId: tokens.clientId.trim() } : {}),
+		...(validAccount(tokens.account) ? { account: tokens.account } : {}),
 	};
 }
+
+const validAccount = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 128;
 
 /** The session in storage, which every tab of the app shares. */
 function storedSession(): Pick<AuthStore, "status" | "tokens"> {
@@ -362,6 +371,7 @@ async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 		scope: typeof data.scope === "string" ? data.scope : tokens.scope,
 		...(tokens.login ? { login: tokens.login } : {}),
 		...(tokens.clientId ? { clientId: tokens.clientId } : {}),
+		...(tokens.account ? { account: tokens.account } : {}),
 	};
 	saveTokens(next);
 	return next.accessToken;
@@ -387,6 +397,16 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 		refreshing = { epoch, promise };
 	}
 	return refreshing.promise;
+}
+
+/**
+ * Note which Spotify account the current sign-in is, from `/me` answered in `session` (an answer
+ * from an earlier session, another account's perhaps, is dropped).
+ */
+export function rememberAccount(id: string, session: number): void {
+	const { status, tokens } = useAuth.getState();
+	if (session !== sessionEpoch || status !== "signed-in" || !tokens || tokens.account === id || !validAccount(id)) return;
+	saveTokens({ ...tokens, account: id });
 }
 
 export function signOut(message: string | null = null): void {

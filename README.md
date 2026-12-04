@@ -117,7 +117,8 @@ Good to know:
   checksum. Compare it with `sha256sum <file>` on Linux, `shasum -a 256 <file>` on macOS or
   `Get-FileHash <file>` in Windows PowerShell.
 - **Updating:** Statsify doesn't update itself yet. Install the new version over the old one; your
-  history, settings and sign-in are kept.
+  history, settings and sign-in are kept. On Windows, if the old version's uninstaller asks, leave
+  **Delete the application data** unticked: ticked, it erases your history and settings too.
 - **Uninstalling:** remove Statsify like any other app. Your history and settings stay on your
   computer unless you delete them: the uninstaller of the Windows `-setup.exe` offers to ("Delete
   the application data"); elsewhere, delete the data folder yourself
@@ -203,8 +204,9 @@ From then on, Statsify adds new plays itself while it's open or in the tray. See
   **Settings → Lyrics**.
 - **Where it's kept:** in the desktop app, your listening history is one SQLite file in the app's
   data folder ([location on each system](docs/DATABASE.md#where-it-is)), and your settings and
-  sign-in are in the app's own storage on your computer. In a browser, everything stays in that
-  site's browser storage.
+  sign-in are in the app's own storage on your computer, with a copy in `app-state.json` beside
+  the database. That copy puts them back if Windows shuts down or updates Statsify before the app's
+  storage was saved. In a browser, everything stays in that site's browser storage.
 - **Backing up:** close the app and copy the database file
   ([how](docs/DATABASE.md#backups-and-moving-pcs)), or export your history as CSV from
   **Import history → Export as CSV** (or one period from **Streams → Export CSV**).

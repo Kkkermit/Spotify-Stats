@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
-import { completeLogin, currentSession, enterDemo, getAccessToken, signOut, useAuth } from "./auth";
+import { completeLogin, currentSession, enterDemo, followStoredSession, getAccessToken, signOut, useAuth } from "./auth";
 import { buildPath, collectPages, REQUEST_TIMEOUT_MS, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
@@ -167,6 +167,28 @@ describe("auth", () => {
 		await expect(getAccessToken()).rejects.toMatchObject({ code: "expired" });
 		expect(useAuth.getState().status).toBe("signed-out");
 		expect(useAuth.getState().error).toMatch(/expired/);
+	});
+
+	it.each([
+		["no network yet (the PC has just started or woken)", () => Promise.reject(new TypeError("Failed to fetch"))],
+		["Spotify's accounts service failing", () => Promise.resolve(json({ error: "server_error" }, { status: 503 }))],
+	])("stays signed in when a refresh fails for %s", async (_, answer) => {
+		signIn(-60_000);
+		localStorage.setItem("ss.auth", JSON.stringify(useAuth.getState().tokens));
+		vi.stubGlobal("fetch", vi.fn(answer));
+		await expect(getAccessToken()).rejects.toThrow();
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", error: null, tokens: { refreshToken: "refresh-1" } });
+		expect(localStorage.getItem("ss.auth")).toContain("refresh-1");
+	});
+
+	it("takes a sign-in put back on desktop start-up, and a sign-out, without blaming another tab", () => {
+		signOut();
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "a", refreshToken: "r2", expiresAt: Date.now() + 3_600_000, scope: "", login: "L1" }));
+		followStoredSession(false);
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", error: null, tokens: { refreshToken: "r2" } });
+		localStorage.removeItem("ss.auth");
+		followStoredSession(false);
+		expect(useAuth.getState()).toMatchObject({ status: "signed-out", error: null, tokens: null });
 	});
 });
 

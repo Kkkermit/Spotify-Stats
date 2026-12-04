@@ -51,11 +51,17 @@ function summarizeArgs(cmd: string, args?: Record<string, unknown>): unknown {
 		const change = args.change as { replace?: boolean; insert?: unknown[]; delete?: unknown[]; meta?: { extras?: unknown } } | undefined;
 		return { owner: "(your account)", replace: change?.replace, insert: `${change?.insert?.length ?? 0} plays`, delete: `${change?.delete?.length ?? 0} plays`, podcastLog: change?.meta?.extras ? "included" : "unchanged" };
 	}
+	// The saved state holds the sign-in's tokens: only which keys changed is logged.
+	if (cmd === "state_save") {
+		const changes = args.changes && typeof args.changes === "object" ? Object.entries(args.changes) : [];
+		return { saved: changes.filter(([, v]) => v !== null).map(([k]) => k), removed: changes.filter(([, v]) => v === null).map(([k]) => k) };
+	}
 	if ("owner" in args) return { ...args, owner: "(your account)" };
 	return args;
 }
 
-function summarizeResult(result: unknown): unknown {
+function summarizeResult(cmd: string, result: unknown): unknown {
+	if (cmd === "state_load" && result && typeof result === "object") return { keys: Object.keys(result) };
 	if (result instanceof ArrayBuffer) return `[binary, ${result.byteLength} bytes]`;
 	if (ArrayBuffer.isView(result)) return `[binary, ${result.byteLength} bytes]`;
 	if (Array.isArray(result) && result.length > 20) return `[${result.length} items]`;
@@ -67,7 +73,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 	const started = performance.now();
 	try {
 		const result = await core.invoke<T>(cmd, args);
-		log({ kind: "ipc", source: "desktop", message: `${cmd} → ok`, method: cmd, status: "ok", ok: true, ms: Math.round(performance.now() - started), data: { args: summarizeArgs(cmd, args), result: summarizeResult(result) } });
+		log({ kind: "ipc", source: "desktop", message: `${cmd} → ok`, method: cmd, status: "ok", ok: true, ms: Math.round(performance.now() - started), data: { args: summarizeArgs(cmd, args), result: summarizeResult(cmd, result) } });
 		return result;
 	} catch (err) {
 		log({ kind: "ipc", source: "desktop", message: `${cmd} → ${typeof err === "string" ? err : "error"}`, method: cmd, status: "error", ok: false, ms: Math.round(performance.now() - started), data: { args: summarizeArgs(cmd, args), error: err } });

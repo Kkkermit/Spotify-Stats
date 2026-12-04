@@ -15,6 +15,7 @@ import type { Range } from "../../analytics/history";
 import type { Dataset } from "../../history/dataset";
 import { cn } from "../../lib/cn";
 import { formatDate, formatListening, formatNumber, formatPeriod, formatRelative, pluralize } from "../../lib/format";
+import { appStorage, followOtherTabs } from "../../lib/storage";
 import { InstantPlaylist } from "../library/InstantPlaylist";
 import { Button } from "../ui/Button";
 import { Segmented, Select } from "../ui/Controls";
@@ -36,7 +37,7 @@ interface RankPrefs {
 const useRankPrefs = create<RankPrefs>()(
 	persist((set) => ({ kind: "track", sort: "streams", set: (p) => set(p) }), {
 		name: "ss.streams-rankings",
-		storage: createJSONStorage(() => localStorage),
+		storage: createJSONStorage(() => appStorage),
 		partialize: ({ kind, sort }) => ({ kind, sort }),
 		merge: (persisted, current) => {
 			const p = (persisted ?? {}) as Partial<RankPrefs>;
@@ -48,6 +49,7 @@ const useRankPrefs = create<RankPrefs>()(
 		},
 	}),
 );
+followOtherTabs(useRankPrefs);
 
 function dateCell(t: number, now: number): string {
 	return now - t < 7 * 86_400_000

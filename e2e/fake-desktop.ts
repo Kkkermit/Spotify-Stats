@@ -4,7 +4,7 @@
  *
  * - `fakeDesktop(page)` defines `window.__TAURI_INTERNALS__` before the app loads, so
  *   `IS_DESKTOP` is true, and answers every command the app sends over the IPC bridge (history
- *   storage, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
+ *   storage, the saved-state file, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
  *   `window_set_material`...). Every command is recorded; unknown ones are rejected and listed in
  *   `unknown`. The window's maximised, minimised and full-screen state can be set (`setWindow`);
  *   window events (`tauri://focus`, `tauri://resize`...) are sent with `emit`. It plays the
@@ -28,6 +28,12 @@ export interface FakeDesktopOptions {
 	 * built for; the web build the tests serve has none, so the app goes by the user agent (`desktopOs`).
 	 */
 	os?: "windows" | "macos";
+	/**
+	 * What the app's saved-state file (`app-state.json`, `state_load` / `state_save`) holds at
+	 * first. It is kept in the test, outside the page, so it outlasts reloads and a cleared
+	 * localStorage, like the real file outlasts the WebView's storage.
+	 */
+	savedState?: Record<string, string | null>;
 }
 
 interface TauriCall {
@@ -57,6 +63,8 @@ export interface FakeDesktop {
 	setWindow: (state: { maximized?: boolean; minimized?: boolean; fullscreen?: boolean }) => Promise<void>;
 	/** Every `window_set_material` request, in order: "acrylic", or "reassert acrylic". */
 	materials: () => Promise<string[]>;
+	/** The saved-state file as it is now (`null` for a removed key). */
+	savedState: Map<string, string | null>;
 }
 
 /** The error message the Rust command returns when spawning Spotify fails. */
@@ -71,12 +79,19 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 	await page.exposeFunction("__fakeDesktopLaunched", (behaviour: LaunchBehaviour) => {
 		launches.push({ at: Date.now(), behaviour });
 	});
+	const savedState = new Map(Object.entries(options.savedState ?? {}));
+	await page.exposeFunction("__fakeStateLoad", () => Object.fromEntries(savedState));
+	await page.exposeFunction("__fakeStateSave", (changes: Record<string, string | null>) => {
+		for (const [key, value] of Object.entries(changes)) savedState.set(key, value);
+	});
 	await page.addInitScript(
 		({ launch, launchDelayMs, launchError, os, macUserAgent }) => {
 			type Callback = (data: unknown) => unknown;
 			if (os === "macos") Object.defineProperty(navigator, "userAgent", { get: () => macUserAgent, configurable: true });
 			const w = window as unknown as Record<string, unknown> & {
 				__fakeDesktopLaunched?: (b: string) => Promise<void>;
+				__fakeStateLoad?: () => Promise<Record<string, string | null>>;
+				__fakeStateSave?: (changes: unknown) => Promise<void>;
 			};
 			const calls: { cmd: string; args: unknown }[] = [];
 			const unknown: string[] = [];
@@ -101,7 +116,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			const record = (cmd: string, args: unknown) => {
 				// History writes can carry 50k rows; keep only their name.
 				let copy: unknown = null;
-				if (!cmd.startsWith("history_")) {
+				if (cmd !== "history_apply") {
 					try {
 						copy = JSON.parse(JSON.stringify(args ?? null));
 					} catch {
@@ -152,6 +167,11 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 							plays: 0,
 							songs: 0,
 						};
+					case "state_load":
+						return w.__fakeStateLoad?.() ?? {};
+					case "state_save":
+						await w.__fakeStateSave?.(args.changes);
+						return null;
 					case "app_info":
 						return os === "macos" ? { version: "1.0.0", os: "macos", arch: "aarch64" } : { version: "1.0.0", os: "windows", arch: "x86_64" };
 					case "set_tray_tooltip":
@@ -230,6 +250,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 		emit: (event, payload) =>
 			page.evaluate(([e, p]) => (window as unknown as { __tauriEmit: (e: string, p: unknown) => number }).__tauriEmit(e as string, p), [event, payload] as const),
 		setWindow: (state) => page.evaluate((s) => (window as unknown as { __fakeSetWindow: (s: unknown) => void }).__fakeSetWindow(s), state),
+		savedState,
 		materials: async () =>
 			(await page.evaluate(() => (window as unknown as { __tauriCalls: TauriCall[] }).__tauriCalls.slice()))
 				.filter((c) => c.cmd === "window_set_material")

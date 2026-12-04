@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { followOtherTabs } from "../lib/storage";
+import { appStorage, followOtherTabs } from "../lib/storage";
 import { usePlayer } from "../player/store";
 import { LYRICS_OFFSET_LIMIT_MS } from "../settings/store";
 import type { Track } from "../spotify/types";
@@ -43,7 +43,7 @@ export const useLyricsOffsets = create<Store>()(
 		{
 			name: "ss.lyrics-offsets",
 			version: 1,
-			storage: createJSONStorage(() => localStorage),
+			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byTrack: s.byTrack }),
 			// Storage can hold anything: keep well-formed, non-zero entries only.
 			merge: (persisted, current) => {

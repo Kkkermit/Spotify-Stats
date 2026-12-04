@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { followOtherTabs } from "../lib/storage";
+import { appStorage, followOtherTabs } from "../lib/storage";
 import type { DesktopEffect } from "../lib/platform";
 import type { TimeRange } from "../spotify/types";
 import { ACCENT_IDS, DEFAULT_ACCENT_COLOR, normalizeHex, type AccentId } from "./accent";
@@ -158,7 +158,7 @@ export const useSettings = create<SettingsStore>()(
 			version: 2,
 			// Not yet valid settings: merge() checks every field.
 			migrate: (persisted, version) => migrateSettings(persisted, version) as unknown as SettingsStore,
-			storage: createJSONStorage(() => localStorage),
+			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => {
 				const { set: _set, reset: _reset, ...rest } = s;
 				return rest;

@@ -2,8 +2,11 @@ import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installDevlog } from "./lib/devlog";
+import { restoreKeptState } from "./lib/keptState";
+import { rehydrateStores } from "./lib/storage";
 import { AppErrorBoundary } from "./pages/ErrorPage";
 import { Framed } from "./pages/Framed";
+import { followStoredSession } from "./spotify/auth";
 import "./styles/index.css";
 
 /** Inside another page's frame (any origin)? Some sandboxed frames refuse even to compare. */
@@ -25,6 +28,16 @@ if (framed()) {
 } else {
 	// First, so the developer log sees everything from startup on.
 	installDevlog();
+	void start();
+}
+
+async function start() {
+	// Desktop: put back the settings and sign-in the WebView's storage lost (Windows ends the app
+	// abruptly when it shuts down or updates), before the first render reads them.
+	if ((await restoreKeptState()).length > 0) {
+		await rehydrateStores();
+		followStoredSession(false);
+	}
 	root.render(
 		<StrictMode>
 			<AppErrorBoundary>

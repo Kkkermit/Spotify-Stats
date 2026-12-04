@@ -30,8 +30,12 @@ export interface Scenario {
 	premium?: boolean;
 	/** Spotify Connect devices (default: one active "Test PC"). */
 	devices?: { id: string; name: string; type: string; is_active: boolean }[];
-	/** "revoked": refreshing the access token fails with invalid_grant. */
-	refresh?: "ok" | "revoked";
+	/**
+	 * "revoked": refreshing the access token fails with invalid_grant. "rotating": each refresh
+	 * replaces the refresh token and one already used is refused (invalid_grant), as Spotify does
+	 * for PKCE sign-ins.
+	 */
+	refresh?: "ok" | "revoked" | "rotating";
 	/** Stored access token is already expired at start. */
 	expired?: boolean;
 	/** Extra latency for API responses (ms). */
@@ -246,6 +250,7 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 	};
 	const remaining429 = new Map(Object.entries(s.rateLimit ?? {}));
 	let tokenCounter = 1;
+	const spentRefreshTokens = new Set<string>();
 	const player = { playing: false, progress: 30_000, at: Date.now(), index: 0, shuffle: false, repeat: "off", volume: 50, device: "d1", uris: cat.playlists[0]?.trackIds.map((i) => cat.tracks[i].uri) ?? [] };
 	const position = () => (s.clocked && player.playing ? player.progress + (Date.now() - player.at) : player.progress);
 	const setPosition = (ms: number) => {
@@ -306,6 +311,11 @@ export async function mockSpotify(page: Page, scenario: Scenario = {}): Promise<
 		const body = new URLSearchParams(route.request().postData() ?? "");
 		log.tokenRequests.push(body);
 		if (s.refresh === "revoked" && body.get("grant_type") === "refresh_token") return json(route, { error: "invalid_grant", error_description: "Refresh token revoked" }, 400);
+		if (s.refresh === "rotating" && body.get("grant_type") === "refresh_token") {
+			const used = body.get("refresh_token") ?? "";
+			if (spentRefreshTokens.has(used)) return json(route, { error: "invalid_grant", error_description: "Invalid refresh token" }, 400);
+			spentRefreshTokens.add(used);
+		}
 		tokenCounter += 1;
 		return json(route, { access_token: `access-${tokenCounter}`, token_type: "Bearer", expires_in: 3600, refresh_token: `refresh-${tokenCounter}`, scope: "user-top-read" });
 	});

@@ -78,3 +78,25 @@ describe("window theme", () => {
 		}
 	});
 });
+
+describe("developer log", () => {
+	afterEach(() => {
+		invoke.mockReset();
+	});
+
+	it("records which settings were saved and read back, never their values (the sign-in's tokens)", async () => {
+		const { clearDevlog, getDevlog } = await import("./devlog");
+		const { invokeDesktop } = await import("./platform");
+		clearDevlog();
+		const auth = JSON.stringify({ accessToken: "secret-access", refreshToken: "secret-refresh" });
+		invoke.mockResolvedValueOnce(null).mockResolvedValueOnce({ "ss.auth": auth, "ss.demo": null });
+		await invokeDesktop("state_save", { changes: { "ss.auth": auth, "ss.demo": null } });
+		await invokeDesktop("state_load");
+		const logged = JSON.stringify(getDevlog());
+		expect(logged).not.toContain("secret");
+		expect(getDevlog().map((e) => e.data)).toEqual([
+			{ args: { saved: ["ss.auth"], removed: ["ss.demo"] }, result: null },
+			{ args: undefined, result: { keys: ["ss.auth", "ss.demo"] } },
+		]);
+	});
+});

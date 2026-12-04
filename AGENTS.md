@@ -104,7 +104,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
 | `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
-| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers, formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
+| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers (`storage`: `appStorage`, `writeJSON`) and the desktop copy of what they hold (`keptState`), formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
 | `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar (its Mac form too), the Mac close button (`useMacWindowClose`), mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
@@ -119,6 +119,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `src/lib.rs`                | `run()`: plugins (window state without decorations), tray and history-path set-up, the Dock's reopen on macOS; `with_commands` (every command and its state); `app_info`, `open_devtools` |
 | `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
+| `src/app_state.rs`          | A copy of the UI's saved state (`state_load/save`): `app-state.json` beside the database, written atomically, restored when the WebView's storage lost it |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
 | `src/tray.rs`               | Tray icon and menu (`set_tray_tooltip`); forwards playback actions to the UI as `tray-action` events                             |
 | `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
@@ -129,7 +130,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
 | `tauri.macos.conf.json`     | macOS: the same main window with the system's frame (traffic lights over the title bar); merged over `tauri.conf.json` on a Mac  |
 | `windows/installer-hooks.nsh` | NSIS hooks (`bundle > windows > nsis > installerHooks`): after installing, and after the finish page makes the desktop shortcut, tell Windows to redraw icons (an updated exe otherwise leaves a blank shortcut icon) |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, the saved state across restarts, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
@@ -219,8 +220,10 @@ on the first F instead, the window would turn solid for full screen before the p
   one completes. `getAccessToken` refreshes a minute before expiry,
   shares one refresh between concurrent callers, and a **session epoch** discards refreshes (and
   other async work, which reads it with `currentSession()`) that started before a sign-out or
-  account switch. A rejected refresh signs the user out with a message, unless another tab has
-  already refreshed the same sign-in (Spotify rotates refresh tokens): then its tokens are used.
+  account switch. A rejected refresh (400/401) signs the user out with a message, unless another
+  tab has already refreshed the same sign-in (Spotify rotates refresh tokens): then its tokens are
+  used. A refresh that can't reach Spotify, or that Spotify fails (5xx), keeps the sign-in. On
+  desktop the tokens are also kept outside the WebView (see **Saved state** under Desktop shell).
 - **Tabs follow each other** (`followStoredSession`, on `storage` events for `ss.auth` and
   `ss.demo`): a sign-out, a sign-in as someone else or the demo in one tab becomes a new session in
   the others; the same sign-in refreshed elsewhere (same `login` id in the tokens) only swaps the
@@ -528,6 +531,8 @@ else Windows.
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
 | `history_delete`        | Erase an account, drop unused songs, VACUUM, empty the log  | Async                                               |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
+| `state_load`            | The saved copy of the UI's `ss.*` keys (`null`: removed)    | Async; a file it can't read is an error, never "empty" |
+| `state_save`            | Save changed keys (`null` removes), atomically             | Async; only valid `ss.*` keys, values ≤ 1 MB, file ≤ 4 MB |
 | `spotify_launch_hidden` | Start Spotify minimised; `"running"` if it already runs     | Async; `Err("not_installed")` or a readable message |
 | `window_set_material`   | Mica, Acrylic or none behind the window (or `reassert` it)  | Windows only, no-op elsewhere; runs on main thread  |
 
@@ -564,6 +569,21 @@ requests meanwhile are ignored. A Dock click while it is hidden (`RunEvent::Reop
 again. Window materials are Windows-only. `acceptFirstMouse` is a trade-off: an inactive window
 drags by its title bar in one go (without it, the first click only activates it; tauri#4316),
 but the first click on an inactive window also acts on the page, as on Windows.
+
+**Saved state** (`lib/keptState.ts` ↔ `src-tauri/src/app_state.rs`): the WebView keeps
+localStorage in its own database and writes it to disk a while after each change, and Windows ends
+the app abruptly when it shuts down or the installer updates it (tao answers `WM_ENDSESSION` with
+`process::exit`). The WebView could then lose its latest writes (a refresh token Spotify had
+already replaced: signed out at the next start) or all of its storage (no settings, no Client ID,
+no sign-in, while the history in SQLite was fine). So every write to a kept `ss.*` key
+(everything but `NOT_KEPT`: the artwork and accent caches and a sign-in in progress) also goes to
+the shell at once (`ss.resume` at most every 30 s; everything when the window hides), removals as
+`null`, and Rust writes `app-state.json` beside the database: a new file, flushed, renamed over the
+old one (0600 on macOS and Linux). Before the first render, `main.tsx` asks for it
+(`restoreKeptState`, 3 s at most) and the file wins wherever the two differ, then rehydrates the
+persisted stores and the session (`followStoredSession(false)`). Keys the WebView has and the file
+lacks (the first start of a version that keeps it) are copied over; a file that can't be read is
+neither trusted nor overwritten. The browser build has none of this.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
@@ -625,8 +645,11 @@ The code works around these; don't "fix" code that looks odd without checking th
   `useThing`. Other modules `camelCase.ts`. Tests beside the code as `*.test.ts(x)`; e2e specs
   `e2e/*.spec.ts`.
 - Zustand stores are `useX` hooks created with `create`; persisted ones use a `name` starting with
-  `ss.` (all `localStorage` keys do), and stores holding the user's data or choices call
-  `followOtherTabs()` (`lib/storage.ts`) so two tabs never overwrite each other. IndexedDB:
+  `ss.` (all `localStorage` keys do) and `storage: createJSONStorage(() => appStorage)`, and
+  stores holding the user's data or choices call `followOtherTabs()` (`lib/storage.ts`) so two
+  tabs never overwrite each other (and are rehydrated after a desktop restore). Other keys go
+  through `appStorage`, `writeJSON` or `removeKey`, never `localStorage` directly, so the desktop
+  app keeps its copy (`lib/keptState.ts`); a cache that is cheap to lose goes in `NOT_KEPT`. IndexedDB:
   `spotify-stats` (history), `ss.lyrics` (lyrics).
 - Rust: snake_case; commands named `<area>_<verb>` (`history_load`, `oauth_listen`).
 - File names must not differ only by case (checked by `scripts/filenames.test.ts`).
@@ -817,6 +840,10 @@ modules that need context are welcome.
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
     dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
     behind by a tap), form errors.
+  - `restart.spec.ts`: the desktop app after Windows restarts or the installer updates it: a
+    WebView that lost all its storage, a rotated refresh token it never saved, a sign-out it never
+    saved, and playlist folders, each put back from the shell's copy (`fake-desktop.ts` keeps its
+    `savedState` in the test, outside the page, so it outlasts a reload and `localStorage.clear()`).
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI
@@ -952,6 +979,8 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   name.
 - **Desktop:** least-privilege capabilities (add the narrowest permission for a new Tauri API,
   remove unused ones), commands validate all input, the loopback listener's checks stay intact.
+  `app-state.json` holds the sign-in's tokens like localStorage does: only the user can read it,
+  and the developer log records which keys were saved or read, never their values.
 - Fixtures, tests and screenshots use the demo or the fake API, never real listening history.
 - Report vulnerabilities privately ([SECURITY.md](SECURITY.md)).
 
@@ -1046,6 +1075,8 @@ Linux; check again when you touch these paths):
 ## Gotchas
 
 - Use `127.0.0.1`, never `localhost`, for dev URLs and redirect URIs.
+- Write storage through `appStorage` (or `writeJSON` / `removeKey`), not `localStorage`: a key
+  written directly isn't copied on desktop and is lost with the WebView's storage.
 - Tauri includes `src-tauri/windows/installer-hooks.nsh` near the top of its installer script,
   before `PRODUCTNAME` and the rest are defined: keep everything in it inside the hook macros.
 - `cargo` builds need `dist/index.html` to exist (see Commands).

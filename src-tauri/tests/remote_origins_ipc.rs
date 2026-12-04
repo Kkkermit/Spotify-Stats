@@ -10,7 +10,8 @@ mod common;
 use common::{invoke_request, open_main, APP_ORIGIN};
 use tauri::test::{get_ipc_response, mock_builder, noop_assets, MockRuntime};
 
-/// Each command with the exact arguments the UI sends (`app/lib/platform.ts`, `history/sqlite.ts`).
+/// Each command with the exact arguments the UI sends (`app/lib/platform.ts`, `history/sqlite.ts`,
+/// `lib/keptState.ts`).
 fn commands() -> Vec<(&'static str, serde_json::Value)> {
     let owner = serde_json::json!({ "owner": "me" });
     vec![
@@ -35,6 +36,11 @@ fn commands() -> Vec<(&'static str, serde_json::Value)> {
         ),
         ("history_delete", owner),
         ("history_info", serde_json::json!({})),
+        ("state_load", serde_json::json!({})),
+        (
+            "state_save",
+            serde_json::json!({ "changes": { "ss.settings": "{}", "ss.demo": null } }),
+        ),
         ("spotify_launch_hidden", serde_json::json!({})),
         (
             "window_set_material",
@@ -134,6 +140,19 @@ fn arguments_of_the_wrong_shape_are_refused() {
         (
             "window_set_material",
             serde_json::json!({ "material": "glass", "reassert": false }),
+        ),
+        ("state_save", serde_json::json!({})),
+        (
+            "state_save",
+            serde_json::json!({ "changes": ["ss.settings"] }),
+        ),
+        (
+            "state_save",
+            serde_json::json!({ "changes": { "ss.settings": 5 } }),
+        ),
+        (
+            "state_save",
+            serde_json::json!({ "changes": { "ss.settings": { "theme": "oled" } } }),
         ),
     ];
     for (cmd, args) in bad {

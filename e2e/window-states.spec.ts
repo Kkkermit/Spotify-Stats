@@ -37,11 +37,11 @@ const noSidewaysScroll = (page: Page) =>
 	);
 
 /** Change settings the way a restart with them saved would. The fake window starts over too. */
-async function restartWith(page: Page, settings: Record<string, unknown>) {
-	await page.evaluate(
-		(s) => localStorage.setItem("ss.settings", JSON.stringify({ state: { motion: "reduced", ...s }, version: 2 })),
-		settings,
-	);
+async function restartWith(page: Page, desktop: FakeDesktop, settings: Record<string, unknown>) {
+	const saved = JSON.stringify({ state: { motion: "reduced", ...settings }, version: 2 });
+	await page.evaluate((s) => localStorage.setItem("ss.settings", s), saved);
+	// And in the shell's copy, which the app takes over the WebView's storage on start-up.
+	desktop.savedState.set("ss.settings", saved);
 	await page.reload();
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
@@ -331,7 +331,7 @@ for (const theme of THEMES) {
 		page,
 	}) => {
 		const errors = trackErrors(page);
-		await fakeDesktop(page);
+		const desktop = await fakeDesktop(page);
 		await seedDemo(page, { theme, motion: "reduced" });
 		await page.goto("/");
 		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -351,7 +351,7 @@ for (const theme of THEMES) {
 			},
 		];
 		for (const { level, settings } of variants) {
-			await restartWith(page, { theme, ...settings });
+			await restartWith(page, desktop, { theme, ...settings });
 			const check = async (where: string, windowed: boolean) => {
 				const glass = await seeThrough(page);
 				// In a window the page is see-through exactly when transparency is on. Full screen may

@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { followOtherTabs } from "../lib/storage";
+import { appStorage, followOtherTabs } from "../lib/storage";
 import { useAuth } from "../spotify/auth";
 import { randomString } from "../spotify/pkce";
 import { useMe } from "../spotify/queries";
@@ -161,7 +161,7 @@ export const useShelfStore = create<Store>()(
 		{
 			name: "ss.playlist-shelf",
 			version: 1,
-			storage: createJSONStorage(() => localStorage),
+			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byAccount: s.byAccount }),
 			merge: (persisted, current) => {
 				const raw = (persisted as { byAccount?: unknown } | undefined)?.byAccount;

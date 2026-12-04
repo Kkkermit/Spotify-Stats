@@ -407,9 +407,10 @@ export function enterDemo(): void {
  * Take on what another tab of the app did to the session (tabs share localStorage). Otherwise a
  * tab left open keeps the account after a sign-out elsewhere and writes its tokens back on its
  * next refresh (signing the browser in again), keeps saving a history the other tab erased, and
- * puts the previous account's tokens back over a new sign-in.
+ * puts the previous account's tokens back over a new sign-in. Also called once on desktop
+ * start-up when the saved sign-in was put back (`otherTab` false: no "ended in another tab").
  */
-export function followStoredSession(): void {
+export function followStoredSession(otherTab = true): void {
 	const current = useAuth.getState();
 	// A sign-in in progress here (desktop, which has a single window) settles by itself.
 	if (current.status === "signing-in") return;
@@ -431,7 +432,7 @@ export function followStoredSession(): void {
 	useAuth.setState({
 		status: stored.status,
 		tokens: null,
-		error: stored.status === "signed-out" ? "Your session ended in another Statsify tab." : null,
+		error: stored.status === "signed-out" && otherTab ? "Your session ended in another Statsify tab." : null,
 		signInFailed: false,
 		session: sessionEpoch,
 	});

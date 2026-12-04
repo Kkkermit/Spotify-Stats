@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { followOtherTabs } from "../lib/storage";
+import { appStorage, followOtherTabs } from "../lib/storage";
 
 const PLAYLIST_SORTS = ["position", "title", "artist", "album", "added", "duration"] as const;
 export type PlaylistSort = (typeof PLAYLIST_SORTS)[number];
@@ -34,7 +34,7 @@ const usePlaylistPrefs = create<Store>()(
 		{
 			name: "ss.playlist-sort",
 			version: 1,
-			storage: createJSONStorage(() => localStorage),
+			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byId: s.byId }),
 			// Storage can hold anything: keep only well-formed entries.
 			merge: (persisted, current) => {

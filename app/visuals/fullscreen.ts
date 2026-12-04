@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { IS_DESKTOP, IS_MAC } from "../lib/env";
+import { appStorage } from "../lib/storage";
 import { pageSeeThrough } from "./windowMaterial";
 
 /**
@@ -25,20 +26,12 @@ const isImmersiveView = (v: string | null): v is ImmersiveView => v !== null && 
 
 /** The view chosen last time, so F opens the one you like. */
 function rememberedView(): ImmersiveView {
-	try {
-		const v = localStorage.getItem(VIEW_KEY);
-		return isImmersiveView(v) ? v : "cover";
-	} catch {
-		return "cover";
-	}
+	const v = appStorage.getItem(VIEW_KEY);
+	return isImmersiveView(v) ? v : "cover";
 }
 
 function rememberView(view: ImmersiveView): void {
-	try {
-		localStorage.setItem(VIEW_KEY, view);
-	} catch {
-		/* private mode: it just isn't remembered */
-	}
+	appStorage.setItem(VIEW_KEY, view);
 }
 
 interface FullscreenState {

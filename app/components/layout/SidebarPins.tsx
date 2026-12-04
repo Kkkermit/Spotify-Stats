@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "../../lib/cn";
 import { useShelf, type Folder, type PinRef, type PlaylistLabel } from "../../library/shelf";
 import { announce } from "../../lib/notify";
+import { appStorage } from "../../lib/storage";
 import { prefetchOnIntent } from "../../routes";
 import { useReducedMotion } from "../../settings/apply";
 import { Artwork } from "../media/Artwork";
@@ -15,7 +16,7 @@ const OPEN_KEY = "ss.sidebar-open-folders";
 
 function readOpen(): string[] {
 	try {
-		const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
+		const v = JSON.parse(appStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
 		return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 50) : [];
 	} catch {
 		return [];
@@ -312,11 +313,7 @@ export function SidebarPins({ collapsed }: { collapsed: boolean }) {
 	const toggleFolder = (id: string) => {
 		const next = openFolders.includes(id) ? openFolders.filter((x) => x !== id) : [...openFolders, id];
 		setOpenFolders(next);
-		try {
-			localStorage.setItem(OPEN_KEY, JSON.stringify(next));
-		} catch {
-			/* not remembered */
-		}
+		appStorage.setItem(OPEN_KEY, JSON.stringify(next));
 	};
 
 	const unpin = (pin: PinRef, index: number) => {

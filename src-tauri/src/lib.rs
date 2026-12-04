@@ -4,9 +4,11 @@
 //! (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux). Rust owns everything the
 //! browser sandbox cannot do well: the OAuth loopback listener, the tray icon with playback
 //! shortcuts, single-instance handling, window state, the listening-history database (SQLite),
-//! starting the Spotify app hidden when there's nothing to play on, and the Windows material
-//! behind the see-through window.
+//! starting the Spotify app hidden when there's nothing to play on, the Windows material
+//! behind the see-through window, and a copy of the UI's settings and sign-in that outlasts the
+//! WebView's own storage.
 
+pub mod app_state;
 pub mod history;
 mod oauth;
 pub mod spotify_app;
@@ -54,6 +56,7 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
     builder
         .manage(oauth::OAuthState::default())
         .manage(history::HistoryDb::new())
+        .manage(app_state::AppState::new())
         .manage(window_material::MaterialState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
@@ -65,6 +68,8 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
             history::history_apply,
             history::history_delete,
             history::history_info,
+            app_state::state_load,
+            app_state::state_save,
             spotify_app::spotify_launch_hidden,
             window_material::window_set_material,
         ])
@@ -96,6 +101,9 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             app.state::<history::HistoryDb>()
                 .set_path(dir.join(history::FILE_NAME));
+            // The UI's settings and sign-in, kept beside it (app/lib/keptState.ts).
+            app.state::<app_state::AppState>()
+                .set_path(dir.join(app_state::FILE_NAME));
             tray::create(app.handle())?;
             Ok(())
         })

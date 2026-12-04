@@ -1,8 +1,40 @@
 /** localStorage wrappers that never throw (private mode, quota, disabled storage). */
+import { keep } from "./keptState";
+
+/**
+ * localStorage for the app's own keys, through which every write goes: it never throws, and in
+ * the desktop app it also saves a copy of the key outside the WebView (`keptState.ts`). Persisted
+ * stores use it as their storage (`createJSONStorage(() => appStorage)`).
+ */
+export const appStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void } = {
+	getItem(key) {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	},
+	setItem(key, value) {
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			/* storage unavailable: the app still works for this session */
+		}
+		keep(key, value);
+	},
+	removeItem(key) {
+		try {
+			localStorage.removeItem(key);
+		} catch {
+			/* ignore */
+		}
+		keep(key, null);
+	},
+};
 
 export function readJSON<T>(key: string, fallback: T): T {
 	try {
-		const raw = localStorage.getItem(key);
+		const raw = appStorage.getItem(key);
 		return raw ? (JSON.parse(raw) as T) : fallback;
 	} catch {
 		return fallback;
@@ -10,24 +42,18 @@ export function readJSON<T>(key: string, fallback: T): T {
 }
 
 export function writeJSON(key: string, value: unknown): void {
-	try {
-		localStorage.setItem(key, JSON.stringify(value));
-	} catch {
-		/* storage unavailable: the app still works for this session */
-	}
+	appStorage.setItem(key, JSON.stringify(value));
 }
 
 export function removeKey(key: string): void {
-	try {
-		localStorage.removeItem(key);
-	} catch {
-		/* ignore */
-	}
+	appStorage.removeItem(key);
 }
 
 interface PersistedStore {
 	persist: { getOptions: () => { name?: string; version?: number }; rehydrate: () => Promise<void> | void };
 }
+
+const persisted: PersistedStore[] = [];
 
 /**
  * Keep a persisted Zustand store in step with the app's other tabs. Each tab holds the whole
@@ -36,6 +62,7 @@ interface PersistedStore {
  * the other pins a playlist). The `storage` event only fires in the other tabs.
  */
 export function followOtherTabs(store: PersistedStore): void {
+	persisted.push(store);
 	if (typeof window === "undefined") return;
 	const { name, version = 0 } = store.persist.getOptions();
 	window.addEventListener("storage", (event) => {
@@ -52,4 +79,9 @@ export function followOtherTabs(store: PersistedStore): void {
 		}
 		void store.persist.rehydrate();
 	});
+}
+
+/** Read every persisted store from storage again (storage was just put back, `keptState.ts`). */
+export async function rehydrateStores(): Promise<void> {
+	await Promise.all(persisted.map((store) => store.persist.rehydrate()));
 }

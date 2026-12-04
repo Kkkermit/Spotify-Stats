@@ -128,6 +128,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `icons/`                    | App icons: the round logo for Windows and Linux; `icon.icns`, a full square made from `macos.svg`, for macOS (docs/DEVELOPMENT.md) |
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
 | `tauri.macos.conf.json`     | macOS: the same main window with the system's frame (traffic lights over the title bar); merged over `tauri.conf.json` on a Mac  |
+| `windows/installer-hooks.nsh` | NSIS hooks (`bundle > windows > nsis > installerHooks`): after installing, and after the finish page makes the desktop shortcut, tell Windows to redraw icons (an updated exe otherwise leaves a blank shortcut icon) |
 | `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, every command refusing remote origins; a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
@@ -1045,6 +1046,8 @@ Linux; check again when you touch these paths):
 ## Gotchas
 
 - Use `127.0.0.1`, never `localhost`, for dev URLs and redirect URIs.
+- Tauri includes `src-tauri/windows/installer-hooks.nsh` near the top of its installer script,
+  before `PRODUCTNAME` and the rest are defined: keep everything in it inside the hook macros.
 - `cargo` builds need `dist/index.html` to exist (see Commands).
 - `package.json` pins `playwright-core` to `@playwright/test`'s version (`"$@playwright/test"` in
   `overrides`), so bumping `@playwright/test` (by hand or by Dependabot) moves both.

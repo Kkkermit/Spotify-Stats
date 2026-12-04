@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
-import { completeLogin, currentSession, enterDemo, followStoredSession, getAccessToken, signOut, useAuth } from "./auth";
+import { completeLogin, currentSession, enterDemo, followStoredSession, getAccessToken, rememberAccount, signOut, useAuth } from "./auth";
 import { buildPath, collectPages, REQUEST_TIMEOUT_MS, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
@@ -179,6 +179,22 @@ describe("auth", () => {
 		await expect(getAccessToken()).rejects.toThrow();
 		expect(useAuth.getState()).toMatchObject({ status: "signed-in", error: null, tokens: { refreshToken: "refresh-1" } });
 		expect(localStorage.getItem("ss.auth")).toContain("refresh-1");
+	});
+
+	it("remembers which account the sign-in is, through refreshes, but not from an earlier session's answer", async () => {
+		signIn(-60_000);
+		rememberAccount("someone-else", currentSession() - 1);
+		expect(useAuth.getState().tokens?.account).toBeUndefined();
+		rememberAccount("me", currentSession());
+		expect(useAuth.getState().tokens?.account).toBe("me");
+		expect(JSON.parse(localStorage.getItem("ss.auth") ?? "{}").account).toBe("me");
+		vi.stubGlobal("fetch", vi.fn(async () => json({ access_token: "access-2", refresh_token: "refresh-2", expires_in: 3600 })));
+		await getAccessToken();
+		expect(useAuth.getState().tokens).toMatchObject({ refreshToken: "refresh-2", account: "me" });
+		// Storage may hold anything: an account that isn't a sane id is left out.
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "a", refreshToken: "r", expiresAt: Date.now() + 3_600_000, scope: "", login: "L9", account: { id: "x" } }));
+		followStoredSession(false);
+		expect(useAuth.getState().tokens?.account).toBeUndefined();
 	});
 
 	it("takes a sign-in put back on desktop start-up, and a sign-out, without blaming another tab", () => {

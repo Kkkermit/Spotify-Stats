@@ -10,7 +10,7 @@ import { useResumePlayback } from "../../player/resume";
 import { usePlayer } from "../../player/store";
 import { once, preloadLikelyPages } from "../../routes";
 import { useAuth } from "../../spotify/auth";
-import { useMe } from "../../spotify/queries";
+import { useAccountId } from "../../spotify/queries";
 import { AlbumBackdrop } from "../../visuals/AlbumBackdrop";
 import { useFullscreen } from "../../visuals/fullscreen";
 import { ConsentDialog } from "../auth/ConsentDialog";
@@ -76,10 +76,10 @@ const SYNC_AFTER_SONG_MS = 45_000;
 /** Loads this account's history and keeps "recently played" flowing into it. */
 function useHistorySync() {
 	const status = useAuth((s) => s.status);
-	const { data: me } = useMe();
+	const account = useAccountId();
 	const load = useHistory((s) => s.load);
 	const visible = usePageVisible();
-	const owner = status === "demo" ? "demo" : me?.id;
+	const owner = status === "demo" ? "demo" : account;
 	const real = Boolean(owner && owner !== "demo");
 	const songUri = usePlayer((s) => s.state?.item?.uri ?? null);
 	const sync = useCallback(() => {

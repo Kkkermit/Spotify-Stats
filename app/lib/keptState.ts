@@ -53,6 +53,16 @@ const SAVE_TIMEOUT_MS = 15_000;
 /** The largest value the shell takes, in UTF-8 bytes (`MAX_VALUE` in app_state.rs). */
 const MAX_VALUE_BYTES = 1024 * 1024;
 
+/**
+ * A read the shell hasn't answered after this long (ms) is asked again beside it: one answer that
+ * got lost must not stop the file being read, and so saved to, for the rest of the session. A
+ * slow read can still answer, and whichever answers first counts.
+ */
+const READ_AGAIN_MS = 10_000;
+
+/** At most this many reads unanswered at once, so a shell that is stuck isn't asked again and again. */
+const MAX_READS = 2;
+
 /** The keys the shell accepts (`valid_key` in app_state.rs): anything else would fail every save. */
 const KEY_SHAPE = /^ss\.[A-Za-z0-9._-]{1,61}$/;
 
@@ -317,24 +327,41 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 	});
 }
 
-/** Read the file until it answers (it may be locked for a while), then put storage in step with it. */
-async function loadAndReconcile(): Promise<string[]> {
+/**
+ * Read the file until it gives an answer (it may be locked for a while). A read that doesn't
+ * answer is asked again beside it (`READ_AGAIN_MS`, `MAX_READS`).
+ */
+async function readFile(): Promise<Saved> {
+	let unanswered = 0;
+	let found: (saved: Saved) => void = () => undefined;
+	const answered = new Promise<Saved>((resolve) => (found = resolve));
+	const ask = () => {
+		unanswered += 1;
+		return invokeDesktop<unknown>("state_load")
+			.then(parseSaved, () => null)
+			.then((saved) => {
+				unanswered -= 1;
+				if (saved) found(saved);
+				return saved !== null;
+			});
+	};
+	const anyAnswer = answered.then(() => true);
 	for (let wait = LOAD_RETRY_MS; ; wait = Math.min(wait * 2, 60_000)) {
-		let saved: Saved | null = null;
-		try {
-			saved = parseSaved(await invokeDesktop<unknown>("state_load"));
-		} catch {
-			/* not readable yet: try again */
-		}
-		if (saved) {
-			const changed = reconcile(saved);
-			ready = true;
-			for (const done of [...readWaiters]) done();
-			schedule();
-			return changed;
-		}
-		await sleep(wait);
+		const read = unanswered < MAX_READS ? ask() : anyAnswer;
+		const outcome = await Promise.race([anyAnswer, read, sleep(READ_AGAIN_MS).then(() => undefined)]);
+		if (outcome === true) return answered;
+		// Not readable yet: try again in a while. No answer yet (undefined): ask again now.
+		if (outcome === false) await Promise.race([sleep(wait), answered]);
 	}
+}
+
+/** Read the file, then put storage in step with it. */
+async function loadAndReconcile(): Promise<string[]> {
+	const changed = reconcile(await readFile());
+	ready = true;
+	for (const done of [...readWaiters]) done();
+	schedule();
+	return changed;
 }
 
 /**

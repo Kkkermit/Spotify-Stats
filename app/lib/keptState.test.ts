@@ -516,6 +516,32 @@ describe("the sign-in", () => {
 	});
 });
 
+describe("the sign-in, signed out in the copy", () => {
+	it("doesn't spend the refresh token of a sign-in the copy says is over", async () => {
+		const { getAccessToken, useAuth } = await import("../spotify/auth");
+		const { useSettings } = await import("../settings/store");
+		useSettings.setState({ clientId: "0123456789abcdef0123456789abcdef" });
+		const lost = { accessToken: "a1", refreshToken: "r1", expiresAt: Date.now() - 1000, scope: "", login: "L1" };
+		localStorage.setItem("ss.auth", JSON.stringify(lost));
+		localStorage.setItem(MARKER_KEY, "1");
+		useAuth.setState({ status: "signed-in", tokens: lost });
+		file = { generation: 2, entries: { "ss.auth": null } };
+		let answer: (value: unknown) => void = () => undefined;
+		loadAnswer = () => new Promise((resolve) => (answer = resolve));
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		const restored = restoreKeptState(3_000);
+		await vi.advanceTimersByTimeAsync(3_000);
+		await restored;
+		const token = getAccessToken().catch((e: unknown) => e);
+		answer(structuredClone(file));
+		expect(await token).toMatchObject({ code: "cancelled" });
+		expect(fetchMock).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+		useAuth.setState({ status: "signed-out", tokens: null });
+	});
+});
+
 describe("persisted stores", () => {
 	it("save through the kept storage", async () => {
 		await start();

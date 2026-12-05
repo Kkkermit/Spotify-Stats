@@ -404,6 +404,9 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 			useAuth.setState({ tokens: stored });
 		}
 		if (useAuth.getState().tokens !== tokens) return getAccessToken(forceRefresh);
+		// The copy says this sign-in is over (a sign-out the WebView lost) or holds another one: the
+		// late restore is about to take that over, so this sign-in's refresh token isn't spent.
+		if (keptRead() && (!stored || !sameLogin(stored, tokens))) throw new AuthError("Session changed", "cancelled");
 	}
 	// Another tab may have refreshed this sign-in already (a tab the browser froze misses the
 	// news): use its token rather than spend a refresh token that Spotify may since have replaced.

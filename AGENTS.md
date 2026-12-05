@@ -104,7 +104,7 @@ index.html           entry page; its inline script applies the saved theme befor
 | `settings/`   | The persisted settings store (validated and migrated), applying settings to `<html>`, the accent-colour token engine, per-playlist sort preferences                                                                                                                                                                                                                                                                        |
 | `library/`    | Your own playlist folders and sidebar pins (kept locally per account); liking songs (`liked.ts`) and adding them to playlists (`addToPlaylist.ts`) in your Spotify library                                                                                                                                                                                                                                                 |
 | `media/`      | Artwork for history items (one track lookup at a time, cached)                                                                                                                                                                                                                                                                                                                                                             |
-| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers (`storage`: `appStorage`, `writeJSON`) and the desktop copy of what they hold (`keptState`), formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
+| `lib/`        | Small shared modules: runtime config (`env`), the Tauri bridge (`platform`), the developer log, safe `localStorage` wrappers (`storage`: `appStorage`, `writeJSON`; `webStorage` holds for the session what localStorage refused) and the desktop copy of what they hold (`keptState`), formatting, hooks, toasts and announcements, error messages, image sizing, search matching, the clipboard, `cn`                                                                                                                                                                              |
 | `pages/`      | One lazy-loaded component per route (Overview, Top, Streams, Recent, Insights, Library, Playlist, Artist, Album, Search, Now playing, Lyrics, Import, Settings, Setup, Callback, Landing, errors)                                                                                                                                                                                                                          |
 | `components/` | `ui/` (design-system primitives: buttons, controls, dialog, menu, tooltips, layout, loading/empty/error states), `layout/` (app shell, sidebar, top bar, title bar (its Mac form too), the Mac close button (`useMacWindowClose`), mobile nav, overlays, `nav.ts`), `charts/`, `media/` (artwork, cards, track lists), `player/`, `lyrics/`, `history/` (rankings, all time, detail sheet), `insights/` (the Insights page sections and their data), `library/` (folder dialogs, playlist card menu, instant playlists, the heart, "Add to playlist"), `immersive/`, `devlog/` (panel, right-click menu), `settings/` (setting groups, theme and accent pickers, account), `auth/` (signing in, the "sign in again" prompt), `brand/` |
 | `styles/`     | `index.css`: Tailwind import, design tokens per theme, component classes, keyframes, reduced-motion rules                                                                                                                                                                                                                                                                                                                  |
@@ -246,7 +246,9 @@ on the first F instead, the window would turn solid for full screen before the p
   (`demo` / `user`), queries are enabled only with a session, data is fresh for 5 minutes, there is
   no refetch on focus, and 401/403/404 aren't retried. Queries run even when the browser reports
   being offline (`networkMode: "always"`: the demo needs no network, and a real request fails as
-  "You're offline" instead of waiting), and failed ones load again on reconnect.
+  "You're offline" instead of waiting), and failed ones load again on reconnect. The online state
+  starts from `navigator.onLine` (TanStack assumes online and only follows events afterwards, so
+  a PC still connecting after boot never reloaded what failed).
 
 ### Demo mode
 
@@ -596,13 +598,21 @@ asks for the file (`restoreKeptState`) and decides which side is right:
 - a WebView holding none of the kept keys lost them, whatever its note says: it never erases the
   file.
 Then it rehydrates the persisted stores and takes the session put back without starting a new one
-(`takeStoredSession`: nothing ran under the old one, and stores that clear themselves on a new
-session would lose what was put back). Nothing is saved before the file has been read: if it
-doesn't answer within 3 s the app shows without it, keeps trying (backing off), and when it
-answers takes what it holds (`onLateRestore`: a new session, `putBackRestored`, rehydrate). Where
-the file is ahead it wins over what changed meanwhile too, because that ran on stale storage; and
-a token refresh waits for the file (`whenKeptRead`, up to 20 s) and retries with a newer refresh
-token of the same sign-in before signing out, so a spent token never signs anyone out. Timing uses
+when it continues the one read at start-up (`storedSessionContinues`, `takeStoredSession`:
+nothing ran under the old one, and stores that clear themselves on a new session would lose what
+was put back); another account's session starts a new one, then `putBackRestored`. Nothing is
+saved before the file has been read: if it doesn't answer within 3 s the app shows without it,
+keeps trying (backing off; a read with no answer after 10 s is asked again, two at most), and
+when it answers takes what it holds (`onLateRestore`: a new session, `putBackRestored`,
+rehydrate). Where the file is ahead, a change made meanwhile on a value the WebView had lost loses
+to it (a sign-out after a refresh refused for a spent token); one made on the file's own value
+(signing out or trying the demo while the file was slow) stands; and for a persisted store the
+fields the change touched are laid over the file's value (`appStorage` notes each change, with
+what the key held, before writing; stores register their defaults through `followOtherTabs`). A
+token refresh waits for the file (`whenKeptRead`, up to 20 s), retries with a newer refresh token
+of the same sign-in before signing out, and isn't sent at all for a sign-in the file says is over,
+so a spent token never signs anyone out. A cancelled or failed desktop sign-in takes whatever
+session storage then holds. Timing uses
 `performance.now()` (the wall clock can be set back at boot), and a save the shell doesn't answer
 in 15 s counts as failed. A file that can't be read is neither trusted nor overwritten. The
 browser build has none of this.
@@ -671,7 +681,12 @@ The code works around these; don't "fix" code that looks odd without checking th
   stores holding the user's data or choices call `followOtherTabs()` (`lib/storage.ts`) so two
   tabs never overwrite each other (and are rehydrated after a desktop restore). Other keys go
   through `appStorage`, `writeJSON` or `removeKey`, never `localStorage` directly, so the desktop
-  app keeps its copy (`lib/keptState.ts`); a cache that is cheap to lose goes in `NOT_KEPT`. IndexedDB:
+  app keeps its copy (`lib/keptState.ts`); a cache that is cheap to lose goes in `NOT_KEPT`. Never
+  change a persisted store's `version`: Statsify 1.0.0 to 1.2.2 drop a store saved under another
+  version, so going back to one would reset it (`lib/storeVersions.test.ts` pins them). Change
+  shapes compatibly instead (the store's `merge` validates every field), and give every store
+  `migrate: anyVersion`, so a store saved under any version is kept. What each release stored is
+  in `lib/releases.testdata.ts`. IndexedDB:
   `spotify-stats` (history), `ss.lyrics` (lyrics).
 - Rust: snake_case; commands named `<area>_<verb>` (`history_load`, `oauth_listen`).
 - File names must not differ only by case (checked by `scripts/filenames.test.ts`).
@@ -862,6 +877,13 @@ modules that need context are welcome.
     visible focus, truncated links, radio groups, single-key shortcuts, moving pins without
     dragging, hoverable tooltips (their state, key chips, contrast in every theme, no tips left
     behind by a tap), form errors.
+  - `versions.spec.ts`: updating from v1.0.0 and v1.2.2 (their storage as recorded in
+    `app/lib/releases.testdata.ts`), and switching to an older release and back: nothing reset,
+    nobody signed out.
+  - `storage-faults.spec.ts`: the desktop app with a saved copy that is slow, fails or never
+    answers (reads and saves), a slow, offline, flapping or refusing network and token endpoint,
+    and races (restart storms, signing out, trying the demo or signing in while the copy is slow,
+    account switches, hiding the window): no wrong sign-out, nothing reset, the UI usable.
   - `restart.spec.ts`: the desktop app after Windows restarts or the installer updates it: a
     WebView that lost all its storage, a rotated refresh token it never saved, a sign-out it never
     saved, starting offline, switching to an older version and back, and playlist folders, each

@@ -255,7 +255,8 @@ fn meta(step: u64) -> serde_json::Value {
 fn history_writer(dir: &Path, from: u64) {
     let (_app, webview) = history_app(dir);
     let mut note = notes(dir);
-    for step in from.. {
+    // Bounded only so the loop has an end: the writer is killed long before.
+    for step in from..=u64::MAX {
         let (before, after) = (state(step - 1), state(step));
         note(format!("begin {step}"));
         match kind(step) {
@@ -457,7 +458,8 @@ fn state_writer(dir: &Path, from: u64) {
     let state = AppState::new();
     state.set_path(dir.join(app_state::FILE_NAME));
     let mut note = notes(dir);
-    for n in from.. {
+    // Bounded only so the loop has an end: the writer is killed long before.
+    for n in from..=u64::MAX {
         let mut changes = Entries::new();
         changes.insert("ss.settings".into(), Some(settings(n)));
         note(format!("begin {n}"));

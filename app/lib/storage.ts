@@ -1,5 +1,5 @@
 /** localStorage wrappers that never throw (private mode, quota, disabled storage). */
-import { keep } from "./keptState";
+import { keep, keepDefault } from "./keptState";
 import { getLocal, removeLocal, setLocal } from "./webStorage";
 
 /**
@@ -10,13 +10,14 @@ import { getLocal, removeLocal, setLocal } from "./webStorage";
  */
 export const appStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void } = {
 	getItem: getLocal,
+	// The change is noted first: until the desktop copy has been read, it needs what the key held.
 	setItem(key, value) {
-		setLocal(key, value);
 		keep(key, value);
+		setLocal(key, value);
 	},
 	removeItem(key) {
-		removeLocal(key);
 		keep(key, null);
+		removeLocal(key);
 	},
 };
 
@@ -47,7 +48,11 @@ export function anyVersion<T>(persisted: unknown): T {
 }
 
 interface PersistedStore {
-	persist: { getOptions: () => { name?: string; version?: number }; rehydrate: () => Promise<void> | void };
+	getInitialState: () => unknown;
+	persist: {
+		getOptions: () => { name?: string; version?: number; partialize?: (state: never) => unknown };
+		rehydrate: () => Promise<void> | void;
+	};
 }
 
 const persisted: PersistedStore[] = [];
@@ -60,8 +65,10 @@ const persisted: PersistedStore[] = [];
  */
 export function followOtherTabs(store: PersistedStore): void {
 	persisted.push(store);
+	const { name, version = 0, partialize = (state: never) => state } = store.persist.getOptions();
+	// What the store saves before anything is changed, for the desktop copy (keptState.ts).
+	if (name) keepDefault(name, () => JSON.stringify({ state: partialize(store.getInitialState() as never), version }));
 	if (typeof window === "undefined") return;
-	const { name, version = 0 } = store.persist.getOptions();
 	window.addEventListener("storage", (event) => {
 		// A null key means another tab cleared all of the app's storage.
 		if (event.key !== name && event.key !== null) return;

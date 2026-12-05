@@ -19,15 +19,16 @@
  * Removed keys are saved too (`null`), so a sign-out the WebView lost can't sign anyone back in.
  * Nothing is saved until the file has been read, so a file that is slow or can't be read yet is
  * never overwritten with what an emptied WebView holds; and when the file turns out to be ahead,
- * it also wins over what the app changed meanwhile, which it did on the WebView's stale state (a
- * refresh refused for a spent token, which signs out). A token refresh waits for the file
- * (`whenKeptRead`) for the same reason.
+ * it also wins over what the app changed meanwhile on a value the WebView had lost (a refresh
+ * refused for a spent token, which signs out), keeping only the fields such a change touched in
+ * a persisted store's value. A change made on what the file holds (signing out, trying the demo)
+ * is the newest of all and stands. A token refresh waits for the file (`whenKeptRead`) too.
  *
  * The browser build has nothing of this: its storage is the browser's own.
  */
 import { IS_DESKTOP } from "./env";
 import { invokeDesktop } from "./platform";
-import { localBehind, removeLocal, setLocal } from "./webStorage";
+import { getLocal, localBehind, removeLocal, setLocal } from "./webStorage";
 
 /** The file's generation as of the last save that reached it (not itself kept). */
 export const MARKER_KEY = "ss.kept";
@@ -104,6 +105,12 @@ let lateListener: ((keys: string[]) => void) | null = null;
 const restored = new Map<string, string | null>();
 /** Waiting for the file to be read (`whenKeptRead`). */
 const readWaiters = new Set<() => void>();
+/** Before the file was read: what each key changed since held before the change (null: nothing). */
+const bases = new Map<string, string | null>();
+/** Restored keys whose value is a merge with a change made meanwhile, still to be saved. */
+const merged = new Set<string>();
+/** What each persisted store saves before anything is changed (`lib/storage.ts`). */
+const defaults = new Map<string, () => string>();
 
 function dueAt(key: string): number {
 	const every = SAVE_EVERY[key];
@@ -177,15 +184,28 @@ function save(all: boolean): Promise<void> {
 	});
 }
 
-/** Note a change to a localStorage key. A kept one is saved to the file at once (desktop only). */
+/**
+ * Note a change to a localStorage key, before it is written: until the file has been read, what
+ * the key held is needed (`reconcile`). A kept one is saved to the file at once (desktop only).
+ */
 export function keep(key: string, value: string | null): void {
 	if (!IS_DESKTOP || !isKept(key)) return;
 	if (tooBig(value)) {
 		console.warn(`${key} is too large to keep a copy of; it stays in the app's storage only.`);
 		return;
 	}
+	if (!ready && !bases.has(key)) bases.set(key, getLocal(key));
 	pending.set(key, value);
 	schedule();
+}
+
+/**
+ * Register what a persisted store saves before anything is changed (its `{ state, version }`
+ * JSON): a change made to it on an emptied WebView, before the file was read, then keeps the
+ * file's other fields.
+ */
+export function keepDefault(key: string, value: () => string): void {
+	defaults.set(key, value);
 }
 
 /** Save every pending change now: the window is being hidden or closed, or a test wants it done. */
@@ -228,13 +248,58 @@ function parseSaved(raw: unknown): Saved | null {
 	return { generation, entries: map };
 }
 
+interface StoreValue {
+	state: Record<string, unknown>;
+	version: number;
+}
+
+/** A persisted store's saved value (`{ state, version }`), or null. */
+function parseStore(raw: string | null | undefined): StoreValue | null {
+	if (!raw) return null;
+	try {
+		const value = JSON.parse(raw) as Partial<StoreValue> | null;
+		if (!value || typeof value !== "object" || typeof value.version !== "number") return null;
+		if (!value.state || typeof value.state !== "object" || Array.isArray(value.state)) return null;
+		return value as StoreValue;
+	} catch {
+		return null;
+	}
+}
+
+function defaultOf(key: string): string | null {
+	try {
+		return defaults.get(key)?.() ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The file's value of a persisted store, with the fields `mine` changed from `base` (what storage
+ * held under the change, or the store's defaults if nothing) laid over it; undefined unless all
+ * three are that store's values at the same version.
+ */
+function mergeStore(key: string, base: string | null, mine: string | null, theirs: string | null): string | undefined {
+	const b = parseStore(base ?? defaultOf(key));
+	const m = parseStore(mine);
+	const t = parseStore(theirs);
+	if (!b || !m || !t || b.version !== m.version || m.version !== t.version) return undefined;
+	const state = new Map(Object.entries(t.state));
+	for (const [field, value] of Object.entries(m.state)) {
+		if (JSON.stringify(value) !== JSON.stringify(b.state[field])) state.set(field, value);
+	}
+	return JSON.stringify({ ...t, state: Object.fromEntries(state) });
+}
+
 /**
  * Put storage and the file in step (see the top of this file). Returns the keys put back.
  *
- * Where the file is ahead, its values win over what changed since start-up too (`pending`): the
- * app was running on the WebView's stale or emptied storage, so a sign-out after a refresh
- * refused for a spent token, or settings saved over an empty screen, must not replace what the
- * file kept. Where storage is level with the file, changes since start-up are the newest of all.
+ * Where the file is ahead, its values win over what changed since start-up too (`pending`) when
+ * the change was made on a value the WebView had lost: the app was running on stale or emptied
+ * storage, so a sign-out after a refresh refused for a spent token, or settings saved over an
+ * empty screen, must not replace what the file kept (a store keeps the fields the change touched,
+ * laid over the file's value). A change made on what the file holds (the user signing out, or
+ * trying the demo, meanwhile) is the newest of all, as is any change where storage is level.
  */
 function reconcile(saved: Saved): string[] {
 	const changed: string[] = [];
@@ -244,13 +309,32 @@ function reconcile(saved: Saved): string[] {
 			.filter(isKept)
 			.map((key) => [key, read(key)] as const),
 	);
+	// What storage held before anything in this run changed it: what those changes were made on.
+	const before = new Map(local);
+	for (const [key, base] of bases) {
+		if (base === null) before.delete(key);
+		else before.set(key, base);
+	}
 	// A WebView holding none of Statsify's keys lost them, whatever its note says (an older version
-	// that signed out still had its settings): it never gets to erase the file.
-	const emptied = local.size === 0 && [...saved.entries.values()].some((value) => value !== null);
+	// that signed out still had its settings): it never gets to erase the file, whatever the app
+	// has written since.
+	const emptied = before.size === 0 && [...saved.entries.values()].some((value) => value !== null);
 	restored.clear();
+	merged.clear();
 	if (saved.generation > readMarker() || emptied) {
-		for (const [key, value] of saved.entries) {
-			pending.delete(key);
+		for (const [key, file] of saved.entries) {
+			let value = file;
+			if (pending.has(key)) {
+				// Changed from what the file holds: the change stands.
+				if ((before.get(key) ?? null) === file) continue;
+				const mine = mergeStore(key, before.get(key) ?? null, pending.get(key) ?? null, file);
+				pending.delete(key);
+				if (mine !== undefined) {
+					value = mine;
+					pending.set(key, mine);
+					merged.add(key);
+				}
+			}
 			if ((local.get(key) ?? null) === value) continue;
 			// Refused by localStorage (full), it is still what the app reads this session
 			// (webStorage.ts); and the next start must not take this storage as level with the file,
@@ -272,6 +356,7 @@ function reconcile(saved: Saved): string[] {
 	}
 	for (const [key, value] of pending) if (tooBig(value)) pending.delete(key);
 	if (complete && pending.size === 0) writeMarker(saved.generation);
+	bases.clear();
 	return changed;
 }
 
@@ -282,7 +367,9 @@ function reconcile(saved: Saved): string[] {
  */
 export function putBackRestored(): void {
 	for (const [key, value] of restored) {
-		pending.delete(key);
+		// A merge with a change made before the file was read still has to reach the file.
+		if (merged.has(key)) pending.set(key, value);
+		else pending.delete(key);
 		if (value === null) removeLocal(key);
 		else setLocal(key, value);
 	}
@@ -412,4 +499,6 @@ export function resetKeptForTests(): void {
 	sentAt.clear();
 	restored.clear();
 	readWaiters.clear();
+	bases.clear();
+	merged.clear();
 }

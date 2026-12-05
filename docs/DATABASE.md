@@ -135,8 +135,10 @@ FROM plays WHERE ms_played >= 30000 GROUP BY day ORDER BY day;
 Quit Statsify (with **Keep running in the tray** on, closing the window only hides it: choose
 **Quit** in the tray menu), then copy `listening-history.sqlite3`: as it quits, the app folds its
 write-ahead log into that file. If `listening-history.sqlite3-wal` is there too (the app didn't get to quit
-normally), copy it as well. To restore, put the files back in the same folder before starting the
-app. Copy `app-state.json` too ([where it is](#where-it-is)) to keep your settings and folders (it also signs you in, so keep the
+normally), copy it as well, and always keep the two together: an old `listening-history.sqlite3`
+next to a newer `-wal` would mix two histories. To restore, put the files back in the same folder
+before starting the app. (On macOS and Linux a file put back while the app runs is picked up;
+Windows doesn't let anything replace it while the app has it open.) Copy `app-state.json` too ([where it is](#where-it-is)) to keep your settings and folders (it also signs you in, so keep the
 copy somewhere private). You can also export a CSV of any period from the Streams page, or everything from the Import
 page.
 
@@ -170,10 +172,18 @@ account's JSON as stored.
   into compact typed arrays once (200,000 plays of 20,000 songs load in about 0.15 s as a 7 MB
   binary transfer, see [Load format](#load-format)) and every chart is computed in memory from
   those. Saving new plays only writes the plays that changed, in a single transaction, so a crash
-  can't leave a half-written history.
+  can't leave a half-written history. A whole history (a first import of over 50,000 plays) is
+  sent in parts that wait in a temporary area (`history_stage`) and land together in one
+  transaction with the last part, so a crash halfway leaves the previous history as it was. A save
+  says which history it was made from, and is refused if the file holds something else
+  (`history_changed`): the app reads the file again and makes the change on what it holds, so a
+  save is never stored twice. The write-ahead log is cut back to 16 MB after each checkpoint.
 - **Safe:** writes are validated in Rust (dates, lengths, text limits), and if the file can't be
   opened (damaged, in use by another program, from a newer version) the app says why and stops
-  saving rather than risk overwriting it. Only the app's own window can call the history
+  saving rather than risk overwriting it. A file from a newer version is left exactly as it is,
+  its write-ahead log included, and so is a `-wal` found without its database file (SQLite would
+  otherwise delete it, with the plays only it held). Statsify 1.0–1.1.1 used schema version 2 and
+  1.2 uses version 3; both open in this version with every play kept. Only the app's own window can call the history
   commands; content from anywhere else is rejected.
 - **Erasing:** Settings → "Sign out and erase data" deletes the account's plays and any songs no
   longer used, then compacts the file and empties its write-ahead log, so nothing of the erased

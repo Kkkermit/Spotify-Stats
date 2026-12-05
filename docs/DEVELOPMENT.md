@@ -251,6 +251,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`tests/process_kill.rs` starts the test binary again as a writer and kills it mid-save, so it
+needs nothing extra; the tests that make a file read-only skip themselves when run as root (root
+can write anything). To run one of them for real in a container, run the test binary as another
+user.
+
 Some code only compiles for Windows (the window material in `src/window_material.rs`), so the
 Linux CI runners don't see it; the Windows build in the desktop workflow does. On Windows, the
 checks above cover it. Elsewhere, `rustup target add x86_64-pc-windows-msvc` and

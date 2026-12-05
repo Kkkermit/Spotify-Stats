@@ -37,6 +37,7 @@ const {
 	whenKeptRead,
 } = await import("./keptState");
 const { appStorage, readJSON, removeKey, writeJSON } = await import("./storage");
+const { resetWebStorageForTests } = await import("./webStorage");
 
 const settled = () => vi.advanceTimersByTimeAsync(0);
 const marker = () => localStorage.getItem(MARKER_KEY);
@@ -55,6 +56,7 @@ beforeEach(() => {
 	loadAnswer = () => Promise.resolve(structuredClone(file));
 	saves.length = 0;
 	resetKeptForTests();
+	resetWebStorageForTests();
 });
 
 afterEach(() => {
@@ -314,9 +316,11 @@ describe("restoring on start-up", () => {
 			if (key === "ss.settings") throw new DOMException("full", "QuotaExceededError");
 			setItem.call(this, key, value);
 		});
-		expect(await start()).toEqual(["ss.demo"]);
+		// Refused by localStorage, it is still what the app reads this session (webStorage.ts).
+		expect((await start()).sort()).toEqual(["ss.demo", "ss.settings"]);
 		spy.mockRestore();
 		expect(marker()).toBeNull();
+		resetWebStorageForTests();
 		// The next start finds the file still ahead, and puts the setting back then.
 		resetKeptForTests();
 		expect(await start()).toEqual(["ss.settings"]);

@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { appStorage, followOtherTabs } from "../lib/storage";
+import { anyVersion, appStorage, followOtherTabs } from "../lib/storage";
 import { usePlayer } from "../player/store";
 import { LYRICS_OFFSET_LIMIT_MS } from "../settings/store";
 import type { Track } from "../spotify/types";
@@ -43,6 +43,7 @@ export const useLyricsOffsets = create<Store>()(
 		{
 			name: "ss.lyrics-offsets",
 			version: 1,
+			migrate: anyVersion,
 			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byTrack: s.byTrack }),
 			// Storage can hold anything: keep well-formed, non-zero entries only.
@@ -51,7 +52,8 @@ export const useLyricsOffsets = create<Store>()(
 				const byTrack: Store["byTrack"] = {};
 				if (raw && typeof raw === "object") {
 					for (const [key, v] of Object.entries(raw as Record<string, { ms?: unknown; at?: unknown }>).slice(0, MAX_SONGS)) {
-						if (key.length > 200 || !v || typeof v.ms !== "number" || !Number.isFinite(v.ms)) continue;
+						// Assigned, "__proto__" would replace the object's prototype rather than add a song.
+						if (key.length > 200 || key === "__proto__" || !v || typeof v.ms !== "number" || !Number.isFinite(v.ms)) continue;
 						const ms = clampOffset(v.ms);
 						if (ms !== 0) byTrack[key] = { ms, at: typeof v.at === "number" && Number.isFinite(v.at) ? v.at : 0 };
 					}

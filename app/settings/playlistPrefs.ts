@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { appStorage, followOtherTabs } from "../lib/storage";
+import { anyVersion, appStorage, followOtherTabs } from "../lib/storage";
 
 const PLAYLIST_SORTS = ["position", "title", "artist", "album", "added", "duration"] as const;
 export type PlaylistSort = (typeof PLAYLIST_SORTS)[number];
@@ -34,6 +34,7 @@ const usePlaylistPrefs = create<Store>()(
 		{
 			name: "ss.playlist-sort",
 			version: 1,
+			migrate: anyVersion,
 			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byId: s.byId }),
 			// Storage can hold anything: keep only well-formed entries.
@@ -42,7 +43,8 @@ const usePlaylistPrefs = create<Store>()(
 				const byId: Store["byId"] = {};
 				if (raw && typeof raw === "object") {
 					for (const [id, v] of Object.entries(raw as Record<string, Partial<Prefs & { at: number }>>)) {
-						if (v && PLAYLIST_SORTS.includes(v.sort as PlaylistSort) && typeof v.desc === "boolean") byId[id] = { sort: v.sort as PlaylistSort, desc: v.desc, at: Number(v.at) || 0 };
+						// Assigned, "__proto__" would replace the object's prototype rather than add a playlist.
+						if (id !== "__proto__" && v && PLAYLIST_SORTS.includes(v.sort as PlaylistSort) && typeof v.desc === "boolean") byId[id] = { sort: v.sort as PlaylistSort, desc: v.desc, at: Number(v.at) || 0 };
 					}
 				}
 				return { ...current, byId };

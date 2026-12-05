@@ -6,7 +6,7 @@ import { onLateRestore, putBackRestored, restoreKeptState } from "./lib/keptStat
 import { rehydrateStores } from "./lib/storage";
 import { AppErrorBoundary } from "./pages/ErrorPage";
 import { Framed } from "./pages/Framed";
-import { followStoredSession, takeStoredSession } from "./spotify/auth";
+import { followStoredSession, storedSessionContinues, takeStoredSession } from "./spotify/auth";
 import "./styles/index.css";
 
 /** Inside another page's frame (any origin)? Some sandboxed frames refuse even to compare. */
@@ -32,11 +32,12 @@ if (framed()) {
 }
 
 /**
- * The saved copy answered after the app was on screen: whatever ran meanwhile ran under the
- * session storage had then, so this one is new (caches and per-account state reset). Stores that
- * clear themselves on a new session get the restored values back before they're read again.
+ * The saved copy put back another account's session than the one the app started on, or
+ * answered after the app was on screen: whatever ran ran under the session storage had then, so
+ * this one is new (caches and per-account state reset). Stores that clear themselves on a new
+ * session get the restored values back before they're read again.
  */
-async function takeLateRestore() {
+async function takeNewSession() {
 	followStoredSession(false);
 	putBackRestored();
 	await rehydrateStores();
@@ -47,10 +48,12 @@ async function start() {
 	// abruptly when it shuts down or updates), before the first render reads them; or, if the
 	// saved copy is slow to answer, as soon as it does.
 	try {
-		onLateRestore(() => void takeLateRestore());
+		onLateRestore(() => void takeNewSession());
 		if ((await restoreKeptState()).length > 0) {
-			await rehydrateStores();
-			takeStoredSession();
+			if (storedSessionContinues()) {
+				await rehydrateStores();
+				takeStoredSession();
+			} else await takeNewSession();
 		}
 	} finally {
 		render();

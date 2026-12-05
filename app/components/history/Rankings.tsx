@@ -15,7 +15,7 @@ import type { Range } from "../../analytics/history";
 import type { Dataset } from "../../history/dataset";
 import { cn } from "../../lib/cn";
 import { formatDate, formatListening, formatNumber, formatPeriod, formatRelative, pluralize } from "../../lib/format";
-import { appStorage, followOtherTabs } from "../../lib/storage";
+import { anyVersion, appStorage, followOtherTabs } from "../../lib/storage";
 import { InstantPlaylist } from "../library/InstantPlaylist";
 import { Button } from "../ui/Button";
 import { Segmented, Select } from "../ui/Controls";
@@ -37,6 +37,7 @@ interface RankPrefs {
 const useRankPrefs = create<RankPrefs>()(
 	persist((set) => ({ kind: "track", sort: "streams", set: (p) => set(p) }), {
 		name: "ss.streams-rankings",
+		migrate: anyVersion,
 		storage: createJSONStorage(() => appStorage),
 		partialize: ({ kind, sort }) => ({ kind, sort }),
 		merge: (persisted, current) => {

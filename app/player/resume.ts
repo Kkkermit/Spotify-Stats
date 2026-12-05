@@ -15,7 +15,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { formatDuration } from "../lib/format";
-import { appStorage, followOtherTabs } from "../lib/storage";
+import { anyVersion, appStorage, followOtherTabs } from "../lib/storage";
 import { toast } from "../lib/notify";
 import { useSettings } from "../settings/store";
 import { useAuth } from "../spotify/auth";
@@ -82,6 +82,7 @@ export const useResume = create<ResumeStore>()(
 		}),
 		{
 			name: "ss.resume",
+			migrate: anyVersion,
 			storage: createJSONStorage(() => appStorage),
 			partialize: ({ songs, last }) => ({ songs, last }),
 			merge: (persisted, current) => {

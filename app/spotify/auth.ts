@@ -438,9 +438,24 @@ export function signOut(message: string | null = null): void {
 }
 
 /**
+ * Whether the session the saved copy put back into storage continues the one read at start-up:
+ * nothing was signed in then (an emptied WebView), or it is the same sign-in (its newer tokens),
+ * or the demo both times. Otherwise another account's state was loaded, and taking the restored
+ * session must start a new one.
+ */
+export function storedSessionContinues(): boolean {
+	const { status, tokens } = useAuth.getState();
+	const stored = storedSession();
+	if (status === "signed-out") return true;
+	if (status === "demo") return stored.status === "demo";
+	return Boolean(stored.status === "signed-in" && tokens && stored.tokens && sameLogin(tokens, stored.tokens));
+}
+
+/**
  * Desktop start-up, before the first render: take the session the saved copy put back into
- * storage. Nothing has run under the session read at start-up, so this is not a new session:
- * stores that clear themselves on a new one (where songs stopped) keep what was put back.
+ * storage, when it continues the one read at start-up (`storedSessionContinues`). Nothing has
+ * run yet, so this is not a new session: stores that clear themselves on a new one (where songs
+ * stopped) keep what was put back.
  */
 export function takeStoredSession(): void {
 	const stored = storedSession();

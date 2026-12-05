@@ -204,8 +204,8 @@ From then on, Statsify adds new plays itself while it's open or in the tray. See
   **Settings → Lyrics**.
 - **Where it's kept:** in the desktop app, your listening history is one SQLite file in the app's
   data folder ([location on each system](docs/DATABASE.md#where-it-is)), and your settings and
-  sign-in are in the app's own storage on your computer, with a copy in `app-state.json` beside
-  the database. That copy puts them back if Windows shuts down or updates Statsify before the app's
+  sign-in are in the app's own storage on your computer, with a copy in `app-state.json` in the
+  app's data folder. That copy puts them back if Windows shuts down or updates Statsify before the app's
   storage was saved. In a browser, everything stays in that site's browser storage.
 - **Backing up:** close the app and copy the database file
   ([how](docs/DATABASE.md#backups-and-moving-pcs)), or export your history as CSV from

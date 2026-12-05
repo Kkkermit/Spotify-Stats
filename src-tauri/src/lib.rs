@@ -101,9 +101,11 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             app.state::<history::HistoryDb>()
                 .set_path(dir.join(history::FILE_NAME));
-            // The UI's settings and sign-in, kept beside it (app/lib/keptState.ts).
+            // The UI's settings and sign-in (app/lib/keptState.ts), in the local data folder: on
+            // Windows the roaming one can follow the user to other PCs, and two PCs trading one
+            // sign-in's tokens would sign each other out. (The same folder elsewhere.)
             app.state::<app_state::AppState>()
-                .set_path(dir.join(app_state::FILE_NAME));
+                .set_path(app.path().app_local_data_dir()?.join(app_state::FILE_NAME));
             tray::create(app.handle())?;
             Ok(())
         })

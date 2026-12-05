@@ -53,7 +53,8 @@ Out of scope:
 - No backend and no telemetry: your tokens, settings and listening history stay on your device.
 - Spotify's access and refresh tokens are kept in the app's own `localStorage`, because there is
   no server to hold them (standard for a PKCE app). The desktop app also keeps a copy of its
-  storage in `app-state.json` in its data folder, readable only by your user account, so a
+  storage in `app-state.json` in its local data folder (never the roaming one on Windows),
+  readable only by your user account, so a
   shutdown or update that ends the app abruptly doesn't sign you out; the developer log records
   only which keys it saved, never their values. Only Statsify's own origin can read them; the
   Content Security Policy allows no outside scripts and the app never renders data as HTML.

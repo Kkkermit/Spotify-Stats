@@ -7,9 +7,10 @@
 ; tells the shell, so Explorer keeps drawing what it cached for that path (a blank icon, when it
 ; looked while the old version was being replaced) on the desktop and Start menu shortcuts until
 ; they are clicked. SHCNE_ASSOCCHANGED (0x08000000) makes the shell drop its cached icons and
-; redraw every view, and SHCNF_FLUSH (0x1000, with SHCNF_IDLIST, which is 0) returns once it has.
+; redraw every view. SHCNF_FLUSHNOWAIT (0x3000, with SHCNF_IDLIST, which is 0) delivers it without
+; waiting for Explorer, so an Explorer that is busy or hung can't stall the installer.
 !macro StatsifyRefreshShellIcons
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x3000, p 0, p 0)'
 !macroend
 
 ; The end of the install section: the files, the Start menu shortcut and, for silent and passive

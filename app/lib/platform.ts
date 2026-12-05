@@ -61,7 +61,10 @@ function summarizeArgs(cmd: string, args?: Record<string, unknown>): unknown {
 }
 
 function summarizeResult(cmd: string, result: unknown): unknown {
-	if (cmd === "state_load" && result && typeof result === "object") return { keys: Object.keys(result) };
+	if (cmd === "state_load" && result && typeof result === "object") {
+		const { generation, entries } = result as { generation?: unknown; entries?: unknown };
+		return { generation, keys: entries && typeof entries === "object" ? Object.keys(entries) : [] };
+	}
 	if (result instanceof ArrayBuffer) return `[binary, ${result.byteLength} bytes]`;
 	if (ArrayBuffer.isView(result)) return `[binary, ${result.byteLength} bytes]`;
 	if (Array.isArray(result) && result.length > 20) return `[${result.length} items]`;

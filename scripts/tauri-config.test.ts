@@ -79,9 +79,10 @@ describe("the Windows installer", () => {
 	});
 
 	it("tells the shell that icons changed once the files and shortcuts are in place", () => {
-		// SHCNE_ASSOCCHANGED with SHCNF_IDLIST | SHCNF_FLUSH: drop the cached icons, redraw, then return.
+		// SHCNE_ASSOCCHANGED with SHCNF_IDLIST | SHCNF_FLUSHNOWAIT: drop the cached icons and redraw,
+		// without waiting on Explorer.
 		expect(lines(macro("StatsifyRefreshShellIcons"))).toEqual([
-			"System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'",
+			"System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x3000, p 0, p 0)'",
 		]);
 		expect(lines(macro("NSIS_HOOK_POSTINSTALL"))).toEqual(["!insertmacro StatsifyRefreshShellIcons"]);
 	});

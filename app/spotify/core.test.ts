@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../settings/store";
-import { completeLogin, currentSession, enterDemo, followStoredSession, getAccessToken, rememberAccount, signOut, useAuth } from "./auth";
+import { completeLogin, currentSession, enterDemo, followStoredSession, getAccessToken, rememberAccount, signOut, takeStoredSession, useAuth } from "./auth";
 import { buildPath, collectPages, REQUEST_TIMEOUT_MS, spotify, SpotifyError } from "./client";
 import * as N from "./normalize";
 import { base64Url, codeChallenge, randomString } from "./pkce";
@@ -197,6 +197,19 @@ describe("auth", () => {
 		expect(useAuth.getState().tokens?.account).toBeUndefined();
 	});
 
+	it("takes the sign-in put back before the first render without starting a new session", async () => {
+		const { useResume } = await import("../player/resume");
+		signOut();
+		const session = currentSession();
+		useResume.setState({ songs: { "spotify:track:a": { ms: 60_000, at: Date.now() } } });
+		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "a", refreshToken: "r2", expiresAt: Date.now() + 3_600_000, scope: "", login: "L1" }));
+		takeStoredSession();
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", error: null, tokens: { refreshToken: "r2" } });
+		expect(currentSession()).toBe(session);
+		// Where songs stopped, put back with it, isn't cleared as if someone else had signed in.
+		expect(Object.keys(useResume.getState().songs)).toEqual(["spotify:track:a"]);
+	});
+
 	it("takes a sign-in put back on desktop start-up, and a sign-out, without blaming another tab", () => {
 		signOut();
 		localStorage.setItem("ss.auth", JSON.stringify({ accessToken: "a", refreshToken: "r2", expiresAt: Date.now() + 3_600_000, scope: "", login: "L1" }));
@@ -274,6 +287,27 @@ describe("auth across tabs", () => {
 		expect(await getAccessToken()).toBe("access-2");
 		expect(useAuth.getState().status).toBe("signed-in");
 		expect(useAuth.getState().tokens?.refreshToken).toBe("refresh-2");
+	});
+
+	it("refreshes with a newer refresh token that arrived meanwhile, even when its access token has expired", async () => {
+		signedInWith(tokens(1, "L1", -1000));
+		const sent: string[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init: RequestInit) => {
+				const used = new URLSearchParams(init.body as string).get("refresh_token") ?? "";
+				sent.push(used);
+				if (used === "refresh-1") {
+					// The desktop app's saved copy, read late, put back the sign-in's newer tokens.
+					localStorage.setItem("ss.auth", JSON.stringify(tokens(2, "L1", -1000)));
+					return json({ error: "invalid_grant" }, { status: 400 });
+				}
+				return json({ access_token: "access-3", refresh_token: "refresh-3", expires_in: 3600 });
+			}),
+		);
+		expect(await getAccessToken()).toBe("access-3");
+		expect(sent).toEqual(["refresh-1", "refresh-2"]);
+		expect(useAuth.getState()).toMatchObject({ status: "signed-in", tokens: { refreshToken: "refresh-3" } });
 	});
 
 	it("uses a token another tab already refreshed instead of refreshing again", async () => {

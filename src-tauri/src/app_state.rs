@@ -72,8 +72,34 @@ fn total_bytes(entries: &Entries) -> usize {
         .sum()
 }
 
+/// What reading a file found.
+enum Parsed {
+    Saved(Saved),
+    /// Written by a newer Statsify, in a format this one may not understand.
+    Newer(u32),
+    Invalid,
+}
+
+#[derive(Deserialize)]
+struct VersionOnly {
+    version: u32,
+}
+
 /// What a file holds, keeping only entries the UI could have saved.
-fn parse(bytes: &[u8]) -> Option<Saved> {
+fn parse(bytes: &[u8]) -> Parsed {
+    // The version first: a newer format is left alone even if it doesn't parse as this one.
+    if let Ok(VersionOnly { version }) = serde_json::from_slice(bytes) {
+        if version > VERSION {
+            return Parsed::Newer(version);
+        }
+    }
+    match parse_current(bytes) {
+        Some(saved) => Parsed::Saved(saved),
+        None => Parsed::Invalid,
+    }
+}
+
+fn parse_current(bytes: &[u8]) -> Option<Saved> {
     let file: StateFile = serde_json::from_slice(bytes).ok()?;
     let mut entries: Entries = file
         .entries
@@ -222,8 +248,15 @@ impl AppState {
             let path = inner.path.clone().ok_or("Settings storage isn't ready.")?;
             let saved = match std::fs::read(&path) {
                 Ok(bytes) => match parse(&bytes) {
-                    Some(saved) => saved,
-                    None => {
+                    Parsed::Saved(saved) => saved,
+                    // Neither read nor replaced, like a history database from a newer schema: going
+                    // back to the newer version finds it as it was.
+                    Parsed::Newer(version) => {
+                        return Err(format!(
+                            "The saved settings are from a newer version of Statsify (format {version}). Update Statsify to use them."
+                        ))
+                    }
+                    Parsed::Invalid => {
                         // Keep it for whoever wants to look, out of the way of the next save.
                         let _ = std::fs::rename(&path, path.with_extension("json.bad"));
                         Saved::default()
@@ -441,7 +474,7 @@ mod tests {
         let dir = temp_dir("edited");
         std::fs::create_dir_all(&dir).unwrap();
         let file = serde_json::json!({
-            "version": 7,
+            "version": 1,
             "entries": { "ss.settings": "{}", "../escape": "1", "ss.ok": null }
         });
         std::fs::write(dir.join(FILE_NAME), file.to_string()).unwrap();
@@ -456,6 +489,26 @@ mod tests {
         )
         .unwrap();
         assert!(state_in(&dir).load().unwrap().entries.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_from_a_newer_version_is_neither_read_nor_replaced() {
+        let dir = temp_dir("newer");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILE_NAME);
+        for newer in [
+            r#"{"version":2,"generation":9,"entries":{"ss.settings":"{}"},"more":{}}"#,
+            r#"{"version":2,"layout":["something else entirely"]}"#,
+        ] {
+            std::fs::write(&path, newer).unwrap();
+            let state = state_in(&dir);
+            let refused = state.load().unwrap_err();
+            assert!(refused.contains("newer version"), "{refused}");
+            assert!(state.save(entries(&[("ss.demo", Some("true"))])).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+            assert!(!dir.join("app-state.json.bad").exists());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

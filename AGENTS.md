@@ -119,7 +119,7 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `src/lib.rs`                | `run()`: plugins (window state without decorations), tray and history-path set-up, the Dock's reopen on macOS; `with_commands` (every command and its state); `app_info`, `open_devtools` |
 | `src/oauth.rs`              | Loopback OAuth listener (`oauth_listen`, `oauth_cancel`)                                                                         |
 | `src/history.rs`            | Listening-history SQLite database (`history_load/apply/delete/info`), schema and migrations, the binary load format              |
-| `src/app_state.rs`          | A copy of the UI's saved state (`state_load/save`): `app-state.json` beside the database, written atomically, restored when the WebView's storage lost it |
+| `src/app_state.rs`          | A copy of the UI's saved state (`state_load/save`): `app-state.json` in the local data folder, written atomically with a generation, restored when the WebView's storage lost it; a newer format is refused untouched |
 | `src/spotify_app.rs`        | Starting the Spotify app hidden (`spotify_launch_hidden`): a pure `plan()` per OS, process spawning, the "already running" check |
 | `src/tray.rs`               | Tray icon and menu (`set_tray_tooltip`); forwards playback actions to the UI as `tray-action` events                             |
 | `src/window_material.rs`    | Mica / Acrylic behind the window (`window_set_material`): a pure `plan()`, and on Windows the window subclass that keeps it drawn while inactive |
@@ -583,8 +583,10 @@ already replaced: signed out at the next start) or all of its storage (no settin
 no sign-in, while the history in SQLite was fine). So every write to a kept `ss.*` key
 (everything but `NOT_KEPT`: the artwork and accent caches and a sign-in in progress) also goes to
 the shell at once (`ss.resume` at most every 30 s; everything when the window hides), removals as
-`null`, and Rust writes `app-state.json` beside the database: a new file, flushed, renamed over the
-old one (0600 on macOS and Linux). Every write counts up the file's **generation**, which the UI
+`null` (keys the shell would refuse, or values over 1 MB, stay in localStorage only), and Rust
+writes `app-state.json` in the local data folder (`app_local_data_dir`: on Windows not the roaming
+one, which could carry one sign-in's tokens to another PC): a new file, flushed, renamed over the
+old one (0600 on macOS and Linux). A file from a newer format is refused and left as it is. Every write counts up the file's **generation**, which the UI
 notes in localStorage (`ss.kept`) once the save has landed. Before the first render, `main.tsx`
 asks for the file (`restoreKeptState`) and decides which side is right:
 - localStorage behind the file (its note is older, or missing) lost writes: the file's values go
@@ -593,10 +595,16 @@ asks for the file (`restoreKeptState`) and decides which side is right:
   that doesn't keep it (switching versions back and forth): localStorage is copied to the file;
 - a WebView holding none of the kept keys lost them, whatever its note says: it never erases the
   file.
-Then it rehydrates the persisted stores and the session (`followStoredSession(false)`). Nothing is
-saved before the file has been read: if it doesn't answer within 3 s the app shows without it,
-keeps trying (backing off), and when it answers puts back what it holds (`onLateRestore`), keeping
-whatever changed meanwhile. A file that can't be read is neither trusted nor overwritten. The
+Then it rehydrates the persisted stores and takes the session put back without starting a new one
+(`takeStoredSession`: nothing ran under the old one, and stores that clear themselves on a new
+session would lose what was put back). Nothing is saved before the file has been read: if it
+doesn't answer within 3 s the app shows without it, keeps trying (backing off), and when it
+answers takes what it holds (`onLateRestore`: a new session, `putBackRestored`, rehydrate). Where
+the file is ahead it wins over what changed meanwhile too, because that ran on stale storage; and
+a token refresh waits for the file (`whenKeptRead`, up to 20 s) and retries with a newer refresh
+token of the same sign-in before signing out, so a spent token never signs anyone out. Timing uses
+`performance.now()` (the wall clock can be set back at boot), and a save the shell doesn't answer
+in 15 s counts as failed. A file that can't be read is neither trusted nor overwritten. The
 browser build has none of this.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event

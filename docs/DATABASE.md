@@ -15,13 +15,17 @@ The file belongs to you: open it with any SQLite tool (for example
 The Streams and Import pages show the file name, play count and size. The folder name is the
 app's bundle identifier from `src-tauri/tauri.conf.json`.
 
-Next to it, `app-state.json` keeps a copy of everything else Statsify remembers: settings and the
-Client ID, the Spotify sign-in, playlist folders and pins, lyrics timing, where songs stopped. The
-app keeps these in its WebView's storage, which can lose recent changes, or everything, when
-Windows ends the app abruptly (shutting down, or an installer updating it). Statsify writes the
-copy as soon as something changes and puts back what the WebView lost when it starts. It holds
-your sign-in's tokens, so treat it like a password: only your user account can read it. Deleting
-it is harmless; the app writes it again.
+`app-state.json` keeps a copy of everything else Statsify remembers: settings and the Client ID,
+the Spotify sign-in, playlist folders and pins, lyrics timing, where songs stopped. It sits in the
+same folder on macOS and Linux; on Windows it is in `%LOCALAPPDATA%\com.kkkermit.spotifystats\`,
+which, unlike `%APPDATA%`, never follows you to another PC with a roaming profile (two PCs sharing
+one sign-in's tokens would sign each other out). The app keeps these things in its WebView's
+storage, which can lose recent changes, or everything, when Windows ends the app abruptly
+(shutting down, or an installer updating it). Statsify writes the copy as soon as something
+changes and puts back what the WebView lost when it starts. It holds your sign-in's tokens, so
+treat it like a password: only your user account can read it. Deleting it is harmless; the app
+writes it again. A copy written by a newer Statsify is left untouched (going back to that version
+finds it as it was).
 
 The browser build (and demo mode) can't write files, so it keeps history in the browser's
 IndexedDB instead. History saved there by an earlier desktop version is moved into the database
@@ -132,7 +136,7 @@ Quit Statsify (with **Keep running in the tray** on, closing the window only hid
 **Quit** in the tray menu), then copy `listening-history.sqlite3`: as it quits, the app folds its
 write-ahead log into that file. If `listening-history.sqlite3-wal` is there too (the app didn't get to quit
 normally), copy it as well. To restore, put the files back in the same folder before starting the
-app. Copy `app-state.json` too to keep your settings and folders (it also signs you in, so keep the
+app. Copy `app-state.json` too ([where it is](#where-it-is)) to keep your settings and folders (it also signs you in, so keep the
 copy somewhere private). You can also export a CSV of any period from the Streams page, or everything from the Import
 page.
 

@@ -8,6 +8,7 @@
  */
 import { create } from "zustand";
 import { DESKTOP_REDIRECT_URI, DESKTOP_SIGN_IN_PORT, envClientId, IS_DESKTOP, isValidClientId, webRedirectUri } from "../lib/env";
+import { keptRead, whenKeptRead } from "../lib/keptState";
 import { desktopOAuthListen, openExternal } from "../lib/platform";
 import { readJSON, removeKey, writeJSON } from "../lib/storage";
 import { useSettings } from "../settings/store";
@@ -340,7 +341,13 @@ export async function completeLogin(callbackUrl: string): Promise<void> {
 	removeKey(DEMO_KEY);
 }
 
-async function refresh(tokens: Tokens, epoch: number): Promise<string> {
+/**
+ * How long a refresh waits for the desktop app's saved copy to be read (`keptState.ts`): it may
+ * hold a newer refresh token than the WebView, and spending the old one signs the user out.
+ */
+const KEPT_WAIT_MS = 20_000;
+
+async function refresh(tokens: Tokens, epoch: number, retried = false): Promise<string> {
 	const id = tokens.clientId ?? clientId();
 	if (!id) throw new AuthError("Client ID missing", "no_client_id");
 	const { response, data } = await requestToken(
@@ -353,9 +360,12 @@ async function refresh(tokens: Tokens, epoch: number): Promise<string> {
 		// Another tab may have refreshed this sign-in first. Spotify rotates refresh tokens, so the
 		// one sent here can be spent while that tab's new one works: carry on with it, don't sign out.
 		const shared = storedTokens();
-		if (shared && sameLogin(shared, tokens) && shared.refreshToken !== tokens.refreshToken && shared.expiresAt - Date.now() > 60_000) {
+		if (shared && sameLogin(shared, tokens) && shared.refreshToken !== tokens.refreshToken) {
 			useAuth.setState({ tokens: shared });
-			return shared.accessToken;
+			if (shared.expiresAt - Date.now() > 60_000) return shared.accessToken;
+			// A newer refresh token arrived meanwhile (the desktop app's saved copy, read late) but
+			// its access token has expired too: refresh with it before giving up.
+			if (!retried) return refresh(shared, epoch, true);
 		}
 		if (response.status === 400 || response.status === 401) {
 			signOut("Your Spotify session expired. Please sign in again.");
@@ -382,6 +392,16 @@ export async function getAccessToken(forceRefresh = false): Promise<string> {
 	const tokens = useAuth.getState().tokens;
 	if (!tokens) throw new AuthError("Not signed in", "expired");
 	if (!forceRefresh && tokens.expiresAt - Date.now() > 60_000) return tokens.accessToken;
+	if (!keptRead()) {
+		await whenKeptRead(KEPT_WAIT_MS);
+		// The copy may have put back newer tokens for this sign-in (or another sign-in, which the
+		// late restore takes over as a new session): never spend the old refresh token then.
+		const stored = storedTokens();
+		if (useAuth.getState().tokens === tokens && stored && sameLogin(stored, tokens) && stored.refreshToken !== tokens.refreshToken) {
+			useAuth.setState({ tokens: stored });
+		}
+		if (useAuth.getState().tokens !== tokens) return getAccessToken(forceRefresh);
+	}
 	// Another tab may have refreshed this sign-in already (a tab the browser froze misses the
 	// news): use its token rather than spend a refresh token that Spotify may since have replaced.
 	const shared = refreshing ? null : storedTokens();
@@ -415,6 +435,16 @@ export function signOut(message: string | null = null): void {
 	removeKey(PENDING_KEY);
 	removeKey(DEMO_KEY);
 	useAuth.setState({ status: "signed-out", tokens: null, error: message, signInFailed: false, session: sessionEpoch });
+}
+
+/**
+ * Desktop start-up, before the first render: take the session the saved copy put back into
+ * storage. Nothing has run under the session read at start-up, so this is not a new session:
+ * stores that clear themselves on a new one (where songs stopped) keep what was put back.
+ */
+export function takeStoredSession(): void {
+	const stored = storedSession();
+	useAuth.setState({ status: stored.status, tokens: stored.tokens, error: null, signInFailed: false });
 }
 
 export function enterDemo(): void {

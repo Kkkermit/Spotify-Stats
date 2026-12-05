@@ -100,6 +100,39 @@ test.describe("restarts and updates on the desktop", () => {
 		);
 	});
 
+	test("a copy that answers late still beats a spent refresh token", async ({ page }) => {
+		const errors = trackErrors(page);
+		const desktop = await fakeDesktop(page);
+		const log = await mockSpotify(page, { expired: true, refresh: "rotating" });
+		await page.goto("/");
+		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible();
+		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes("refresh-2")));
+
+		// A slow disk at boot: the copy answers after the app is already on screen, running on the
+		// spent token the WebView kept. Its refresh waits for the copy instead of signing out.
+		await desktop.setFault("state_load", { delayMs: 5_000, times: 1 });
+		await restartAfter(
+			page,
+			lostLatestWrites(() =>
+				localStorage.setItem(
+					"ss.auth",
+					JSON.stringify({
+						accessToken: "access-0",
+						refreshToken: "refresh-0",
+						expiresAt: Date.now() - 1000,
+						scope: "",
+					}),
+				),
+			),
+		);
+
+		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText(/session expired/i)).toHaveCount(0);
+		expect(log.tokenRequests.map((r) => r.get("refresh_token"))).toEqual(["refresh-0"]);
+		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes("refresh-2")));
+		expect(errors).toEqual([]);
+	});
+
 	test("a sign-out the WebView never saved stays signed out", async ({ page }) => {
 		const desktop = await fakeDesktop(page);
 		await mockSpotify(page);

@@ -2,11 +2,11 @@ import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installDevlog } from "./lib/devlog";
-import { onLateRestore, restoreKeptState } from "./lib/keptState";
+import { onLateRestore, putBackRestored, restoreKeptState } from "./lib/keptState";
 import { rehydrateStores } from "./lib/storage";
 import { AppErrorBoundary } from "./pages/ErrorPage";
 import { Framed } from "./pages/Framed";
-import { followStoredSession } from "./spotify/auth";
+import { followStoredSession, takeStoredSession } from "./spotify/auth";
 import "./styles/index.css";
 
 /** Inside another page's frame (any origin)? Some sandboxed frames refuse even to compare. */
@@ -31,18 +31,33 @@ if (framed()) {
 	void start();
 }
 
-/** Storage was put back: read it again, the session included. */
-async function takeRestored() {
-	await rehydrateStores();
+/**
+ * The saved copy answered after the app was on screen: whatever ran meanwhile ran under the
+ * session storage had then, so this one is new (caches and per-account state reset). Stores that
+ * clear themselves on a new session get the restored values back before they're read again.
+ */
+async function takeLateRestore() {
 	followStoredSession(false);
+	putBackRestored();
+	await rehydrateStores();
 }
 
 async function start() {
 	// Desktop: put back the settings and sign-in the WebView's storage lost (Windows ends the app
 	// abruptly when it shuts down or updates), before the first render reads them; or, if the
 	// saved copy is slow to answer, as soon as it does.
-	onLateRestore(() => void takeRestored());
-	if ((await restoreKeptState()).length > 0) await takeRestored();
+	try {
+		onLateRestore(() => void takeLateRestore());
+		if ((await restoreKeptState()).length > 0) {
+			await rehydrateStores();
+			takeStoredSession();
+		}
+	} finally {
+		render();
+	}
+}
+
+function render() {
 	root.render(
 		<StrictMode>
 			<AppErrorBoundary>

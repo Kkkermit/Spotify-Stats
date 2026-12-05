@@ -89,14 +89,14 @@ describe("developer log", () => {
 		const { invokeDesktop } = await import("./platform");
 		clearDevlog();
 		const auth = JSON.stringify({ accessToken: "secret-access", refreshToken: "secret-refresh" });
-		invoke.mockResolvedValueOnce(null).mockResolvedValueOnce({ "ss.auth": auth, "ss.demo": null });
+		invoke.mockResolvedValueOnce(3).mockResolvedValueOnce({ generation: 3, entries: { "ss.auth": auth, "ss.demo": null } });
 		await invokeDesktop("state_save", { changes: { "ss.auth": auth, "ss.demo": null } });
 		await invokeDesktop("state_load");
 		const logged = JSON.stringify(getDevlog());
 		expect(logged).not.toContain("secret");
 		expect(getDevlog().map((e) => e.data)).toEqual([
-			{ args: { saved: ["ss.auth"], removed: ["ss.demo"] }, result: null },
-			{ args: undefined, result: { keys: ["ss.auth", "ss.demo"] } },
+			{ args: { saved: ["ss.auth"], removed: ["ss.demo"] }, result: 3 },
+			{ args: undefined, result: { generation: 3, keys: ["ss.auth", "ss.demo"] } },
 		]);
 	});
 });

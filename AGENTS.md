@@ -130,11 +130,13 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 | `tauri.conf.json`           | Window, bundle targets, identifier (fixes the data folder; never change it), CSP                                                 |
 | `tauri.macos.conf.json`     | macOS: the same main window with the system's frame (traffic lights over the title bar); merged over `tauri.conf.json` on a Mac  |
 | `windows/installer-hooks.nsh` | NSIS hooks (`bundle > windows > nsis > installerHooks`): after installing, and after the finish page makes the desktop shortcut, tell Windows to redraw icons (an updated exe otherwise leaves a blank shortcut icon) |
-| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, the saved state across restarts, every command refusing remote origins; a history benchmark |
+| `tests/`                    | Integration tests through Tauri's IPC layer with the mock runtime: history commands, the sign-in listener, the launcher, launch-plan edge cases, the window material's arguments, the saved state across restarts, every command refusing remote origins, the app killed mid-save (`process_kill.rs`); a history benchmark |
 
 ### `e2e/`, `scripts/`, `docs/`
 
-- `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
+- `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `fake-history.ts` is the fake
+  desktop's history database, kept in the test (outside the page) and answered in the SSH1 load
+  format, so it survives reloads. `mock-spotify.ts` fakes the Web API,
   the accounts service, LRCLIB and image hosts with scriptable scenarios (`refresh: "rotating"`
   refuses a spent refresh token, as Spotify does); `fake-desktop.ts` fakes
   the Tauri bridge (full screen and maximised included; the Windows app, or a Mac with
@@ -270,22 +272,31 @@ on desktop and never touches the SQLite database. Any new endpoint the UI uses n
 - **Store** (`history/store.ts`): the active account's dataset. `load()` returns the in-flight load;
   every write goes through `mutate()`, which serialises writes, applies them to the latest dataset
   and refuses to commit if the session changed; `reset()` bumps an epoch and terminates a running
-  import worker. If storage can't be read at all, saving stops rather than risk overwriting it. On
-  the web, a save is refused if another tab saved since (`HistoryChangedError`), and `mutate()`
-  starts again from what that tab saved, so a tab opened before an import can't undo it.
+  import worker. If storage can't be read at all, saving stops rather than risk overwriting it. A
+  save is refused if storage no longer holds what it was computed from (`HistoryChangedError`):
+  on the web another tab saved since; on desktop the database answers `"history_changed"` (a save
+  that went through but reported an error would otherwise be stored twice). `mutate()` then starts
+  again from what storage holds, so a tab opened before an import can't undo it.
 - **Storage** (`history/storage.ts`): on the web (and for the demo everywhere) one IndexedDB record per
   account. On desktop, the SQLite database owned by Rust (`history/sqlite.ts` ↔
   `src-tauri/src/history.rs`): `history_load` returns the whole history as one binary blob
   ("SSH1" header, JSON string tables, then 8-byte-aligned columns; see `docs/DATABASE.md`) that is
   decoded straight into typed arrays; saves send only the plays that changed (`history/diff.ts`),
-  and a first save goes in 50k-row chunks (a failed chunk makes the next save rewrite everything).
-  History left in IndexedDB by older desktop versions moves into the database on first load.
+  with `expect: { plays, updatedAt }` of the history they were computed from. A whole history (a
+  first save, or after a failed one) goes in 50k-row parts: all but the last to `history_stage`,
+  which writes only the connection's TEMP database, and the last `history_apply` with
+  `staged: { id, plays }` swaps everything in one transaction, refused if a part is missing, so a
+  kill between parts leaves the previous history whole. History left in IndexedDB by older desktop
+  versions moves into the database on first load.
 - **Rust side**: one connection behind a mutex, opened lazily in the app data folder, WAL mode,
   every save in one transaction, inputs validated (dates, lengths, text clipped to 300 bytes),
-  schema migrations in a transaction, files from a newer schema refused untouched, unused songs
-  removed, and all work on a blocking worker thread so the window never freezes. Erasing compacts
-  the file and empties the write-ahead log, and quitting closes the database, which folds the log
-  into the file.
+  schema migrations in a transaction, files from a newer schema refused untouched (their `-wal`
+  too), a `-wal` beside a missing or empty database refused rather than deleted by SQLite, unused
+  songs removed, and all work on a blocking worker thread so the window never freezes. A file
+  deleted or replaced while open (macOS, Linux; Windows refuses both) is written back or picked
+  up, a read-only file is reopened once it is writable again, and the log is cut back to 16 MB
+  after checkpoints (`journal_size_limit`). Erasing compacts the file and empties the
+  write-ahead log, and quitting closes the database, which folds the log into the file.
 - **Import** (`history/parse.ts`, `history/import.worker.ts`): Spotify's Extended streaming
   history, Account data and video history, from JSON or zip, parsed in a Web Worker one zip entry
   at a time with size caps (zip-bomb safe) and count caps (a zip's directory can claim billions of
@@ -316,7 +327,10 @@ tokens as `account`), so a PC that starts before its network does still opens it
 folders. When neither is known and that request fails, they show the error with a retry rather
 than loading for ever. Until it has opened nothing claims there is no history (no "import your
 history" yet). While it loads they show `HistorySkeleton`: the stat tiles and first chart they
-open with.
+open with, saying after 8 s that opening is taking longer than usual. When the database can't be
+opened (locked, damaged, from a newer version) the phase is `unavailable` and they show
+`HistoryUnavailable` (why, and Try again), never the import nudge; a save the database refused
+says so ("Couldn't save new plays: …"), not that Spotify couldn't be reached.
 
 **Charts** (`components/charts/`): `ChartFrame` is the card with the "Table" twin; `AreaChart`,
 `ColumnChart`, `BarList`, `SplitBar`, `Meter` and the heatmaps (`Heatmaps.tsx`) draw in the theme's
@@ -537,6 +551,7 @@ else Windows.
 | `history_load`          | Whole account history as a binary blob                      | Async, blocking worker; raw IPC response            |
 | `history_apply`         | Insert/delete plays and account metadata in one transaction | Async; validates everything                         |
 | `history_delete`        | Erase an account, drop unused songs, VACUUM, empty the log  | Async                                               |
+| `history_stage`         | One part of a whole history, into the connection's TEMP database | Async; lands only with `history_apply`'s `staged` |
 | `history_info`          | File path, size, play and song counts                       | Async                                               |
 | `state_load`            | The saved copy of the UI's `ss.*` keys (`null`: removed)    | Async; a file it can't read is an error, never "empty" |
 | `state_save`            | Save changed keys (`null` removes), atomically             | Async; only valid `ss.*` keys, values ≤ 1 MB, file ≤ 4 MB |
@@ -880,6 +895,9 @@ modules that need context are welcome.
   - `versions.spec.ts`: updating from v1.0.0 and v1.2.2 (their storage as recorded in
     `app/lib/releases.testdata.ts`), and switching to an older release and back: nothing reset,
     nobody signed out.
+  - `database.spec.ts`: the history database slow, failing (locked, newer version) then retried,
+    never answering, returning a corrupt blob; saves of new plays and imports failing or slow, an
+    answer lost, reloads mid-sync and mid-import: history afterwards = history before + new plays.
   - `storage-faults.spec.ts`: the desktop app with a saved copy that is slow, fails or never
     answers (reads and saves), a slow, offline, flapping or refusing network and token endpoint,
     and races (restart storms, signing out, trying the demo or signing in while the copy is slow,
@@ -944,7 +962,11 @@ label)` (axe WCAG 2.2 A/AA, no serious or critical violations), `enterDemo`, `se
   sign-in listener against raw, malformed, slow and oversized HTTP requests, launch plans,
   window-material plans) and integration tests through the IPC layer with Tauri's mock runtime
   (`tests/`), including hostile input, damaged database files, concurrent calls, rejecting remote
-  origins and answering off the calling thread. `tests/history_bench.rs` times the history
+  origins and answering off the calling thread. `tests/process_kill.rs` re-runs the test binary as
+  a writer and kills it between staged parts, inside saves, inside erasing and mid-write of
+  `app-state.json`, then checks the files hold exactly one finished save; files as every shipped
+  schema made them (with and without their `-wal`) open with every row kept. The read-only tests
+  skip themselves as root. `tests/history_bench.rs` times the history
   commands and their heap on 200k plays; run it before and after touching that code:
   `cargo test --release --test history_bench -- --ignored --nocapture`. Launcher tests use a fake
   `spotify` script and skip themselves if a real Spotify is installed at a fixed path. Windows-only

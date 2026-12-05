@@ -26,6 +26,7 @@ fn history_app(dir: &Path) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
             .invoke_handler(tauri::generate_handler![
                 history::history_load,
                 history::history_apply,
+                history::history_stage,
                 history::history_delete,
                 history::history_info
             ]),
@@ -317,6 +318,99 @@ fn concurrent_commands_run_one_at_a_time() {
     assert!(left <= 5, "{left} plays survived the erase");
 }
 
+fn stage(
+    webview: &WebviewWindow<MockRuntime>,
+    id: &str,
+    first: bool,
+    insert: Vec<serde_json::Value>,
+) -> Result<u64, String> {
+    let body = serde_json::json!({ "owner": "me", "stage": { "id": id, "first": first, "insert": insert } });
+    get_ipc_response(webview, request("history_stage", body))
+        .map(|answer| answer.deserialize::<u64>().unwrap())
+        .map_err(|err| err.to_string())
+}
+
+/// `history_apply` with these fields of `change` and the meta every save carries.
+fn save(
+    webview: &WebviewWindow<MockRuntime>,
+    mut change: serde_json::Value,
+) -> Result<u64, String> {
+    change["meta"] =
+        serde_json::json!({ "sources": [], "podcastMs": 0, "podcastPlays": 0, "updatedAt": 7 });
+    let body = serde_json::json!({ "owner": "me", "change": change });
+    get_ipc_response(webview, request("history_apply", body))
+        .map(|answer| answer.deserialize::<u64>().unwrap())
+        .map_err(|err| err.to_string())
+}
+
+fn plays(from: u32, n: u32) -> Vec<serde_json::Value> {
+    (from..from + n)
+        .map(|i| play(T0 + f64::from(i), &format!("song {}", i % 9)))
+        .collect()
+}
+
+/// A history too large for one message is sent as staged parts and a last save that swaps
+/// them in (`sqliteSave`). The app ending between parts (here the database closed, as when it
+/// quits) leaves the stored history whole, and the unfinished rewrite can't be finished.
+#[test]
+fn a_rewrite_in_parts_survives_the_app_ending_between_parts() {
+    let dir = TempDir::new("staged");
+    let (app, webview) = history_app(&dir.0);
+    assert_eq!(apply(&webview, true, plays(0, 20), vec![]), Ok(20));
+
+    assert_eq!(stage(&webview, "r1", true, plays(1_000, 50)), Ok(50));
+    assert_eq!(stage(&webview, "r1", false, plays(2_000, 50)), Ok(100));
+    app.state::<HistoryDb>().close();
+    assert_eq!(
+        header(&load(&webview).unwrap())["n"],
+        20,
+        "the history is as it was"
+    );
+    let finish = serde_json::json!({ "replace": true, "insert": plays(3_000, 5), "delete": [],
+        "staged": { "id": "r1", "plays": 100 } });
+    let err = save(&webview, finish).unwrap_err();
+    assert!(err.contains("interrupted"), "{err}");
+    assert_eq!(header(&load(&webview).unwrap())["n"], 20);
+
+    assert_eq!(stage(&webview, "r2", true, plays(1_000, 50)), Ok(50));
+    assert_eq!(stage(&webview, "r2", false, plays(2_000, 50)), Ok(100));
+    let finish = serde_json::json!({ "replace": true, "insert": plays(3_000, 5), "delete": [],
+        "staged": { "id": "r2", "plays": 100 } });
+    assert_eq!(save(&webview, finish), Ok(105));
+    let blob = load(&webview).unwrap();
+    assert_eq!(header(&blob)["n"], 105);
+    let first = f64::from_le_bytes(blob[8 + header_len(&blob)..][..8].try_into().unwrap());
+    assert_eq!(first, T0 + 1_000.0, "the old plays are gone");
+}
+
+fn header_len(blob: &[u8]) -> usize {
+    u32::from_le_bytes(blob[4..8].try_into().unwrap()) as usize
+}
+
+/// An incremental save carries the play count and save time of the history it was computed
+/// from; the database refuses it with "history_changed" when it holds something else, and the
+/// UI reads the history again (`HistoryChangedError`).
+#[test]
+fn a_difference_computed_from_another_history_is_refused() {
+    let dir = TempDir::new("expect");
+    let (_app, webview) = history_app(&dir.0);
+    assert_eq!(
+        save(
+            &webview,
+            serde_json::json!({ "replace": true, "insert": plays(0, 3), "delete": [] })
+        ),
+        Ok(3)
+    );
+    let stale = serde_json::json!({ "replace": false, "insert": plays(10, 1), "delete": [],
+        "expect": { "plays": 2, "updatedAt": 7 } });
+    // Errors cross the bridge as JSON strings.
+    let changed = serde_json::json!(history::CHANGED).to_string();
+    assert_eq!(save(&webview, stale), Err(changed));
+    let fresh = serde_json::json!({ "replace": false, "insert": plays(10, 1), "delete": [],
+        "expect": { "plays": 3, "updatedAt": 7 } });
+    assert_eq!(save(&webview, fresh), Ok(4));
+}
+
 /// A file that isn't a database is reported in words and never written to: the UI then
 /// stops saving rather than replace the user's file with a new history.
 #[test]
@@ -357,4 +451,33 @@ fn a_truncated_file_does_not_load_as_a_shorter_history() {
         Err(err) => assert!(err.contains("The history database"), "{err}"),
         Ok(blob) => panic!("loaded {} from half a file", header(&blob)["n"]),
     }
+}
+
+/// A damaged file put right while the app runs (a backup copied back over it): the next try
+/// opens it, without a restart. An empty file is a new database: there was nothing in it to
+/// keep.
+#[test]
+fn a_damaged_file_put_right_opens_without_a_restart() {
+    let dir = TempDir::new("put-right");
+    let path = dir.0.join(history::FILE_NAME);
+    let (app, webview) = history_app(&dir.0);
+    let all = plays(0, 3_000);
+    assert_eq!(apply(&webview, true, all, vec![]), Ok(3_000));
+    app.state::<HistoryDb>().close();
+    let good = std::fs::read(&path).unwrap();
+    for damage in [
+        &good[..good.len() / 3],
+        &b"not a database at all".repeat(50)[..],
+    ] {
+        std::fs::write(&path, damage).unwrap();
+        let err = load(&webview).unwrap_err();
+        assert!(err.contains("The history database"), "{err}");
+        assert!(apply(&webview, false, plays(9_000, 1), vec![]).is_err());
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(header(&load(&webview).unwrap())["n"], 3_000);
+        app.state::<HistoryDb>().close();
+    }
+    std::fs::write(&path, b"").unwrap();
+    assert!(load(&webview).unwrap().is_empty());
+    assert_eq!(apply(&webview, true, plays(0, 2), vec![]), Ok(2));
 }

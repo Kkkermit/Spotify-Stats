@@ -14,6 +14,7 @@ import { ButtonLink } from "../ui/Button";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
 import { Rankings } from "./Rankings";
 import { HistorySkeleton } from "./HistorySkeleton";
+import { HistoryUnavailable } from "./HistoryUnavailable";
 import { useHistoryPhase } from "./useHistoryPhase";
 
 type AllTimeKind = "tracks" | "artists" | "albums" | "genres";
@@ -117,6 +118,7 @@ export function AllTime({ kind }: { kind: AllTimeKind }) {
 	const history = useHistoryPhase();
 	if (history.phase === "error") return <ErrorState error={history.error} onRetry={history.retry} />;
 	if (history.phase === "loading") return <HistorySkeleton />;
+	if (history.phase === "unavailable") return <HistoryUnavailable />;
 	if (!dataset?.ts.length) {
 		return (
 			<EmptyState

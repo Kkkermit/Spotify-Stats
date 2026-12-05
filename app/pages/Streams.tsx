@@ -348,7 +348,6 @@ function StreamsView({ ds }: { ds: Dataset }) {
 export default function Streams() {
 	const dataset = useHistory((s) => s.dataset);
 	const history = useHistoryPhase();
-	const storageError = useHistory((s) => s.storageError);
 
 	return (
 		<Page title="Streams">
@@ -363,9 +362,9 @@ export default function Streams() {
 				<ErrorState error={history.error} onRetry={history.retry} />
 			) : history.phase === "loading" ? (
 				<HistorySkeleton />
-			) : dataset && dataset.ts.length > 0 ? (
+			) : history.phase === "unavailable" ? null : dataset && dataset.ts.length > 0 ? (
 				<StreamsView ds={dataset} />
-			) : storageError ? null : (
+			) : (
 				<EmptyState
 					icon={<Disc3 />}
 					title="No listening history yet"

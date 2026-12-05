@@ -22,6 +22,8 @@ interface HistoryStore {
 	status: Status;
 	/** Set when a stored dataset was unreadable and had to be discarded. */
 	recovered: boolean;
+	/** When the load in progress started (`Date.now()`), for "taking longer than usual". */
+	loadingSince: number | null;
 	/**
 	 * Set when history storage couldn't be read at all (e.g. the database file is locked).
 	 * Writes are refused until a retry succeeds, so real history is never overwritten.
@@ -51,20 +53,21 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 	dataset: null,
 	status: "idle",
 	recovered: false,
+	loadingSince: null,
 	storageError: null,
 	load: (owner) => {
 		const state = get();
 		if (state.owner === owner && state.status === "ready") return Promise.resolve();
 		if (loading && loading.owner === owner && loading.epoch === epoch) return loading.promise;
 		const myEpoch = epoch;
-		set({ owner, status: "loading", dataset: null, recovered: false, storageError: null });
+		set({ owner, status: "loading", dataset: null, recovered: false, storageError: null, loadingSince: Date.now() });
 		const promise = (async () => {
 			let stored: Dataset | null;
 			try {
 				stored = await loadDataset(owner);
 			} catch (err) {
 				if (epoch === myEpoch && get().owner === owner) {
-					set({ dataset: null, status: "ready", storageError: err instanceof Error ? err.message : String(err) });
+					set({ dataset: null, status: "ready", loadingSince: null, storageError: err instanceof Error ? err.message : String(err) });
 				}
 				return;
 			}
@@ -77,7 +80,7 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 				ds = generateDemoDataset();
 				await saveDataset(ds).catch(() => undefined);
 			}
-			if (epoch === myEpoch && get().owner === owner) set({ dataset: ds, status: "ready", recovered });
+			if (epoch === myEpoch && get().owner === owner) set({ dataset: ds, status: "ready", recovered, loadingSince: null });
 		})().finally(() => {
 			if (loading?.promise === promise) loading = null;
 		});
@@ -102,7 +105,7 @@ export const useHistory = create<HistoryStore>()((set, get) => ({
 		epoch++;
 		loading = null;
 		stopActiveImport("Import cancelled because you signed out.");
-		set({ owner: null, dataset: null, status: "idle", recovered: false, storageError: null });
+		set({ owner: null, dataset: null, status: "idle", recovered: false, storageError: null, loadingSince: null });
 	},
 }));
 

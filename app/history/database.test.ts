@@ -18,7 +18,7 @@ vi.mock("../lib/platform", async (orig) => ({
 
 const { DatasetBuilder, emptyDataset, FLAG } = await import("./dataset");
 const { diffDatasets, allRows } = await import("./diff");
-const { decodeHistory, sqliteSave } = await import("./sqlite");
+const { decodeHistory, HISTORY_CHANGED, sqliteSave } = await import("./sqlite");
 const { loadDataset, saveDataset } = await import("./storage");
 const { mutate, useHistory } = await import("./store");
 
@@ -68,6 +68,42 @@ beforeEach(() => {
 	calls.length = 0;
 	respond = () => undefined;
 });
+
+/**
+ * One account's history as `history.rs` keeps it: the stored plays, and a rewrite being staged in
+ * the connection's TEMP database, which `restart()` loses like an app that ended.
+ */
+function fakeDatabase() {
+	let stored: PlayRow[] = [];
+	let staging: { id: string; rows: PlayRow[] } | null = null;
+	return {
+		get stored() {
+			return stored;
+		},
+		restart() {
+			staging = null;
+		},
+		respond(cmd: string, args: Record<string, unknown>): unknown {
+			if (cmd === "history_stage") {
+				const part = args.stage as { id: string; first: boolean; insert: PlayRow[] };
+				if (part.first) staging = { id: part.id, rows: [] };
+				else if (staging?.id !== part.id) throw "The save was interrupted.";
+				staging!.rows.push(...part.insert);
+				return staging!.rows.length;
+			}
+			if (cmd === "history_apply") {
+				const change = args.change as { replace: boolean; insert: PlayRow[]; staged?: { id: string; plays: number } };
+				if (!change.replace) throw new Error("this fake only rewrites");
+				const before = change.staged ? (staging?.id === change.staged.id && staging.rows.length === change.staged.plays ? staging.rows : null) : [];
+				staging = null;
+				if (!before) throw "The save was interrupted.";
+				stored = [...before, ...change.insert];
+				return stored.length;
+			}
+			return undefined;
+		},
+	};
+}
 
 describe("diffDatasets", () => {
 	const base = build(emptyDataset("me"), [
@@ -146,23 +182,98 @@ describe("decodeHistory", () => {
 describe("saving to the database", () => {
 	const base = build(emptyDataset("me"), [{ at: T0, n: 1 }]);
 
-	it("writes the whole history in chunks the first time, then only changes", async () => {
+	it("writes the whole history in staged parts the first time, then only changes", async () => {
 		const big = build(
 			emptyDataset("big"),
 			Array.from({ length: 120_000 }, (_, i) => ({ at: T0 + i * 60_000, n: i % 500 })),
 		);
 		await sqliteSave(big, null);
-		expect(calls.map((c) => (c.args.change as { replace: boolean; insert: PlayRow[] }).insert.length)).toEqual([50_000, 50_000, 20_000]);
-		expect(calls.map((c) => (c.args.change as { replace: boolean }).replace)).toEqual([true, false, false]);
-		expect(calls[0].args.owner).toBe("big");
+		expect(calls.map((c) => c.cmd)).toEqual(["history_stage", "history_stage", "history_apply"]);
+		const stages = calls.slice(0, 2).map((c) => c.args.stage as { id: string; first: boolean; insert: PlayRow[] });
+		expect(stages.map((s) => [s.first, s.insert.length])).toEqual([[true, 50_000], [false, 50_000]]);
+		expect(stages[1].id).toBe(stages[0].id);
+		const last = calls[2].args.change as { replace: boolean; insert: PlayRow[]; staged: unknown };
+		expect(last.replace).toBe(true);
+		expect(last.insert).toHaveLength(20_000);
+		expect(last.insert[0][0]).toBe(T0 + 100_000 * 60_000);
+		expect(last.staged).toEqual({ id: stages[0].id, plays: 100_000 });
+		expect(calls.every((c) => c.args.owner === "big")).toBe(true);
 
 		calls.length = 0;
 		const next = build(big, [{ at: T0 + 200_000 * 60_000, n: 9, flags: FLAG.estimated }]);
 		await sqliteSave(next, big);
 		expect(calls).toHaveLength(1);
 		expect(calls[0].cmd).toBe("history_apply");
-		expect(calls[0].args.change).toMatchObject({ replace: false, delete: [], meta: { podcastMs: 0 } });
+		expect(calls[0].args.change).toMatchObject({ replace: false, delete: [], meta: { podcastMs: 0 }, expect: { plays: 120_000, updatedAt: big.updatedAt } });
 		expect((calls[0].args.change as { insert: PlayRow[] }).insert).toHaveLength(1);
+	});
+
+	it("writes a history that fits in one message in one save, staging nothing", async () => {
+		const exact = build(
+			emptyDataset("exact"),
+			Array.from({ length: 50_000 }, (_, i) => ({ at: T0 + i * 60_000, n: i % 50 })),
+		);
+		await sqliteSave(exact, null);
+		expect(calls.map((c) => c.cmd)).toEqual(["history_apply"]);
+		expect(calls[0].args.change).not.toHaveProperty("staged");
+		calls.length = 0;
+		await sqliteSave(emptyDataset("none"), null);
+		expect(calls.map((c) => [c.cmd, (c.args.change as { replace: boolean; insert: PlayRow[] }).insert.length])).toEqual([["history_apply", 0]]);
+	});
+
+	it("leaves the stored history as it was when the app ends between the parts of a rewrite", async () => {
+		const db = fakeDatabase();
+		respond = db.respond;
+		const old = build(emptyDataset("me"), [{ at: T0, n: 1 }, { at: T0 + 1, n: 2 }]);
+		await sqliteSave(old, null);
+		const big = build(
+			emptyDataset("me"),
+			Array.from({ length: 120_000 }, (_, i) => ({ at: T0 + i * 60_000, n: i % 500 })),
+		);
+		let staged = 0;
+		respond = (cmd, args) => {
+			if (cmd === "history_stage" && ++staged === 2) {
+				// The app is ended here: the shell's connection, and what it staged, are gone.
+				db.restart();
+				throw "The history task failed";
+			}
+			return db.respond(cmd, args);
+		};
+		// A save with nothing to compare with (as after a failed one) rewrites everything.
+		await expect(sqliteSave(big, null)).rejects.toBe("The history task failed");
+		expect(db.stored).toEqual(allRows(old));
+		// The next save starts the rewrite over, and all of it lands.
+		respond = db.respond;
+		await sqliteSave(big, null);
+		expect(db.stored).toEqual(allRows(big));
+	});
+
+	it("makes a change again on what the database holds when it no longer holds what the change was computed from", async () => {
+		const read = build(emptyDataset("moved"), [{ at: T0, n: 1 }]);
+		// What the database holds by the time the change is saved (the file was put back from a
+		// backup, say).
+		const held = build(read, [{ at: T0 + 600_000, n: 2 }]);
+		let holds = read;
+		respond = (cmd, args) => {
+			if (cmd === "history_load") return encode(holds).buffer;
+			if (cmd !== "history_apply") return undefined;
+			const expected = (args.change as { expect: { plays: number; updatedAt: number } }).expect;
+			if (expected.plays !== holds.ts.length || expected.updatedAt !== holds.updatedAt) throw HISTORY_CHANGED;
+			return holds.ts.length + 1;
+		};
+		useHistory.getState().reset();
+		await useHistory.getState().load("moved");
+		holds = held;
+		const saved = await mutate("moved", (base) => build(base, [{ at: T0 + 1_200_000, n: 3 }]));
+		expect(saved?.ts.length).toBe(3);
+		expect(useHistory.getState().dataset?.ts.length).toBe(3);
+		const applies = calls.filter((c) => c.cmd === "history_apply").map((c) => (c.args.change as { expect: unknown; insert: PlayRow[] }));
+		expect(applies.map((c) => c.expect)).toEqual([
+			{ plays: 1, updatedAt: read.updatedAt },
+			{ plays: 2, updatedAt: held.updatedAt },
+		]);
+		expect(applies[1].insert.map((r) => r[2])).toEqual(["Song 3"]);
+		useHistory.getState().reset();
 	});
 
 	it("sends the podcast log only when it changed, and reads it back", async () => {

@@ -51,6 +51,10 @@ function summarizeArgs(cmd: string, args?: Record<string, unknown>): unknown {
 		const change = args.change as { replace?: boolean; insert?: unknown[]; delete?: unknown[]; meta?: { extras?: unknown } } | undefined;
 		return { owner: "(your account)", replace: change?.replace, insert: `${change?.insert?.length ?? 0} plays`, delete: `${change?.delete?.length ?? 0} plays`, podcastLog: change?.meta?.extras ? "included" : "unchanged" };
 	}
+	if (cmd === "history_stage") {
+		const stage = args.stage as { first?: boolean; insert?: unknown[] } | undefined;
+		return { owner: "(your account)", first: stage?.first, insert: `${stage?.insert?.length ?? 0} plays` };
+	}
 	// The saved state holds the sign-in's tokens: only which keys changed is logged.
 	if (cmd === "state_save") {
 		const changes = args.changes && typeof args.changes === "object" ? Object.entries(args.changes) : [];

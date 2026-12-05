@@ -48,13 +48,15 @@ export interface SyncStatus {
 	lastAdded: number;
 	syncing: boolean;
 	error: string | null;
+	/** The error came from saving the plays (the database), not from asking Spotify for them. */
+	saveFailed: boolean;
 }
 
 /** For the save status ("New plays saved 2 minutes ago", "Save new plays now"). Reset on every session change. */
-export const useSyncStatus = create<SyncStatus>(() => ({ lastSync: null, lastAdded: 0, syncing: false, error: null }));
+export const useSyncStatus = create<SyncStatus>(() => ({ lastSync: null, lastAdded: 0, syncing: false, error: null, saveFailed: false }));
 
 export function resetSyncStatus(): void {
-	useSyncStatus.setState({ lastSync: null, lastAdded: 0, syncing: false, error: null });
+	useSyncStatus.setState({ lastSync: null, lastAdded: 0, syncing: false, error: null, saveFailed: false });
 }
 
 /** The sync in flight and the history session it belongs to (one at a time per session). */
@@ -81,19 +83,21 @@ export function syncRecentPlays(owner: string): Promise<number> {
 
 async function runSync(owner: string, session: number): Promise<number> {
 	useSyncStatus.setState({ syncing: true });
+	let saving = false;
 	try {
 		const plays = await getRecentlyPlayed();
 		let added = 0;
+		saving = true;
 		await mutate(owner, (base) => {
 			const result = mergeRecentPlays(base, plays);
 			added = result.added;
 			return result.added > 0 ? result.dataset : null;
 		}, session);
-		if (historySession() === session) useSyncStatus.setState({ lastSync: Date.now(), lastAdded: added, error: null });
+		if (historySession() === session) useSyncStatus.setState({ lastSync: Date.now(), lastAdded: added, error: null, saveFailed: false });
 		return added;
 	} catch (err) {
 		if (err instanceof StaleSessionError) return 0;
-		if (historySession() === session) useSyncStatus.setState({ error: err instanceof Error ? err.message : String(err) });
+		if (historySession() === session) useSyncStatus.setState({ error: err instanceof Error ? err.message : String(err), saveFailed: saving });
 		throw err;
 	} finally {
 		if (historySession() === session) useSyncStatus.setState({ syncing: false });

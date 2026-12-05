@@ -99,4 +99,15 @@ describe("developer log", () => {
 			{ args: undefined, result: { generation: 3, keys: ["ss.auth", "ss.demo"] } },
 		]);
 	});
+
+	it("records how many plays a staged part of a rewrite holds, never the plays or the account", async () => {
+		const { clearDevlog, getDevlog } = await import("./devlog");
+		const { invokeDesktop } = await import("./platform");
+		clearDevlog();
+		invoke.mockResolvedValueOnce(2);
+		const insert = [[1_700_000_000_000, 1, "Private song", "Artist", "Album", null, 0, null, null, null, null], [1_700_000_000_001, 1, "Private song", "Artist", "Album", null, 0, null, null, null, null]];
+		await invokeDesktop("history_stage", { owner: "user-id", stage: { id: "r", first: true, insert } });
+		expect(JSON.stringify(getDevlog())).not.toMatch(/Private song|user-id/);
+		expect(getDevlog()[0].data).toEqual({ args: { owner: "(your account)", first: true, insert: "2 plays" }, result: 2 });
+	});
 });

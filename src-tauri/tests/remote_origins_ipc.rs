@@ -34,6 +34,13 @@ fn commands() -> Vec<(&'static str, serde_json::Value)> {
                 "change": { "replace": true, "insert": [], "delete": [], "meta": { "sources": [], "podcastMs": 0, "podcastPlays": 0, "updatedAt": 1 } }
             }),
         ),
+        (
+            "history_stage",
+            serde_json::json!({
+                "owner": "me",
+                "stage": { "id": "rewrite-1", "first": true, "insert": [] }
+            }),
+        ),
         ("history_delete", owner),
         ("history_info", serde_json::json!({})),
         ("state_load", serde_json::json!({})),
@@ -136,6 +143,15 @@ fn arguments_of_the_wrong_shape_are_refused() {
         (
             "history_apply",
             serde_json::json!({ "owner": "me", "change": { "replace": true } }),
+        ),
+        ("history_stage", serde_json::json!({ "owner": "me" })),
+        (
+            "history_stage",
+            serde_json::json!({ "owner": "me", "stage": { "id": "r", "first": "yes", "insert": [] } }),
+        ),
+        (
+            "history_stage",
+            serde_json::json!({ "owner": "me", "stage": { "id": 5, "first": true, "insert": [] } }),
         ),
         (
             "window_set_material",

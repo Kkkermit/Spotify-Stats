@@ -171,6 +171,9 @@ test.describe("restarts and updates on the desktop", () => {
 		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible();
 		// Spotify said who is signed in: the sign-in remembers it.
 		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes('"account":"me"')));
+		// And the plays Spotify listed as recently played are in the history database.
+		await expect.poll(() => desktop.history.plays("me")?.length ?? 0).toBeGreaterThan(0);
+		const saved = desktop.history.plays("me")!.length;
 
 		// The PC has just started: Spotify can't be reached yet.
 		await page.route("https://api.spotify.com/**", (route) => route.abort("internetdisconnected"));
@@ -179,8 +182,8 @@ test.describe("restarts and updates on the desktop", () => {
 		await expect
 			.poll(async () => (await desktop.calls()).filter((c) => c.cmd === "history_load").at(-1)?.args)
 			.toEqual({ owner: "me" });
-		// The history opened (an empty one, in the fake): no "can't reach Spotify" in its place.
-		await expect(page.getByText("No listening history yet")).toBeVisible();
+		// The history opened, with the plays the first start saved: no "can't reach Spotify" in its place.
+		await expect(page.getByText(`${saved} plays, newest first`)).toBeVisible();
 		await expect(page.getByRole("button", { name: /try again/i })).toHaveCount(0);
 	});
 

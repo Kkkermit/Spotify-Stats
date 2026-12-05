@@ -4,7 +4,7 @@
  *
  * - `fakeDesktop(page)` defines `window.__TAURI_INTERNALS__` before the app loads, so
  *   `IS_DESKTOP` is true, and answers every command the app sends over the IPC bridge (history
- *   storage, the saved-state file, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
+ *   storage, a real database kept in the test: `fake-history.ts`; the saved-state file, tray, window and webview plugins, the opener, `spotify_launch_hidden`,
  *   `window_set_material`...). Every command is recorded; unknown ones are rejected and listed in
  *   `unknown`. The window's maximised, minimised and full-screen state can be set (`setWindow`);
  *   window events (`tauri://focus`, `tauri://resize`...) are sent with `emit`. It plays the
@@ -15,6 +15,7 @@
  *   like the real Web API.
  */
 import type { Page, Route } from "@playwright/test";
+import { FakeHistoryDb, type PlayRow } from "./fake-history";
 
 export type LaunchBehaviour = "ok" | "not_installed" | "error" | "slow";
 
@@ -38,6 +39,11 @@ export interface FakeDesktopOptions {
 	savedGeneration?: number;
 	/** Faults for desktop commands from the start (see `FakeDesktop.setFault`). */
 	faults?: Record<string, Fault>;
+	/**
+	 * What the listening-history database holds at first, per account. It is kept in the test,
+	 * outside the page (`FakeDesktop.history`), so it outlasts reloads like the real file.
+	 */
+	history?: Record<string, PlayRow[]>;
 }
 
 /**
@@ -88,6 +94,8 @@ export interface FakeDesktop {
 	savedGeneration: () => number;
 	/** Make a desktop command slow, fail or hang from now on, reloads included (null: stop). */
 	setFault: (cmd: string, fault: Fault | null) => Promise<void>;
+	/** The listening-history database, as the shell keeps it (see `fake-history.ts`). */
+	history: FakeHistoryDb;
 }
 
 /** The error message the Rust command returns when spawning Spotify fails. */
@@ -105,6 +113,28 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 	const savedState = new Map(Object.entries(options.savedState ?? {}));
 	let savedGeneration = options.savedGeneration ?? (savedState.size ? 1 : 0);
 	await page.exposeFunction("__fakeStateLoad", () => ({ generation: savedGeneration, entries: Object.fromEntries(savedState) }));
+	const history = new FakeHistoryDb(options.history);
+	// The shell answers a command or refuses it with a sentence (a thrown string in the page).
+	const answer = (run: () => unknown) => {
+		try {
+			return { ok: run() ?? null };
+		} catch (error) {
+			return { error: String(error) };
+		}
+	};
+	await page.exposeFunction("__fakeHistory", (cmd: string, args: Record<string, never>) =>
+		answer(() => {
+			if (cmd === "history_load") return history.load(args.owner);
+			if (cmd === "history_delete") return history.delete(args.owner);
+			if (cmd === "history_info") return history.info();
+			const saved = cmd === "history_apply" ? history.apply(args.owner, args.change) : history.stage(args.owner, args.stage);
+			if (history.lostAnswers > 0) {
+				history.lostAnswers -= 1;
+				throw "The history task failed: the answer was lost.";
+			}
+			return saved;
+		}),
+	);
 	await page.exposeFunction("__fakeStateSave", (changes: Record<string, string | null>) => {
 		let changed = false;
 		for (const [key, value] of Object.entries(changes)) {
@@ -136,6 +166,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 				__fakeStateSave?: (changes: unknown) => Promise<number>;
 				__fakeFaultTable?: Record<string, PageFault>;
 				__fakeFaultUsed?: (cmd: string) => Promise<void>;
+				__fakeHistory?: (cmd: string, args: unknown) => Promise<{ ok?: unknown; error?: string }>;
 			};
 			type PageFault = { delayMs?: number; error?: string; hang?: boolean; times?: number };
 			// The faults set at the start; later init scripts (setFault) replace the table.
@@ -163,7 +194,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			const record = (cmd: string, args: unknown) => {
 				// History writes can carry 50k rows; keep only their name.
 				let copy: unknown = null;
-				if (cmd !== "history_apply") {
+				if (cmd !== "history_apply" && cmd !== "history_stage") {
 					try {
 						copy = JSON.parse(JSON.stringify(args ?? null));
 					} catch {
@@ -202,18 +233,20 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 						return "installer";
 					}
 					case "history_load":
-						// No history saved yet (the Rust side sends an empty raw response).
-						return new ArrayBuffer(0);
 					case "history_apply":
+					case "history_stage":
 					case "history_delete":
-						return null;
-					case "history_info":
+					case "history_info": {
+						const result = await w.__fakeHistory!(cmd, args);
+						if (result.error !== undefined) throw result.error;
+						// A raw response, as the shell sends the history; bytes cross from the test as numbers.
+						if (cmd === "history_load") return new Uint8Array(result.ok as number[]).buffer;
+						if (cmd !== "history_info") return result.ok;
 						return {
 							path: os === "macos" ? "/Users/test/Library/Application Support/com.kkkermit.spotifystats/listening-history.sqlite3" : "C:\\Users\\Test\\AppData\\Roaming\\statsify\\listening-history.sqlite3",
-							bytes: 0,
-							plays: 0,
-							songs: 0,
+							...(result.ok as object),
 						};
+					}
 					case "state_load":
 						return w.__fakeStateLoad?.() ?? { generation: 0, entries: {} };
 					case "state_save":
@@ -310,6 +343,7 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 	);
 
 	return {
+		history,
 		launches,
 		calls: () => page.evaluate(() => (window as unknown as { __tauriCalls: TauriCall[] }).__tauriCalls.slice()),
 		unknown: () => page.evaluate(() => (window as unknown as { __tauriUnknown: string[] }).__tauriUnknown.slice()),

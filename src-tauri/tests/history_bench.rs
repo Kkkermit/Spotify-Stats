@@ -123,19 +123,37 @@ fn apply_request(
     insert: Vec<serde_json::Value>,
     delete: Vec<serde_json::Value>,
 ) -> InvokeRequest {
-    let meta = serde_json::json!({ "sources": [{ "kind": "extended", "label": "Extended streaming history", "plays": PLAYS, "importedAt": 1 }],
+    change_request(serde_json::json!({ "replace": replace, "insert": insert, "delete": delete }))
+}
+
+/// `history_apply` with these fields of `change`, and the meta every save carries.
+fn change_request(mut change: serde_json::Value) -> InvokeRequest {
+    change["meta"] = serde_json::json!({ "sources": [{ "kind": "extended", "label": "Extended streaming history", "plays": PLAYS, "importedAt": 1 }],
         "podcastMs": 0, "podcastPlays": 0, "updatedAt": 1_700_000_000_000.0 });
-    let body = serde_json::json!({ "owner": "me", "change": { "replace": replace, "insert": insert, "delete": delete, "meta": meta } });
+    let body = serde_json::json!({ "owner": "me", "change": change });
     invoke_request(APP_ORIGIN, "history_apply", body)
 }
 
-/// A whole history as the UI saves it: 50k-play chunks, the first replacing what is stored.
+/// A whole history as the UI saves it (`sqliteSave`): 50k-play parts staged, and the last one
+/// sent with the save that swaps them all in.
 fn save_requests(variant: usize) -> Vec<InvokeRequest> {
     let rows: Vec<serde_json::Value> = (0..PLAYS).map(|i| row(i, variant)).collect();
-    rows.chunks(50_000)
+    let chunks: Vec<&[serde_json::Value]> = rows.chunks(50_000).collect();
+    let (last, staged) = chunks.split_last().unwrap();
+    let id = format!("rewrite-{variant}");
+    let mut requests: Vec<InvokeRequest> = staged
+        .iter()
         .enumerate()
-        .map(|(k, chunk)| apply_request(k == 0, chunk.to_vec(), vec![]))
-        .collect()
+        .map(|(k, chunk)| {
+            let body = serde_json::json!({ "owner": "me", "stage": { "id": id, "first": k == 0, "insert": chunk } });
+            invoke_request(APP_ORIGIN, "history_stage", body)
+        })
+        .collect();
+    let plays = PLAYS - last.len();
+    requests.push(change_request(serde_json::json!({
+        "replace": true, "insert": last, "delete": [], "staged": { "id": id, "plays": plays }
+    })));
+    requests
 }
 
 fn send(webview: &WebviewWindow<MockRuntime>, request: InvokeRequest) -> InvokeResponseBody {
@@ -167,6 +185,7 @@ fn large_history() {
             .invoke_handler(tauri::generate_handler![
                 history::history_load,
                 history::history_apply,
+                history::history_stage,
                 history::history_delete,
                 history::history_info
             ]),

@@ -1,4 +1,4 @@
-import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
+import { onlineManager, QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { currentSession, rememberAccount, useAuth } from "./auth";
 import { SpotifyError } from "./client";
@@ -26,6 +26,11 @@ export const queryClient = new QueryClient({
 		},
 	},
 });
+
+// TanStack Query assumes it starts online and only follows the online and offline events from
+// then on, so an app started without a network (a PC that is still connecting after it boots)
+// never heard it come back: what failed meanwhile waited for a click on Try again.
+if (typeof navigator !== "undefined" && navigator.onLine === false) onlineManager.setOnline(false);
 
 type Scope = "demo" | "user" | "anon";
 

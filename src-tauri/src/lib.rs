@@ -66,6 +66,7 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
             tray::set_tray_tooltip,
             history::history_load,
             history::history_apply,
+            history::history_stage,
             history::history_delete,
             history::history_info,
             app_state::state_load,

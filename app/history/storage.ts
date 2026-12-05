@@ -9,7 +9,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 import { IS_DESKTOP } from "../lib/env";
 import { isValidDataset, sanitizePodcasts, type Dataset } from "./dataset";
-import { sqliteDelete, sqliteInfo, sqliteLoad, sqliteSave, type StorageInfo } from "./sqlite";
+import { HISTORY_CHANGED, sqliteDelete, sqliteInfo, sqliteLoad, sqliteSave, type StorageInfo } from "./sqlite";
 
 const DB_NAME = "spotify-stats";
 const STORE = "datasets";
@@ -65,7 +65,10 @@ export async function loadDataset(owner: string): Promise<Dataset | null> {
 	return null;
 }
 
-/** Another tab saved (or erased) this account's history after it was read here. */
+/**
+ * Another tab saved (or erased) this account's history after it was read here, or on the desktop,
+ * the database no longer holds the history a save was computed from.
+ */
 export class HistoryChangedError extends Error {
 	constructor() {
 		super("Listening history was changed in another tab.");
@@ -88,7 +91,11 @@ function unchangedSince(stored: unknown, prev: Dataset | null): boolean {
  */
 export async function saveDataset(next: Dataset, prev: Dataset | null = null): Promise<void> {
 	if (usesDatabase(next.owner)) {
-		await sqliteSave(next, prev);
+		try {
+			await sqliteSave(next, prev);
+		} catch (err) {
+			throw err === HISTORY_CHANGED ? new HistoryChangedError() : err;
+		}
 		return;
 	}
 	const tx = (await db()).transaction(STORE, "readwrite");

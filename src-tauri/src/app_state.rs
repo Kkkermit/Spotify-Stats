@@ -131,8 +131,13 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             options.mode(0o600);
         }
         let mut file = options.open(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
+        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        if let Err(err) = written {
+            // A full disk: a half-written copy would only take more of the room that is left.
+            drop(file);
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err);
+        }
     }
     // Windows refuses to replace a file another program has open for a moment (an antivirus or
     // a backup reading it), so try a few times before giving up.
@@ -509,6 +514,32 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
             assert!(!dir.join("app-state.json.bad").exists());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A save the disk has no room for leaves the saved file as it was, and no half-written
+    /// copy beside it taking up what room is left.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_leaves_the_file_as_it_was_and_no_partial_copy() {
+        let dir = temp_dir("full");
+        let state = state_in(&dir);
+        state.save(entries(&[("ss.settings", Some("{}"))])).unwrap();
+        // Writing to /dev/full fails as a full disk does.
+        let tmp = dir.join("app-state.json.tmp");
+        std::os::unix::fs::symlink("/dev/full", &tmp).unwrap();
+        let err = state
+            .save(entries(&[("ss.settings", Some("{\"theme\":\"oled\"}"))]))
+            .unwrap_err();
+        assert!(err.contains("No space left"), "{err}");
+        assert!(
+            std::fs::symlink_metadata(&tmp).is_err(),
+            "the copy is left behind"
+        );
+        assert_eq!(
+            state_in(&dir).load().unwrap().entries.get("ss.settings"),
+            Some(&Some("{}".to_string()))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

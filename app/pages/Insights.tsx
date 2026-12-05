@@ -6,6 +6,7 @@ import { TasteInsights } from "../components/insights/TasteInsights";
 import { Segmented } from "../components/ui/Controls";
 import { Page, PageHeader } from "../components/ui/Layout";
 import { HistorySkeleton } from "../components/history/HistorySkeleton";
+import { HistoryUnavailable } from "../components/history/HistoryUnavailable";
 import { useHistoryPhase } from "../components/history/useHistoryPhase";
 import { hasImportedHistory, hasListening } from "../history/dataset";
 import { useHistory } from "../history/store";
@@ -60,6 +61,7 @@ export default function Insights() {
 				</>
 			) : (
 				<>
+					{history.phase === "unavailable" ? <HistoryUnavailable className="mb-8" /> : null}
 					{missing ? (
 						<ImportPrompt icon={<Upload />} className="mb-8">
 							<strong className="text-fg">Unlock the full picture.</strong> Your Spotify data export adds lifetime

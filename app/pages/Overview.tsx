@@ -75,7 +75,9 @@ export default function Overview() {
 	// Plays saved from "recently played" don't make a history: keep suggesting the export until it's in
 	// (decided once the saved history has loaded, so the card doesn't flash in and out).
 	const historyReady = useHistory((s) => s.status === "ready");
-	const suggestImport = historyReady && !hasImportedHistory(dataset);
+	// A history that couldn't be opened is there all the same: no nudge to import one.
+	const unreadable = useHistory((s) => s.storageError !== null);
+	const suggestImport = historyReady && !unreadable && !hasImportedHistory(dataset);
 	const history = useMemo(() => {
 		if (!dataset || !dataset.ts.length) return null;
 		const cur = summary(dataset, { from: now - 30 * DAY });

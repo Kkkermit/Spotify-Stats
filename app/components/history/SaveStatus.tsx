@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, Database, LoaderCircle, RefreshCw } from "lucide-react";
+import { Database, LoaderCircle, RefreshCw } from "lucide-react";
 import { useHistory } from "../../history/store";
 import { storageInfo } from "../../history/storage";
 import { syncRecentPlays, useSyncStatus } from "../../history/sync";
@@ -7,6 +7,7 @@ import { formatNumber, formatRelative } from "../../lib/format";
 import { useNow } from "../../lib/hooks";
 import { toast } from "../../lib/notify";
 import { Button } from "../ui/Button";
+import { HistoryUnavailable } from "./HistoryUnavailable";
 
 function formatBytes(n: number): string {
 	if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -21,7 +22,6 @@ export function SaveStatus() {
 	const owner = useHistory((s) => s.owner);
 	const updatedAt = useHistory((s) => s.dataset?.updatedAt ?? 0);
 	const storageError = useHistory((s) => s.storageError);
-	const retry = useHistory((s) => s.retry);
 	const sync = useSyncStatus();
 	const now = useNow(30_000);
 	const info = useQuery({
@@ -32,27 +32,7 @@ export function SaveStatus() {
 	});
 
 	if (!owner) return null;
-	if (storageError) {
-		return (
-			<div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm">
-				<CircleAlert aria-hidden className="size-4 shrink-0 text-danger" />
-				<span className="min-w-0 flex-1">
-					<span className="font-semibold text-fg">
-						Your listening history couldn't be opened, so new plays aren't being saved.
-					</span>{" "}
-					<span className="text-muted">{storageError}</span>
-				</span>
-				<Button
-					variant="outline"
-					size="sm"
-					icon={<RefreshCw aria-hidden className="size-4" />}
-					onClick={() => void retry()}
-				>
-					Try again
-				</Button>
-			</div>
-		);
-	}
+	if (storageError) return <HistoryUnavailable />;
 	if (owner === "demo") {
 		return <p className="text-sm text-muted">Demo mode: this history is generated sample data.</p>;
 	}
@@ -90,7 +70,9 @@ export function SaveStatus() {
 						<LoaderCircle aria-hidden className="size-4 animate-spin" /> Saving new plays…
 					</>
 				) : sync.error ? (
-					<span className="text-warning">Couldn't reach Spotify to save new plays.</span>
+					<span className="text-warning">
+						{sync.saveFailed ? `Couldn't save new plays: ${sync.error}` : "Couldn't reach Spotify to save new plays."}
+					</span>
 				) : sync.lastSync ? (
 					<>New plays saved {formatRelative(sync.lastSync, now)}</>
 				) : null}

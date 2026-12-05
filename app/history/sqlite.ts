@@ -9,12 +9,22 @@ import { allRows, diffDatasets, type PlayRow } from "./diff";
 /** Rows per IPC call when writing a whole history (a first import can be 300k+ plays). */
 const CHUNK = 50_000;
 
+/**
+ * What `history_apply` answers when the database no longer holds the history a difference was
+ * computed from (the file was replaced, or a save that seemed to fail went through).
+ */
+export const HISTORY_CHANGED = "history_changed";
+
 interface Change {
 	replace: boolean;
 	insert: PlayRow[];
 	delete: PlayRow[];
 	/** `extras` left out keeps what the database holds. */
 	meta: { sources: SourceInfo[]; podcastMs: number; podcastPlays: number; updatedAt: number; extras?: { podcasts?: PodcastLog } };
+	/** With `replace`: the plays staged before these (`history_stage`), which go in first. */
+	staged?: { id: string; plays: number };
+	/** Without `replace`: the history the difference was computed from. */
+	expect?: { plays: number; updatedAt: number };
 }
 
 /** Owners whose last save didn't complete: their next save rewrites everything. */
@@ -101,22 +111,31 @@ const metaOf = (ds: Dataset, prev: Dataset | null): Change["meta"] => ({
 	...(podcastsChanged(prev, ds) ? { extras: ds.podcasts ? { podcasts: ds.podcasts } : {} } : {}),
 });
 
-/** Save `next`. With `prev` (what the database holds), only the difference is written. */
+/**
+ * Save `next`. With `prev` (what the database holds), only the difference is written, and the
+ * database refuses it (HISTORY_CHANGED) unless it still holds `prev`.
+ */
 export async function sqliteSave(next: Dataset, prev: Dataset | null): Promise<void> {
 	const owner = next.owner;
 	if (prev && !needsRewrite.has(owner)) {
 		const diff = diffDatasets(prev, next);
-		await invokeDesktop("history_apply", { owner, change: { replace: false, ...diff, meta: metaOf(next, prev) } satisfies Change });
+		const expect = { plays: prev.ts.length, updatedAt: prev.updatedAt };
+		await invokeDesktop("history_apply", { owner, change: { replace: false, ...diff, meta: metaOf(next, prev), expect } satisfies Change });
 		return;
 	}
-	// Whole history, in chunks. If a chunk fails, the next save starts over.
+	// Whole history. Parts beyond the last are staged first, and the last part swaps them all in
+	// with one transaction, so the app ending part-way leaves the database as it was. If any
+	// part fails, the next save starts over.
 	needsRewrite.add(owner);
 	const total = next.ts.length;
-	for (let start = 0; start === 0 || start < total; start += CHUNK) {
-		// A full rewrite always sends the log (on the first chunk), in case the database lost it.
-		const change: Change = { replace: start === 0, insert: allRows(next, start, Math.min(total, start + CHUNK)), delete: [], meta: metaOf(next, start === 0 ? null : next) };
-		await invokeDesktop("history_apply", { owner, change });
+	const last = total > 0 ? Math.floor((total - 1) / CHUNK) * CHUNK : 0;
+	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+	for (let start = 0; start < last; start += CHUNK) {
+		await invokeDesktop("history_stage", { owner, stage: { id, first: start === 0, insert: allRows(next, start, start + CHUNK) } });
 	}
+	// A full rewrite always sends the podcast log, in case the database lost it.
+	const change: Change = { replace: true, insert: allRows(next, last, total), delete: [], meta: metaOf(next, null), ...(last > 0 ? { staged: { id, plays: last } } : {}) };
+	await invokeDesktop("history_apply", { owner, change });
 	needsRewrite.delete(owner);
 }
 

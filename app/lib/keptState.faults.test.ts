@@ -26,11 +26,34 @@ vi.mock("./platform", async (orig) => ({
 	}),
 }));
 
-const { resetKeptForTests, restoreKeptState } = await import("./keptState");
-const { writeJSON } = await import("./storage");
+const { MARKER_KEY, onLateRestore, putBackRestored, resetKeptForTests, restoreKeptState } = await import("./keptState");
+const { removeKey, writeJSON } = await import("./storage");
 const { resetWebStorageForTests } = await import("./webStorage");
+const { useSettings } = await import("../settings/store");
 
+const settled = () => vi.advanceTimersByTimeAsync(0);
 const never = () => new Promise<never>(() => undefined);
+
+/**
+ * Start-up with a file that answers only when told to: the app shows after 3 s without it, and
+ * `answer()` hands it over.
+ */
+async function startWithSlowFile() {
+	let answer: (value: unknown) => void = () => undefined;
+	loadAnswer = () => new Promise((resolve) => (answer = resolve));
+	const late = vi.fn();
+	onLateRestore(late);
+	const restored = restoreKeptState(3_000);
+	await vi.advanceTimersByTimeAsync(3_000);
+	expect(await restored).toEqual([]);
+	return {
+		late,
+		answer: async () => {
+			answer(structuredClone(file));
+			await settled();
+		},
+	};
+}
 
 function resetAll() {
 	localStorage.clear();
@@ -70,5 +93,86 @@ describe("a read the shell never answers", () => {
 		void restoreKeptState(3_000);
 		await vi.advanceTimersByTimeAsync(120_000);
 		expect(loads).toBe(2);
+	});
+});
+
+describe("changes made while a file that is ahead of the WebView was slow to answer", () => {
+	it("a sign-out on what the file holds stands, though the WebView was behind it elsewhere", async () => {
+		// The WebView lost the latest theme, not the sign-in; the user signs out while waiting.
+		localStorage.setItem("ss.auth", '{"refreshToken":"r1"}');
+		localStorage.setItem("ss.settings", '{"state":{"theme":"midnight"},"version":2}');
+		localStorage.setItem(MARKER_KEY, "4");
+		file = {
+			generation: 5,
+			entries: { "ss.auth": '{"refreshToken":"r1"}', "ss.settings": '{"state":{"theme":"forest"},"version":2}' },
+		};
+		const slow = await startWithSlowFile();
+		removeKey("ss.auth");
+		await slow.answer();
+		expect(localStorage.getItem("ss.auth")).toBeNull();
+		expect(localStorage.getItem("ss.settings")).toBe('{"state":{"theme":"forest"},"version":2}');
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(file.entries["ss.auth"]).toBeNull();
+	});
+
+	it("the demo tried on an emptied WebView stays, though the file says it was left", async () => {
+		file = { generation: 3, entries: { "ss.demo": null, "ss.auth": '{"refreshToken":"r2"}' } };
+		const slow = await startWithSlowFile();
+		writeJSON("ss.demo", true);
+		await slow.answer();
+		expect(localStorage.getItem("ss.demo")).toBe("true");
+		expect(localStorage.getItem("ss.auth")).toBe('{"refreshToken":"r2"}');
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(file.entries).toEqual({ "ss.demo": "true", "ss.auth": '{"refreshToken":"r2"}' });
+	});
+
+	it("a setting changed on an emptied WebView keeps the file's other settings, through a new session too", async () => {
+		const { partialize, version } = useSettings.persist.getOptions();
+		const defaults = partialize!(useSettings.getInitialState()) as Record<string, unknown>;
+		useSettings.setState(useSettings.getInitialState(), true);
+		resetAll();
+		const kept = { ...defaults, theme: "oled", clientId: "0123456789abcdef0123456789abcdef", lyricsOffsetMs: 300 };
+		file = { generation: 6, entries: { "ss.settings": JSON.stringify({ state: kept, version }) } };
+		const slow = await startWithSlowFile();
+		useSettings.getState().set("theme", "forest");
+		await slow.answer();
+		expect(slow.late).toHaveBeenCalledWith(["ss.settings"]);
+		const expected = { ...kept, theme: "forest" };
+		expect(JSON.parse(localStorage.getItem("ss.settings") ?? "{}")).toEqual({ state: expected, version });
+		// Taking the restored session as a new one puts the restored values back: this one too.
+		putBackRestored();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(JSON.parse(file.entries["ss.settings"] ?? "{}")).toEqual({ state: expected, version });
+	});
+
+	it("a WebView that kept its note but none of its keys can't erase the file, whatever the app wrote meanwhile", async () => {
+		localStorage.setItem(MARKER_KEY, "4");
+		file = {
+			generation: 4,
+			entries: { "ss.settings": '{"state":{"theme":"oled"},"version":2}', "ss.auth": '{"refreshToken":"r2"}' },
+		};
+		const slow = await startWithSlowFile();
+		writeJSON("ss.demo", true);
+		await slow.answer();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(file.entries).toEqual({
+			"ss.settings": '{"state":{"theme":"oled"},"version":2}',
+			"ss.auth": '{"refreshToken":"r2"}',
+			"ss.demo": "true",
+		});
+		expect(localStorage.getItem("ss.auth")).toBe('{"refreshToken":"r2"}');
+	});
+
+	it("a change made on a value the WebView had lost still loses to the file", async () => {
+		// Running on a spent refresh token, the app was refused a refresh and signed out.
+		localStorage.setItem("ss.auth", '{"refreshToken":"r1"}');
+		localStorage.setItem(MARKER_KEY, "4");
+		file = { generation: 5, entries: { "ss.auth": '{"refreshToken":"r2"}' } };
+		const slow = await startWithSlowFile();
+		removeKey("ss.auth");
+		await slow.answer();
+		expect(localStorage.getItem("ss.auth")).toBe('{"refreshToken":"r2"}');
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(file.entries["ss.auth"]).toBe('{"refreshToken":"r2"}');
 	});
 });

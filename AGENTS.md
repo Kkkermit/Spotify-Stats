@@ -135,9 +135,11 @@ Tests sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 ### `e2e/`, `scripts/`, `docs/`
 
 - `e2e/*.spec.ts`: Playwright specs (see [Testing](#testing)). `mock-spotify.ts` fakes the Web API,
-  the accounts service, LRCLIB and image hosts with scriptable scenarios; `fake-desktop.ts` fakes
+  the accounts service, LRCLIB and image hosts with scriptable scenarios (`refresh: "rotating"`
+  refuses a spent refresh token, as Spotify does); `fake-desktop.ts` fakes
   the Tauri bridge (full screen and maximised included; the Windows app, or a Mac with
-  `os: "macos"`) and Spotify Connect devices; `helpers.ts` has the shared helpers, `pixels.ts` the
+  `os: "macos"`; the saved-state file; `setFault(cmd, { delayMs | error | hang | times })` makes
+  any app command slow, fail or never answer, reloads included) and Spotify Connect devices; `helpers.ts` has the shared helpers, `pixels.ts` the
   pixel measurements of the background specs.
 - `scripts/setupTests.ts`: Vitest set-up (jest-dom matchers, fake IndexedDB, jsdom polyfills for
   `matchMedia`, observers, `<dialog>`, scrolling). `scripts/filenames.test.ts`: fails if two paths
@@ -582,11 +584,20 @@ no sign-in, while the history in SQLite was fine). So every write to a kept `ss.
 (everything but `NOT_KEPT`: the artwork and accent caches and a sign-in in progress) also goes to
 the shell at once (`ss.resume` at most every 30 s; everything when the window hides), removals as
 `null`, and Rust writes `app-state.json` beside the database: a new file, flushed, renamed over the
-old one (0600 on macOS and Linux). Before the first render, `main.tsx` asks for it
-(`restoreKeptState`, 3 s at most) and the file wins wherever the two differ, then rehydrates the
-persisted stores and the session (`followStoredSession(false)`). Keys the WebView has and the file
-lacks (the first start of a version that keeps it) are copied over; a file that can't be read is
-neither trusted nor overwritten. The browser build has none of this.
+old one (0600 on macOS and Linux). Every write counts up the file's **generation**, which the UI
+notes in localStorage (`ss.kept`) once the save has landed. Before the first render, `main.tsx`
+asks for the file (`restoreKeptState`) and decides which side is right:
+- localStorage behind the file (its note is older, or missing) lost writes: the file's values go
+  back into it;
+- localStorage level with it, but different, was changed without the file, by an older Statsify
+  that doesn't keep it (switching versions back and forth): localStorage is copied to the file;
+- a WebView holding none of the kept keys lost them, whatever its note says: it never erases the
+  file.
+Then it rehydrates the persisted stores and the session (`followStoredSession(false)`). Nothing is
+saved before the file has been read: if it doesn't answer within 3 s the app shows without it,
+keeps trying (backing off), and when it answers puts back what it holds (`onLateRestore`), keeping
+whatever changed meanwhile. A file that can't be read is neither trusted nor overwritten. The
+browser build has none of this.
 
 **Capabilities** (`capabilities/default.json`) grant the main window only what the UI calls: event
 listen/unlisten, a few window calls (minimise, maximise, close, hide, drag, full screen, the
@@ -845,8 +856,11 @@ modules that need context are welcome.
     behind by a tap), form errors.
   - `restart.spec.ts`: the desktop app after Windows restarts or the installer updates it: a
     WebView that lost all its storage, a rotated refresh token it never saved, a sign-out it never
-    saved, and playlist folders, each put back from the shell's copy (`fake-desktop.ts` keeps its
-    `savedState` in the test, outside the page, so it outlasts a reload and `localStorage.clear()`).
+    saved, starting offline, switching to an older version and back, and playlist folders, each
+    put back from (or copied to) the shell's copy. `fake-desktop.ts` keeps its `savedState` and
+    `savedGeneration` in the test, outside the page, so they outlast a reload and a wiped storage;
+    `restartAfter` changes storage from a page of the same origin that runs no app code, as a real
+    restart would (a page still running writes back as it unloads).
   - `lyrics.spec.ts`, `fullscreen.spec.ts`, `personalise.spec.ts`, `streams.spec.ts`,
     `devlog.spec.ts`, `uplift.spec.ts`: lyrics sync, full screen and album colours, accents and
     pins and the desktop window, streams and the database round trip, the developer log, and UI

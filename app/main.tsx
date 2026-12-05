@@ -2,7 +2,7 @@ import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installDevlog } from "./lib/devlog";
-import { restoreKeptState } from "./lib/keptState";
+import { onLateRestore, restoreKeptState } from "./lib/keptState";
 import { rehydrateStores } from "./lib/storage";
 import { AppErrorBoundary } from "./pages/ErrorPage";
 import { Framed } from "./pages/Framed";
@@ -31,13 +31,18 @@ if (framed()) {
 	void start();
 }
 
+/** Storage was put back: read it again, the session included. */
+async function takeRestored() {
+	await rehydrateStores();
+	followStoredSession(false);
+}
+
 async function start() {
 	// Desktop: put back the settings and sign-in the WebView's storage lost (Windows ends the app
-	// abruptly when it shuts down or updates), before the first render reads them.
-	if ((await restoreKeptState()).length > 0) {
-		await rehydrateStores();
-		followStoredSession(false);
-	}
+	// abruptly when it shuts down or updates), before the first render reads them; or, if the
+	// saved copy is slow to answer, as soon as it does.
+	onLateRestore(() => void takeRestored());
+	if ((await restoreKeptState()).length > 0) await takeRestored();
 	root.render(
 		<StrictMode>
 			<AppErrorBoundary>

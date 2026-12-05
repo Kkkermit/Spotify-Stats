@@ -11,7 +11,10 @@
 //! the UI puts back whatever the WebView lost (`app/lib/keptState.ts`).
 //!
 //! Each entry is a localStorage key and its value as the UI stored it, or `null` for a key the UI
-//! removed (signing out), so a removal the WebView lost can't bring the key back.
+//! removed (signing out), so a removal the WebView lost can't bring the key back. Every write
+//! counts up a `generation`, which the UI notes in localStorage after each save: a WebView that
+//! is behind the file lost writes (the file wins), and one that is level with it but different
+//! was changed without the file, by an older Statsify that didn't keep it (the WebView wins).
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -39,7 +42,17 @@ pub type Entries = BTreeMap<String, Option<String>>;
 #[derive(Serialize, Deserialize)]
 struct StateFile {
     version: u32,
+    /// Files from before generations count as 0.
+    #[serde(default)]
+    generation: u64,
     entries: Entries,
+}
+
+/// What the file holds: the entries, and how many times it has been written.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Saved {
+    pub generation: u64,
+    pub entries: Entries,
 }
 
 /// Only the app's own `ss.*` keys, of a sane length and plain characters.
@@ -60,7 +73,7 @@ fn total_bytes(entries: &Entries) -> usize {
 }
 
 /// What a file holds, keeping only entries the UI could have saved.
-fn parse(bytes: &[u8]) -> Option<Entries> {
+fn parse(bytes: &[u8]) -> Option<Saved> {
     let file: StateFile = serde_json::from_slice(bytes).ok()?;
     let mut entries: Entries = file
         .entries
@@ -71,7 +84,10 @@ fn parse(bytes: &[u8]) -> Option<Entries> {
     while entries.len() > MAX_KEYS || total_bytes(&entries) > MAX_TOTAL {
         entries.pop_last();
     }
-    Some(entries)
+    Some(Saved {
+        generation: file.generation,
+        entries,
+    })
 }
 
 /// Write `bytes` to `path` so that the file is always either the old one or the new one, whole:
@@ -122,7 +138,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 struct Inner {
     path: Option<PathBuf>,
     /// What the file holds, once read.
-    entries: Option<Entries>,
+    saved: Option<Saved>,
 }
 
 /// What these locks guard is whole at every step (the file is replaced in one rename), so a
@@ -143,20 +159,21 @@ impl AppState {
     pub fn set_path(&self, path: PathBuf) {
         let mut inner = lock(&self.0);
         inner.path = Some(path);
-        inner.entries = None;
+        inner.saved = None;
     }
 
     /// Everything saved. A missing file is an empty one. One that can't be read (locked, no
     /// permission) is an error, and saving waits until it can be read, so it is never replaced
     /// by a file that lacks what it held. One that reads but isn't valid is set aside as
     /// `app-state.json.bad` and started again.
-    pub fn load(&self) -> Result<Entries, String> {
+    pub fn load(&self) -> Result<Saved, String> {
         let mut inner = lock(&self.0);
-        Ok(Self::entries(&mut inner)?.clone())
+        Ok(Self::saved(&mut inner)?.clone())
     }
 
-    /// Apply `changes` (`None` removes a key) and write the file, unless nothing changed.
-    pub fn save(&self, changes: Entries) -> Result<(), String> {
+    /// Apply `changes` (`None` removes a key) and write the file, unless nothing changed. Returns
+    /// the file's generation afterwards.
+    pub fn save(&self, changes: Entries) -> Result<u64, String> {
         if let Some((key, _)) = changes.iter().find(|(k, _)| !valid_key(k)) {
             return Err(format!(
                 "Can't save \"{}\": not a Statsify setting.",
@@ -171,17 +188,19 @@ impl AppState {
         }
         let mut inner = lock(&self.0);
         let path = inner.path.clone().ok_or("Settings storage isn't ready.")?;
-        let current = Self::entries(&mut inner)?;
-        let mut next = current.clone();
+        let current = Self::saved(&mut inner)?;
+        let mut next = current.entries.clone();
         next.extend(changes);
-        if next == *current {
-            return Ok(());
+        if next == current.entries {
+            return Ok(current.generation);
         }
         if next.len() > MAX_KEYS || total_bytes(&next) > MAX_TOTAL {
             return Err("Too much to save: the settings file is full.".into());
         }
+        let generation = current.generation + 1;
         let bytes = serde_json::to_vec(&StateFile {
             version: VERSION,
+            generation,
             entries: next.clone(),
         })
         .map_err(|e| format!("Couldn't save the settings: {e}"))?;
@@ -190,29 +209,32 @@ impl AppState {
                 .map_err(|e| format!("Couldn't create the settings folder: {e}"))?;
         }
         write_atomic(&path, &bytes).map_err(|e| format!("Couldn't save the settings: {e}"))?;
-        inner.entries = Some(next);
-        Ok(())
+        inner.saved = Some(Saved {
+            generation,
+            entries: next,
+        });
+        Ok(generation)
     }
 
-    /// The entries in memory, reading the file the first time.
-    fn entries(inner: &mut Inner) -> Result<&Entries, String> {
-        if inner.entries.is_none() {
+    /// What the file holds, in memory, reading the file the first time.
+    fn saved(inner: &mut Inner) -> Result<&Saved, String> {
+        if inner.saved.is_none() {
             let path = inner.path.clone().ok_or("Settings storage isn't ready.")?;
-            let entries = match std::fs::read(&path) {
+            let saved = match std::fs::read(&path) {
                 Ok(bytes) => match parse(&bytes) {
-                    Some(entries) => entries,
+                    Some(saved) => saved,
                     None => {
                         // Keep it for whoever wants to look, out of the way of the next save.
                         let _ = std::fs::rename(&path, path.with_extension("json.bad"));
-                        Entries::new()
+                        Saved::default()
                     }
                 },
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Entries::new(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Saved::default(),
                 Err(e) => return Err(format!("Couldn't read the saved settings: {e}")),
             };
-            inner.entries = Some(entries);
+            inner.saved = Some(saved);
         }
-        Ok(inner.entries.as_ref().expect("entries were just read"))
+        Ok(inner.saved.as_ref().expect("the file was just read"))
     }
 
     /// Run `f` on a blocking worker thread: reading and writing the disk never holds up the window.
@@ -229,13 +251,16 @@ impl AppState {
 
 /// Everything saved, for the UI to put back what the WebView lost.
 #[tauri::command]
-pub async fn state_load(state: tauri::State<'_, AppState>) -> Result<Entries, String> {
+pub async fn state_load(state: tauri::State<'_, AppState>) -> Result<Saved, String> {
     state.run(AppState::load).await
 }
 
-/// Save changes to the UI's state (`null` for a removed key).
+/// Save changes to the UI's state (`null` for a removed key); answers the file's generation.
 #[tauri::command]
-pub async fn state_save(state: tauri::State<'_, AppState>, changes: Entries) -> Result<(), String> {
+pub async fn state_save(
+    state: tauri::State<'_, AppState>,
+    changes: Entries,
+) -> Result<u64, String> {
     state.run(move |s| s.save(changes)).await
 }
 
@@ -266,7 +291,7 @@ mod tests {
     fn nothing_saved_yet_is_empty_and_writes_no_file() {
         let dir = temp_dir("empty");
         let state = state_in(&dir);
-        assert!(state.load().unwrap().is_empty());
+        assert!(state.load().unwrap().entries.is_empty());
         state.save(Entries::new()).unwrap();
         assert!(!dir.join(FILE_NAME).exists());
     }
@@ -290,7 +315,7 @@ mod tests {
         state.save(entries(&[("ss.demo", None)])).unwrap();
 
         // A new app (a restart) reads the file afresh.
-        let loaded = state_in(&dir).load().unwrap();
+        let loaded = state_in(&dir).load().unwrap().entries;
         assert_eq!(
             loaded,
             entries(&[
@@ -304,9 +329,40 @@ mod tests {
         );
         // Signing out removes the sign-in, and that is what a restart finds.
         state.save(entries(&[("ss.auth", None)])).unwrap();
-        assert_eq!(state_in(&dir).load().unwrap().get("ss.auth"), Some(&None));
+        assert_eq!(
+            state_in(&dir).load().unwrap().entries.get("ss.auth"),
+            Some(&None)
+        );
         // No temporary file is left behind.
         assert!(!dir.join("app-state.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_write_counts_up_the_generation_and_a_restart_reads_it() {
+        let dir = temp_dir("generation");
+        let state = state_in(&dir);
+        assert_eq!(state.load().unwrap().generation, 0);
+        assert_eq!(
+            state.save(entries(&[("ss.demo", Some("true"))])).unwrap(),
+            1
+        );
+        // Nothing changed: nothing written, the same generation.
+        assert_eq!(
+            state.save(entries(&[("ss.demo", Some("true"))])).unwrap(),
+            1
+        );
+        assert_eq!(state.save(entries(&[("ss.demo", None)])).unwrap(), 2);
+        assert_eq!(state_in(&dir).load().unwrap().generation, 2);
+        // A file from before generations reads as generation 0, and goes on from there.
+        std::fs::write(
+            dir.join(FILE_NAME),
+            r#"{"version":1,"entries":{"ss.demo":"true"}}"#,
+        )
+        .unwrap();
+        let old = state_in(&dir);
+        assert_eq!(old.load().unwrap().generation, 0);
+        assert_eq!(old.save(entries(&[("ss.demo", None)])).unwrap(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -335,7 +391,7 @@ mod tests {
         assert!(state
             .save(entries(&[("ss.settings", Some("{}")), ("nope", Some("1"))]))
             .is_err());
-        assert!(state.load().unwrap().is_empty());
+        assert!(state.load().unwrap().entries.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -358,7 +414,7 @@ mod tests {
         for i in 0..4 {
             let _ = state.save(entries(&[(&format!("ss.big{i}"), Some(&value))]));
         }
-        assert!(total_bytes(&state.load().unwrap()) <= MAX_TOTAL);
+        assert!(total_bytes(&state.load().unwrap().entries) <= MAX_TOTAL);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
     }
@@ -373,10 +429,10 @@ mod tests {
         )
         .unwrap();
         let state = state_in(&dir);
-        assert!(state.load().unwrap().is_empty());
+        assert!(state.load().unwrap().entries.is_empty());
         assert!(dir.join("app-state.json.bad").exists());
         state.save(entries(&[("ss.settings", Some("{}"))])).unwrap();
-        assert_eq!(state_in(&dir).load().unwrap().len(), 1);
+        assert_eq!(state_in(&dir).load().unwrap().entries.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -390,7 +446,7 @@ mod tests {
         });
         std::fs::write(dir.join(FILE_NAME), file.to_string()).unwrap();
         assert_eq!(
-            state_in(&dir).load().unwrap(),
+            state_in(&dir).load().unwrap().entries,
             entries(&[("ss.ok", None), ("ss.settings", Some("{}"))])
         );
         // Values of the wrong type make the file unreadable: set aside, not half-trusted.
@@ -399,7 +455,7 @@ mod tests {
             r#"{"version":1,"entries":{"ss.settings":3}}"#,
         )
         .unwrap();
-        assert!(state_in(&dir).load().unwrap().is_empty());
+        assert!(state_in(&dir).load().unwrap().entries.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -435,7 +491,11 @@ mod tests {
             assert!(state.load().is_err());
             assert!(state.save(entries(&[("ss.demo", Some("true"))])).is_err());
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            assert_eq!(state.load().unwrap().len(), 1, "read again once it can be");
+            assert_eq!(
+                state.load().unwrap().entries.len(),
+                1,
+                "read again once it can be"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

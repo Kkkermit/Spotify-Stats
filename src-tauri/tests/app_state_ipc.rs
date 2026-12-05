@@ -44,10 +44,10 @@ fn what_one_run_saves_the_next_one_reads() {
         let (_app, webview) = app_in(&dir);
         assert_eq!(
             call(&webview, "state_load", serde_json::json!({})).unwrap(),
-            serde_json::json!({})
+            serde_json::json!({ "generation": 0, "entries": {} })
         );
         // The first start of a version that keeps the state copies what localStorage holds.
-        call(
+        let generation = call(
             &webview,
             "state_save",
             serde_json::json!({ "changes": {
@@ -56,6 +56,7 @@ fn what_one_run_saves_the_next_one_reads() {
             } }),
         )
         .unwrap();
+        assert_eq!(generation, serde_json::json!(1));
         // A refresh rotates the token; signing out of the demo removes its key.
         call(
             &webview,
@@ -90,11 +91,11 @@ fn what_one_run_saves_the_next_one_reads() {
     let (_app, webview) = app_in(&dir);
     assert_eq!(
         call(&webview, "state_load", serde_json::json!({})).unwrap(),
-        serde_json::json!({
+        serde_json::json!({ "generation": 2, "entries": {
             "ss.auth": "{\"refreshToken\":\"r2\"}",
             "ss.demo": null,
             "ss.settings": "{\"state\":{\"theme\":\"oled\",\"clientId\":\"abc\"},\"version\":2}",
-        })
+        } })
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

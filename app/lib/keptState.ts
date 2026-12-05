@@ -8,17 +8,28 @@
  * abruptly when it shuts down and when the installer updates it. So the WebView can miss its
  * latest writes (a refresh token Spotify has already replaced: the next start is signed out) or
  * find its storage unreadable and start again empty: no settings, no Client ID, no sign-in, while
- * the history was safe in its database. The file is written at once and atomically, so where the
- * two disagree on start-up, the file is right.
+ * the history was safe in its database.
  *
+ * Which of the two is right goes by the file's generation, which counts up with every write and
+ * is noted in localStorage (`ss.kept`) after each save:
+ * - localStorage behind the file (or empty): it lost writes, and the file is put back.
+ * - level with it: the file has everything this version saved, so where localStorage differs it
+ *   was changed without the file, by an older Statsify that doesn't keep it (switching versions
+ *   back and forth), and localStorage is copied to the file.
  * Removed keys are saved too (`null`), so a sign-out the WebView lost can't sign anyone back in.
+ * Nothing is saved until the file has been read, so a file that is slow or can't be read yet is
+ * never overwritten with what an emptied WebView holds.
+ *
  * The browser build has nothing of this: its storage is the browser's own.
  */
 import { IS_DESKTOP } from "./env";
 import { invokeDesktop } from "./platform";
 
+/** The file's generation as of the last save that reached it (not itself kept). */
+export const MARKER_KEY = "ss.kept";
+
 /** Caches and passing state, cheap to lose: the rest of `ss.*` is kept. */
-const NOT_KEPT = new Set(["ss.art", "ss.accentVars", "ss.auth.pending"]);
+const NOT_KEPT = new Set(["ss.art", "ss.accentVars", "ss.auth.pending", MARKER_KEY]);
 
 /** Saved at most this often (ms): where the playing song is changes with every poll. */
 const SAVE_EVERY: Record<string, number> = { "ss.resume": 30_000 };
@@ -26,11 +37,19 @@ const SAVE_EVERY: Record<string, number> = { "ss.resume": 30_000 };
 /** After a failed save, try again this long after (ms). */
 const RETRY_MS = 5_000;
 
-/** How long start-up waits for the file (ms) before going on without it. */
+/** Reading the file is tried again this long after a failure (ms), doubling up to a minute. */
+const LOAD_RETRY_MS = 2_000;
+
+/** How long start-up waits for the file (ms) before showing the app without it. */
 const LOAD_TIMEOUT_MS = 3_000;
 
 export function isKept(key: string): boolean {
 	return key.startsWith("ss.") && key.length > 3 && !NOT_KEPT.has(key);
+}
+
+interface Saved {
+	generation: number;
+	entries: Map<string, string | null>;
 }
 
 /** Changes not yet saved: key → value, or null for a removed key. */
@@ -42,6 +61,13 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let timerAt = 0;
 let saving: Promise<void> | null = null;
 let failedAt = 0;
+/** The file has been read and storage put in step with it: saving may begin. */
+let ready = false;
+let loading: Promise<string[]> | null = null;
+/** The app went on screen before the file answered. */
+let startedWithout = false;
+/** Told about keys put back after the app was already on screen (the file answered late). */
+let lateListener: ((keys: string[]) => void) | null = null;
 
 function dueAt(key: string): number {
 	const every = SAVE_EVERY[key] ?? 0;
@@ -49,7 +75,7 @@ function dueAt(key: string): number {
 }
 
 function schedule(): void {
-	if (saving || pending.size === 0) return;
+	if (!ready || saving || pending.size === 0) return;
 	const next = Math.max(Date.now(), Math.min(...[...pending.keys()].map(dueAt)));
 	// A change due sooner (a sign-in while a song's position waits its turn) doesn't wait for it.
 	if (timer) {
@@ -63,8 +89,22 @@ function schedule(): void {
 	}, next - Date.now());
 }
 
+function readMarker(): number {
+	const n = Number(read(MARKER_KEY));
+	return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+function writeMarker(generation: number): void {
+	try {
+		localStorage.setItem(MARKER_KEY, String(generation));
+	} catch {
+		/* storage unavailable: the next start trusts the file */
+	}
+}
+
 /** Send the pending changes that are due (all of them with `all`), one save at a time. */
 function save(all: boolean): Promise<void> {
+	if (!ready) return loading ? loading.then(() => save(all)) : Promise.resolve();
 	if (saving) return saving.then(() => (all ? save(true) : undefined));
 	const now = Date.now();
 	const changes: Record<string, string | null> = {};
@@ -80,9 +120,10 @@ function save(all: boolean): Promise<void> {
 		pending.delete(key);
 		sentAt.set(key, now);
 	}
-	saving = invokeDesktop<void>("state_save", { changes }).then(
-		() => {
+	saving = invokeDesktop<unknown>("state_save", { changes }).then(
+		(generation) => {
 			failedAt = 0;
+			if (typeof generation === "number" && Number.isSafeInteger(generation) && generation > 0) writeMarker(generation);
 		},
 		() => {
 			// Put back what failed, unless a newer change to the same key came in meanwhile.
@@ -114,9 +155,7 @@ export function flushKept(): Promise<void> {
 
 function storageKeys(): string[] {
 	try {
-		return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(
-			(k): k is string => k !== null,
-		);
+		return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k): k is string => k !== null);
 	} catch {
 		return [];
 	}
@@ -130,56 +169,100 @@ function read(key: string): string | null {
 	}
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	return new Promise((resolve, reject) => {
-		const id = setTimeout(() => reject(new Error("timed out")), ms);
-		promise.then(
-			(value) => {
-				clearTimeout(id);
-				resolve(value);
-			},
-			(err: unknown) => {
-				clearTimeout(id);
-				reject(err instanceof Error ? err : new Error(String(err)));
-			},
-		);
-	});
+/** The file's answer, if it is one: anything else counts as a failed read. */
+function parseSaved(raw: unknown): Saved | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const { generation, entries } = raw as { generation?: unknown; entries?: unknown };
+	if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0) return null;
+	if (!entries || typeof entries !== "object" || Array.isArray(entries)) return null;
+	const map = new Map<string, string | null>();
+	for (const [key, value] of Object.entries(entries)) {
+		if (isKept(key) && (typeof value === "string" || value === null)) map.set(key, value);
+	}
+	return { generation, entries: map };
 }
 
 /**
- * Desktop start-up, before anything reads storage: put back what the WebView lost, and save
- * what it holds that the file doesn't have yet (the first start of a version that keeps it).
- * Resolves with the keys it changed in localStorage; never throws. Without the file (it can't be
- * read, or doesn't answer in time) storage stays as it is and later changes are still saved.
+ * Put storage and the file in step (see the top of this file). Keys changed since start-up
+ * (`pending`) are the newest of all and stay as they are. Returns the keys put back.
+ */
+function reconcile(saved: Saved): string[] {
+	const changed: string[] = [];
+	const local = new Map(storageKeys().filter(isKept).map((key) => [key, read(key)] as const));
+	// A WebView holding none of Statsify's keys lost them, whatever its note says (an older version
+	// that signed out still had its settings): it never gets to erase the file.
+	const emptied = local.size === 0 && [...saved.entries.values()].some((value) => value !== null);
+	if (saved.generation > readMarker() || emptied) {
+		for (const [key, value] of saved.entries) {
+			if (pending.has(key) || (local.get(key) ?? null) === value) continue;
+			try {
+				if (value === null) localStorage.removeItem(key);
+				else localStorage.setItem(key, value);
+				changed.push(key);
+			} catch {
+				/* storage unavailable: the app runs on what it has */
+			}
+		}
+		// Keys the file doesn't know yet (a feature newer than the file's last write).
+		for (const [key, value] of local) if (!saved.entries.has(key) && !pending.has(key)) pending.set(key, value);
+	} else {
+		for (const [key, value] of local) {
+			if (!pending.has(key) && saved.entries.get(key) !== value) pending.set(key, value);
+		}
+		for (const [key, value] of saved.entries) {
+			if (value !== null && !local.has(key) && !pending.has(key)) pending.set(key, null);
+		}
+	}
+	if (pending.size === 0) writeMarker(saved.generation);
+	return changed;
+}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Read the file until it answers (it may be locked for a while), then put storage in step with it. */
+async function loadAndReconcile(): Promise<string[]> {
+	for (let wait = LOAD_RETRY_MS; ; wait = Math.min(wait * 2, 60_000)) {
+		let saved: Saved | null = null;
+		try {
+			saved = parseSaved(await invokeDesktop<unknown>("state_load"));
+		} catch {
+			/* not readable yet: try again */
+		}
+		if (saved) {
+			const changed = reconcile(saved);
+			ready = true;
+			schedule();
+			return changed;
+		}
+		await sleep(wait);
+	}
+}
+
+/**
+ * Desktop start-up, before anything reads storage: put back what the WebView lost (or copy over
+ * what an older Statsify changed without the file). Resolves with the keys it changed in
+ * localStorage, or with none if the file hasn't answered within `timeoutMs`: the app then starts
+ * on what it has, nothing is saved until the file answers, and `onLateRestore` hears what was put
+ * back then. Never throws.
  */
 export async function restoreKeptState(timeoutMs = LOAD_TIMEOUT_MS): Promise<string[]> {
 	if (!IS_DESKTOP) return [];
-	let saved: unknown;
-	try {
-		saved = await withTimeout(invokeDesktop<unknown>("state_load"), timeoutMs);
-	} catch {
-		return [];
-	}
-	if (!saved || typeof saved !== "object" || Array.isArray(saved)) return [];
-	const entries = new Map<string, string | null>();
-	for (const [key, value] of Object.entries(saved)) {
-		if (isKept(key) && (typeof value === "string" || value === null)) entries.set(key, value);
-	}
-	const changed: string[] = [];
-	for (const [key, value] of entries) {
-		if (read(key) === value) continue;
-		try {
-			if (value === null) localStorage.removeItem(key);
-			else localStorage.setItem(key, value);
-			changed.push(key);
-		} catch {
-			/* storage unavailable: the app runs on what it has */
-		}
-	}
-	for (const key of storageKeys()) {
-		if (isKept(key) && !entries.has(key)) keep(key, read(key));
-	}
-	return changed;
+	loading ??= loadAndReconcile().then((keys) => {
+		if (startedWithout && keys.length > 0) lateListener?.(keys);
+		return keys;
+	});
+	const timedOut = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+	const keys = await Promise.race([loading, timedOut]);
+	if (keys) return keys;
+	startedWithout = true;
+	return [];
+}
+
+/** Hear about keys put back after start-up gave up waiting for the file. */
+export function onLateRestore(listener: (keys: string[]) => void): void {
+	lateListener = listener;
 }
 
 if (IS_DESKTOP && typeof window !== "undefined") {
@@ -190,12 +273,17 @@ if (IS_DESKTOP && typeof window !== "undefined") {
 	});
 }
 
-/** Tests only: forget everything pending. */
+/** Tests only: forget everything pending, and read the file again on the next restore. */
 export function resetKeptForTests(): void {
 	if (timer) clearTimeout(timer);
 	timer = null;
+	timerAt = 0;
 	saving = null;
 	failedAt = 0;
+	ready = false;
+	loading = null;
+	startedWithout = false;
+	lateListener = null;
 	pending.clear();
 	sentAt.clear();
 }

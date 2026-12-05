@@ -34,6 +34,22 @@ export interface FakeDesktopOptions {
 	 * localStorage, like the real file outlasts the WebView's storage.
 	 */
 	savedState?: Record<string, string | null>;
+	/** The saved-state file's generation at first (default: 1 if it holds anything, else 0). */
+	savedGeneration?: number;
+	/** Faults for desktop commands from the start (see `FakeDesktop.setFault`). */
+	faults?: Record<string, Fault>;
+}
+
+/**
+ * What a desktop command does instead of answering at once: answer after `delayMs`, fail with
+ * `error` (the string a Rust command returns), or never answer (`hang`). `times` limits it to the
+ * next so many calls; after that the command answers normally again.
+ */
+export interface Fault {
+	delayMs?: number;
+	error?: string;
+	hang?: boolean;
+	times?: number;
 }
 
 interface TauriCall {
@@ -63,8 +79,15 @@ export interface FakeDesktop {
 	setWindow: (state: { maximized?: boolean; minimized?: boolean; fullscreen?: boolean }) => Promise<void>;
 	/** Every `window_set_material` request, in order: "acrylic", or "reassert acrylic". */
 	materials: () => Promise<string[]>;
-	/** The saved-state file as it is now (`null` for a removed key). */
+	/**
+	 * The saved-state file's entries as they are now (`null` for a removed key). Setting one here
+	 * changes the file without counting up its generation, as if the app had saved it.
+	 */
 	savedState: Map<string, string | null>;
+	/** The saved-state file's generation now (it counts up with every write that changes it). */
+	savedGeneration: () => number;
+	/** Make a desktop command slow, fail or hang from now on, reloads included (null: stop). */
+	setFault: (cmd: string, fault: Fault | null) => Promise<void>;
 }
 
 /** The error message the Rust command returns when spawning Spotify fails. */
@@ -80,19 +103,43 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 		launches.push({ at: Date.now(), behaviour });
 	});
 	const savedState = new Map(Object.entries(options.savedState ?? {}));
-	await page.exposeFunction("__fakeStateLoad", () => Object.fromEntries(savedState));
+	let savedGeneration = options.savedGeneration ?? (savedState.size ? 1 : 0);
+	await page.exposeFunction("__fakeStateLoad", () => ({ generation: savedGeneration, entries: Object.fromEntries(savedState) }));
 	await page.exposeFunction("__fakeStateSave", (changes: Record<string, string | null>) => {
-		for (const [key, value] of Object.entries(changes)) savedState.set(key, value);
+		let changed = false;
+		for (const [key, value] of Object.entries(changes)) {
+			if (savedState.get(key) !== value || !savedState.has(key)) changed = true;
+			savedState.set(key, value);
+		}
+		if (changed) savedGeneration += 1;
+		return savedGeneration;
+	});
+	// Kept here so they outlast reloads: every change is handed to the page now and to every
+	// page load after it (an init script that sets the whole table), and the page reports when it
+	// has used up one of a fault's `times`. The page never waits on this side for them.
+	const faults = new Map<string, Fault>(Object.entries(options.faults ?? {}));
+	const publish = () => page.addInitScript((table) => ((window as unknown as { __fakeFaultTable?: unknown }).__fakeFaultTable = table), Object.fromEntries(faults));
+	await page.exposeFunction("__fakeFaultUsed", async (cmd: string) => {
+		const fault = faults.get(cmd);
+		if (fault?.times === undefined) return;
+		if (fault.times <= 1) faults.delete(cmd);
+		else faults.set(cmd, { ...fault, times: fault.times - 1 });
+		await publish();
 	});
 	await page.addInitScript(
-		({ launch, launchDelayMs, launchError, os, macUserAgent }) => {
+		({ launch, launchDelayMs, launchError, os, macUserAgent, initialFaults }) => {
 			type Callback = (data: unknown) => unknown;
 			if (os === "macos") Object.defineProperty(navigator, "userAgent", { get: () => macUserAgent, configurable: true });
 			const w = window as unknown as Record<string, unknown> & {
 				__fakeDesktopLaunched?: (b: string) => Promise<void>;
-				__fakeStateLoad?: () => Promise<Record<string, string | null>>;
-				__fakeStateSave?: (changes: unknown) => Promise<void>;
+				__fakeStateLoad?: () => Promise<unknown>;
+				__fakeStateSave?: (changes: unknown) => Promise<number>;
+				__fakeFaultTable?: Record<string, PageFault>;
+				__fakeFaultUsed?: (cmd: string) => Promise<void>;
 			};
+			type PageFault = { delayMs?: number; error?: string; hang?: boolean; times?: number };
+			// The faults set at the start; later init scripts (setFault) replace the table.
+			w.__fakeFaultTable = initialFaults;
 			const calls: { cmd: string; args: unknown }[] = [];
 			const unknown: string[] = [];
 			const callbacks = new Map<number, Callback>();
@@ -168,10 +215,9 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 							songs: 0,
 						};
 					case "state_load":
-						return w.__fakeStateLoad?.() ?? {};
+						return w.__fakeStateLoad?.() ?? { generation: 0, entries: {} };
 					case "state_save":
-						await w.__fakeStateSave?.(args.changes);
-						return null;
+						return w.__fakeStateSave?.(args.changes) ?? 0;
 					case "app_info":
 						return os === "macos" ? { version: "1.0.0", os: "macos", arch: "aarch64" } : { version: "1.0.0", os: "windows", arch: "x86_64" };
 					case "set_tray_tooltip":
@@ -234,13 +280,33 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 				unregisterCallback(id: number) {
 					callbacks.delete(id);
 				},
-				invoke(cmd: string, args: Record<string, unknown> = {}) {
+				async invoke(cmd: string, args: Record<string, unknown> = {}) {
 					record(cmd, args);
+					if (!cmd.startsWith("plugin:")) {
+						const table = { ...(w.__fakeFaultTable ?? {}) };
+						const fault = table[cmd];
+						if (fault?.times !== undefined) {
+							if (fault.times <= 1) delete table[cmd];
+							else table[cmd] = { ...fault, times: fault.times - 1 };
+							w.__fakeFaultTable = table;
+							void w.__fakeFaultUsed?.(cmd);
+						}
+						if (fault?.hang) return new Promise(() => undefined);
+						if (fault?.delayMs) await sleep(fault.delayMs);
+						if (fault?.error !== undefined) throw fault.error;
+					}
 					return handle(cmd, args);
 				},
 			};
 		},
-		{ launch: options.launch ?? "ok", launchDelayMs: options.launchDelayMs ?? 0, launchError: LAUNCH_ERROR, os: options.os ?? "windows", macUserAgent: MAC_USER_AGENT },
+		{
+			launch: options.launch ?? "ok",
+			launchDelayMs: options.launchDelayMs ?? 0,
+			launchError: LAUNCH_ERROR,
+			os: options.os ?? "windows",
+			macUserAgent: MAC_USER_AGENT,
+			initialFaults: (options.faults ?? {}) as Record<string, { delayMs?: number; error?: string; hang?: boolean; times?: number }>,
+		},
 	);
 
 	return {
@@ -251,6 +317,14 @@ export async function fakeDesktop(page: Page, options: FakeDesktopOptions = {}):
 			page.evaluate(([e, p]) => (window as unknown as { __tauriEmit: (e: string, p: unknown) => number }).__tauriEmit(e as string, p), [event, payload] as const),
 		setWindow: (state) => page.evaluate((s) => (window as unknown as { __fakeSetWindow: (s: unknown) => void }).__fakeSetWindow(s), state),
 		savedState,
+		savedGeneration: () => savedGeneration,
+		setFault: async (cmd, fault) => {
+			if (fault) faults.set(cmd, fault);
+			else faults.delete(cmd);
+			await publish();
+			const table = Object.fromEntries(faults);
+			await page.evaluate((t) => ((window as unknown as { __fakeFaultTable?: unknown }).__fakeFaultTable = t), table).catch(() => undefined);
+		},
 		materials: async () =>
 			(await page.evaluate(() => (window as unknown as { __tauriCalls: TauriCall[] }).__tauriCalls.slice()))
 				.filter((c) => c.cmd === "window_set_material")

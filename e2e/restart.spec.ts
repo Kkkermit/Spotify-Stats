@@ -17,10 +17,26 @@ async function savedHas(desktop: FakeDesktop, key: string, match: (value: string
 	await expect.poll(() => match(desktop.savedState.get(key)), { message: `saved ${key}` }).toBe(true);
 }
 
-/** Start the app again with what the WebView's storage holds after `lose` did its damage. */
-async function restartAfter(page: Page, lose: () => void) {
+/**
+ * Start the app again with what the WebView's storage holds after `lose` did its damage, done
+ * while the app is gone (a page of the same origin that runs no app code), as Windows would.
+ */
+async function restartAfter(page: Page, lose: (() => void) | string) {
+	await page.route("**/__statsify-closed", (route) =>
+		route.fulfill({ contentType: "text/html", body: "<!doctype html><title>closed</title>" }),
+	);
+	const at = new URL(page.url());
+	await page.goto("/__statsify-closed");
 	await page.evaluate(lose);
-	await page.reload();
+	await page.goto(at.pathname + at.search);
+}
+
+/**
+ * The WebView lost its latest writes: what `change` does, and the note of the last save the app
+ * made to its copy (`ss.kept`), which went with them.
+ */
+function lostLatestWrites(change: () => void) {
+	return `(${change.toString()})(); localStorage.setItem("ss.kept", String(Math.max(0, Number(localStorage.getItem("ss.kept")) - 1)));`;
 }
 
 test.describe("restarts and updates on the desktop", () => {
@@ -61,10 +77,18 @@ test.describe("restarts and updates on the desktop", () => {
 		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes("refresh-2")));
 
 		// Windows ended the app before the WebView wrote the new tokens: its storage has the spent ones.
-		await restartAfter(page, () =>
-			localStorage.setItem(
-				"ss.auth",
-				JSON.stringify({ accessToken: "access-0", refreshToken: "refresh-0", expiresAt: Date.now() - 1000, scope: "" }),
+		await restartAfter(
+			page,
+			lostLatestWrites(() =>
+				localStorage.setItem(
+					"ss.auth",
+					JSON.stringify({
+						accessToken: "access-0",
+						refreshToken: "refresh-0",
+						expiresAt: Date.now() - 1000,
+						scope: "",
+					}),
+				),
 			),
 		);
 
@@ -84,15 +108,18 @@ test.describe("restarts and updates on the desktop", () => {
 		await expect(page.getByRole("button", { name: "Connect Spotify" })).toBeVisible();
 		await savedHas(desktop, "ss.auth", (v) => v === null);
 
-		await restartAfter(page, () =>
-			localStorage.setItem(
-				"ss.auth",
-				JSON.stringify({
-					accessToken: "access-0",
-					refreshToken: "refresh-0",
-					expiresAt: Date.now() + 3_600_000,
-					scope: "",
-				}),
+		await restartAfter(
+			page,
+			lostLatestWrites(() =>
+				localStorage.setItem(
+					"ss.auth",
+					JSON.stringify({
+						accessToken: "access-0",
+						refreshToken: "refresh-0",
+						expiresAt: Date.now() + 3_600_000,
+						scope: "",
+					}),
+				),
 			),
 		);
 
@@ -122,6 +149,38 @@ test.describe("restarts and updates on the desktop", () => {
 		// The history opened (an empty one, in the fake): no "can't reach Spotify" in its place.
 		await expect(page.getByText("No listening history yet")).toBeVisible();
 		await expect(page.getByRole("button", { name: /try again/i })).toHaveCount(0);
+	});
+
+	test("switching to an older version and back keeps what the older version changed", async ({ page }) => {
+		const desktop = await fakeDesktop(page);
+		await mockSpotify(page, { settings: { theme: "oled" } });
+		await page.goto("/");
+		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible();
+		// This version has saved everything, and noted it.
+		await expect
+			.poll(() => page.evaluate(() => Number(localStorage.getItem("ss.kept"))))
+			.toBe(desktop.savedGeneration());
+		expect(desktop.savedGeneration()).toBeGreaterThan(0);
+
+		// An older Statsify, which keeps no copy, ran meanwhile: it refreshed the sign-in and
+		// changed the theme in the WebView alone.
+		await restartAfter(page, () => {
+			const auth = JSON.parse(localStorage.getItem("ss.auth") ?? "{}");
+			localStorage.setItem("ss.auth", JSON.stringify({ ...auth, refreshToken: "refresh-from-the-older-version" }));
+			const settings = JSON.parse(localStorage.getItem("ss.settings") ?? "{}");
+			localStorage.setItem(
+				"ss.settings",
+				JSON.stringify({ ...settings, state: { ...settings.state, theme: "forest" } }),
+			);
+		});
+
+		await expect(page.getByRole("heading", OVERVIEW)).toBeVisible();
+		await expect(page.locator("html")).toHaveAttribute("data-theme", "forest");
+		expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ss.auth") ?? "{}").refreshToken)).toBe(
+			"refresh-from-the-older-version",
+		);
+		await savedHas(desktop, "ss.auth", (v) => Boolean(v?.includes("refresh-from-the-older-version")));
+		await savedHas(desktop, "ss.settings", (v) => Boolean(v?.includes('"theme":"forest"')));
 	});
 
 	test("playlist folders come back too", async ({ page }) => {

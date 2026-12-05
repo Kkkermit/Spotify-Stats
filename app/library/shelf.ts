@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { appStorage, followOtherTabs } from "../lib/storage";
+import { anyVersion, appStorage, followOtherTabs } from "../lib/storage";
 import { useAuth } from "../spotify/auth";
 import { randomString } from "../spotify/pkce";
 import { useAccountId } from "../spotify/queries";
@@ -91,7 +91,8 @@ export function sanitizeShelf(raw: unknown): Shelf {
 	const labels: Record<string, PlaylistLabel> = {};
 	if (r.labels && typeof r.labels === "object") {
 		for (const [id, l] of Object.entries(r.labels as Record<string, Partial<PlaylistLabel>>).slice(0, 2000)) {
-			if (str(id, 64) && l && str(l.name, 300)) labels[id] = { name: l.name, image: str(l.image, 2000) && /^https:\/\//.test(l.image) ? l.image : undefined };
+			// Assigned, "__proto__" would replace the object's prototype rather than add a label.
+			if (str(id, 64) && id !== "__proto__" && l && str(l.name, 300)) labels[id] = { name: l.name, image: str(l.image, 2000) && /^https:\/\//.test(l.image) ? l.image : undefined };
 		}
 	}
 	return { pins, folders, labels };
@@ -161,12 +162,13 @@ export const useShelfStore = create<Store>()(
 		{
 			name: "ss.playlist-shelf",
 			version: 1,
+			migrate: anyVersion,
 			storage: createJSONStorage(() => appStorage),
 			partialize: (s) => ({ byAccount: s.byAccount }),
 			merge: (persisted, current) => {
 				const raw = (persisted as { byAccount?: unknown } | undefined)?.byAccount;
 				const byAccount: Record<string, Shelf> = {};
-				if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 20)) if (k.length <= 64) byAccount[k] = sanitizeShelf(v);
+				if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 20)) if (k.length <= 64 && k !== "__proto__") byAccount[k] = sanitizeShelf(v);
 				return { ...current, byAccount };
 			},
 		},

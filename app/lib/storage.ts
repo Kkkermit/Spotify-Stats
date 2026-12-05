@@ -1,33 +1,21 @@
 /** localStorage wrappers that never throw (private mode, quota, disabled storage). */
 import { keep } from "./keptState";
+import { getLocal, removeLocal, setLocal } from "./webStorage";
 
 /**
- * localStorage for the app's own keys, through which every write goes: it never throws, and in
- * the desktop app it also saves a copy of the key outside the WebView (`keptState.ts`). Persisted
- * stores use it as their storage (`createJSONStorage(() => appStorage)`).
+ * localStorage for the app's own keys, through which every write goes: it never throws, a value
+ * localStorage refuses is still read back for the rest of the session (`webStorage.ts`), and in
+ * the desktop app every write also saves a copy of the key outside the WebView (`keptState.ts`).
+ * Persisted stores use it as their storage (`createJSONStorage(() => appStorage)`).
  */
 export const appStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void } = {
-	getItem(key) {
-		try {
-			return localStorage.getItem(key);
-		} catch {
-			return null;
-		}
-	},
+	getItem: getLocal,
 	setItem(key, value) {
-		try {
-			localStorage.setItem(key, value);
-		} catch {
-			/* storage unavailable: the app still works for this session */
-		}
+		setLocal(key, value);
 		keep(key, value);
 	},
 	removeItem(key) {
-		try {
-			localStorage.removeItem(key);
-		} catch {
-			/* ignore */
-		}
+		removeLocal(key);
 		keep(key, null);
 	},
 };
@@ -47,6 +35,15 @@ export function writeJSON(key: string, value: unknown): void {
 
 export function removeKey(key: string): void {
 	appStorage.removeItem(key);
+}
+
+/**
+ * A persisted store's `migrate`: whatever was stored under another version is taken as it is, for
+ * the store's `merge` (which checks every field) to keep what it can use. Without a `migrate`,
+ * Zustand drops it, and switching to an older or a newer Statsify and back would reset the store.
+ */
+export function anyVersion<T>(persisted: unknown): T {
+	return persisted as T;
 }
 
 interface PersistedStore {
@@ -84,4 +81,9 @@ export function followOtherTabs(store: PersistedStore): void {
 /** Read every persisted store from storage again (storage was just put back, `keptState.ts`). */
 export async function rehydrateStores(): Promise<void> {
 	await Promise.all(persisted.map((store) => store.persist.rehydrate()));
+}
+
+/** Tests only: the persisted stores, as `followOtherTabs` registered them. */
+export function persistedStoresForTests(): readonly PersistedStore[] {
+	return persisted;
 }

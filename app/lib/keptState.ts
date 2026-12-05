@@ -27,6 +27,7 @@
  */
 import { IS_DESKTOP } from "./env";
 import { invokeDesktop } from "./platform";
+import { localBehind, removeLocal, setLocal } from "./webStorage";
 
 /** The file's generation as of the last save that reached it (not itself kept). */
 export const MARKER_KEY = "ss.kept";
@@ -123,7 +124,9 @@ function readMarker(): number {
 
 function writeMarker(generation: number): void {
 	try {
-		localStorage.setItem(MARKER_KEY, String(generation));
+		// A value localStorage refused (full) lives only in memory: it is behind the file.
+		if (localBehind()) localStorage.removeItem(MARKER_KEY);
+		else localStorage.setItem(MARKER_KEY, String(generation));
 	} catch {
 		/* storage unavailable: the next start trusts the file */
 	}
@@ -239,16 +242,13 @@ function reconcile(saved: Saved): string[] {
 		for (const [key, value] of saved.entries) {
 			pending.delete(key);
 			if ((local.get(key) ?? null) === value) continue;
-			try {
-				if (value === null) localStorage.removeItem(key);
-				else localStorage.setItem(key, value);
-				changed.push(key);
-				restored.set(key, value);
-			} catch {
-				// Storage refused it (full): the next start must not take this storage as level with
-				// the file, or the key would be erased from the file as removed.
-				complete = false;
-			}
+			// Refused by localStorage (full), it is still what the app reads this session
+			// (webStorage.ts); and the next start must not take this storage as level with the file,
+			// or the key would be erased from the file as removed.
+			if (value === null) removeLocal(key);
+			else if (!setLocal(key, value)) complete = false;
+			changed.push(key);
+			restored.set(key, value);
 		}
 		// Keys the file doesn't know yet (a feature newer than the file's last write).
 		for (const [key, value] of local) if (!saved.entries.has(key) && !pending.has(key)) pending.set(key, value);
@@ -273,12 +273,8 @@ function reconcile(saved: Saved): string[] {
 export function putBackRestored(): void {
 	for (const [key, value] of restored) {
 		pending.delete(key);
-		try {
-			if (value === null) localStorage.removeItem(key);
-			else localStorage.setItem(key, value);
-		} catch {
-			/* storage unavailable */
-		}
+		if (value === null) removeLocal(key);
+		else setLocal(key, value);
 	}
 }
 

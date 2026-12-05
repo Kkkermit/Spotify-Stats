@@ -244,6 +244,9 @@ async function startLogin(): Promise<void> {
 		useAuth.setState({ status: restore, error: cancelled ? null : err instanceof Error ? err.message : String(err), signInFailed: !cancelled });
 		// The listener has stopped, so this sign-in can't finish: don't report it as abandoned later.
 		removeKey(PENDING_KEY);
+		// The saved copy may have put back a sign-in while this one waited (read late after a
+		// restart), which a sign-in in progress doesn't take over: take it now.
+		followStoredSession(false);
 		throw err;
 	} finally {
 		desktopCancel = null;

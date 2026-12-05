@@ -419,7 +419,8 @@ function TrackLines({ rows, empty }: { rows: TrackLine[]; empty: string }) {
 					<button type="button" onClick={r.onSelect} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2">
 						<EntityArt row={r.art} />
 						<span className="min-w-0 flex-1">
-							<span className="block truncate text-sm font-semibold">{r.title}</span>
+							{/* Two lines rather than an ellipsis: a phone leaves a name little room beside the figures. */}
+							<span className="line-clamp-2 text-sm font-semibold break-words">{r.title}</span>
 							<span className="block truncate text-xs text-muted">{r.sub}</span>
 						</span>
 						<span className="shrink-0 text-right text-xs text-subtle tabular-nums">{r.meta}</span>

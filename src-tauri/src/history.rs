@@ -3012,11 +3012,12 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
         Option<&'static str>,
         Option<&'static str>,
     );
-    /// An account: (owner, sources, podcast_ms, podcast_plays, updated_at, extras).
-    type StoredAccount = (&'static str, &'static str, i64, i64, i64, &'static str);
+    /// One owner's row of the accounts table: (owner, sources, podcast_ms, podcast_plays,
+    /// updated_at, extras).
+    type StoredOwner = (&'static str, &'static str, i64, i64, i64, &'static str);
 
     struct Shipped {
-        accounts: Vec<StoredAccount>,
+        owners: Vec<StoredOwner>,
         songs: Vec<StoredSong>,
         plays: Vec<StoredPlay>,
     }
@@ -3108,7 +3109,7 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
                 None,
             ));
         }
-        let accounts = vec![
+        let owners = vec![
             (
                 "alice",
                 r#"[{"kind":"extended","label":"Extended streaming history","plays":3000,"importedAt":1700000000000},{"kind":"api","label":"Tracked by this app","plays":240,"importedAt":1700000500000}]"#,
@@ -3128,7 +3129,7 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
             ("carol", "[]", 0, 0, 1_680_000_000_000, "{}"),
         ];
         Shipped {
-            accounts,
+            owners,
             songs,
             plays,
         }
@@ -3156,7 +3157,7 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
             conn.pragma_update(None, "journal_mode", "WAL").unwrap();
             conn.pragma_update(None, "synchronous", "NORMAL").unwrap();
         }
-        for a in &data.accounts {
+        for a in &data.owners {
             conn.execute(
                 "INSERT INTO accounts (owner, sources, podcast_ms, podcast_plays, updated_at, extras) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![a.0, a.1, a.2, a.3, a.4, a.5],
@@ -3270,8 +3271,8 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
             assert_eq!(sidecar(&folder.db(), "-wal").exists(), log);
             let db = HistoryDb::new();
             db.set_path(folder.db());
-            for account in &data.accounts {
-                let owner = account.0;
+            for stored in &data.owners {
+                let owner = stored.0;
                 let blob = db.with(|conn| load(conn, owner)).unwrap();
                 let (header, ..) = decode(&blob);
                 assert_eq!(
@@ -3279,8 +3280,8 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
                     expected(&data, owner),
                     "{owner}, version {version}, log {log}"
                 );
-                let sources: serde_json::Value = serde_json::from_str(account.1).unwrap();
-                let extras: serde_json::Value = serde_json::from_str(account.5).unwrap();
+                let sources: serde_json::Value = serde_json::from_str(stored.1).unwrap();
+                let extras: serde_json::Value = serde_json::from_str(stored.5).unwrap();
                 assert_eq!(header["sources"], sources);
                 assert_eq!(header["extras"], extras);
                 assert_eq!(
@@ -3289,7 +3290,7 @@ CREATE INDEX IF NOT EXISTS plays_song ON plays (song_id);
                         header["podcastPlays"].as_i64(),
                         header["updatedAt"].as_i64()
                     ),
-                    (Some(account.2), Some(account.3), Some(account.4))
+                    (Some(stored.2), Some(stored.3), Some(stored.4))
                 );
             }
             let (version_now, integrity): (i32, String) = db
